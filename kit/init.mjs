@@ -44,7 +44,7 @@ export function init({ cwd = process.cwd(), force = false } = {}) {
   return { written, skipped };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const args = process.argv.slice(2);
   const r = init({ cwd: process.cwd(), force: args.includes('--force') });
   for (const f of r.written) console.log(`wrote ${f}`);

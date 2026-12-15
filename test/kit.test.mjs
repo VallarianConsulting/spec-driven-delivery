@@ -4,9 +4,11 @@
 // R: FR-650
 // The install kit, run from a temp dir. Assumes nothing of the vendor.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, statSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, statSync, existsSync, symlinkSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { init } from '../kit/init.mjs';
 
 let dir;
@@ -108,5 +110,38 @@ describe('the kit does not follow symlinks (FR-656)', () => {
       init({ cwd: dir, force: true });
       expect(readdirSync(out)).toEqual([]);
     } finally { rmSync(out, { recursive: true, force: true }); }
+  });
+});
+
+describe('the CLI self-invocation guard (FR-644)', () => {
+  // Node resolves import.meta.url through realpath but process.argv[1] is not
+  // resolved, so a guard comparing them fails — SILENTLY, exit 0, no output —
+  // on any path with a symlink component or a `..` segment. The kit init and
+  // the spec CLI did nothing at all on such paths. (Found writing the
+  // quick-start walkthrough, 2026-12-15.)
+  const checkout = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+  it('kit init runs when invoked through a symlinked path', () => {
+    const link = join(dir, 'sdd');
+    symlinkSync(checkout, link);
+    const team = join(dir, 'team-repo');
+    mkdirSync(team);
+    const r = spawnSync(process.execPath, [join(link, 'kit/init.mjs')], {
+      cwd: team,
+      encoding: 'utf8',
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('wrote spec.config.json');
+    expect(existsSync(join(team, 'spec.config.json'))).toBe(true);
+  });
+
+  it('the spec CLI runs when invoked through a symlinked path', () => {
+    const link = join(dir, 'sdd');
+    symlinkSync(checkout, link);
+    const r = spawnSync(process.execPath, [join(link, 'src/discover/spec-cli.mjs')], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    expect(r.stdout + r.stderr).toContain('usage: spec');
   });
 });

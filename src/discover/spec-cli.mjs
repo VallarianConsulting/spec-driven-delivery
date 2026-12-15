@@ -17,7 +17,7 @@
 // Exit codes: 0 ok (a final plan); 1 refused (approval, bad answer, malformed
 // plan); 2 usage; 3 later-stage verb; 4 a model step was skipped (no model
 // configured); 5 plan or stack handed to a human (blocker, open question, cap).
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -342,6 +342,6 @@ export async function main(argv, opts = {}) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }

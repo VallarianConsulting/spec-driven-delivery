@@ -11,6 +11,7 @@
 
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
 import { loadTasks } from './tasks.mjs';
 import { syncTasks, closeMergedPr } from './sync.mjs';
 import { createGithubTracker } from './github.mjs';
@@ -113,6 +114,6 @@ export async function main(argv, env = process.env, io = { out: console.log, err
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).then((code) => process.exit(code));
 }
