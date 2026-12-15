@@ -1,0 +1,17 @@
+{
+  "type": "build",
+  "idea": "The daily report should carry the review reasons.",
+  "answers": {
+    "behavior": "When the nightly extraction run finishes, the system emails a daily report that lists, for every document it routed to review, the specific reasons it went to review, and the merchant sees why each document needs attention.",
+    "goal": "Make the daily report actionable so a merchant can act on a problem without opening each document one by one.",
+    "who": "Merchants who receive the document-extractor daily report.",
+    "fullScope": "For every document routed to review the report lists each reason (missing field, arithmetic mismatch, vendor mismatch) in full, with no truncation, grouped per document, plus the existing count summary. The extraction itself is unchanged.",
+    "definitionOfWorking": "Run the extractor over the sample folder, then open the daily report email: every review-routed document lists its reasons. `npm test` passes with a case asserting a reason appears in the report body.",
+    "constraints": "Additive to the report only; do not change extraction. Node >= 22, vitest, no new dependencies.",
+    "outOfScope": "No change to the email transport, no new document types, no user interface.",
+    "surfaces": "src/report/reportBody gains the reasons; src/extract already carries ExtractResult.reason.",
+    "buildComponents": "Extend reportBody to render per-document reasons from the run state; add one vitest case for a review-routed document.",
+    "unsure": "Whether very long reason lists should be truncated — asked; answer: no truncation, show all."
+  },
+  "approved": false
+}
