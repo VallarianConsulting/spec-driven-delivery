@@ -111,6 +111,16 @@ until a human writes the APPROVED marker. Approval also stays blocked while any
 - A live Claude Code session. The hook, subagents, and skills are unit-tested; driving the
   whole pack in a real session is part of the pilot.
 
+## Known limits
+
+- **A spec added mid-PR exempts that PR's earlier commits (FR-015).** The trace
+  gate's pre-activation exemption keys on the first commit in the PR's range that
+  added a spec file: that PR's earlier commits are exempt from the `Task: T-###`
+  trailer rule. This is by design — the gate cannot demand trailers retroactively
+  for work done before any spec existed — and it is reviewer-visible: the rule is
+  stated in spec 001 (FR-015) and proven by fixture-repo tests, so a reviewer can
+  see exactly what the gate exempts and why.
+
 ## Layout
 
 - `src/discover/` — the discovery engine: interview state machine, size gate, question
