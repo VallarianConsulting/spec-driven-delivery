@@ -8,3 +8,4 @@ Each task is one commit ending `Task: T-###`; tests are written first (red), the
 - [ ] T-204 (FR-209, FR-210, FR-211, FR-212) Jira Cloud REST v3 adapter — ADF description, search/jql, transitions, against a mock Jira server
 - [ ] T-205 (FR-213, FR-215) CLI — src/sync/cli.mjs with env-only credentials and --dry-run
 - [ ] T-206 (FR-216) workflow and docs — .github/workflows/issue-sync.yml, src/sync/README.md
+- [ ] T-207 (FR-217) wait for created issues to be listable — found by the live run against real GitHub; src/sync/sync.mjs, test/sync/settle.test.mjs

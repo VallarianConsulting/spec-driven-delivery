@@ -91,6 +91,10 @@ EARS form; each is proven one-to-one by a test tagged with its id in `test/sync/
   `.github/workflows/issue-sync.yml` shall run close-merged for that PR number; it shall
   not run it for a PR closed without merge; and when a push to main touches a tasks.md
   it shall run sync.
+- **FR-217**: When the sync has created issues, it shall not finish until a listing shows
+  every one of them, or a bounded wait (default 30 s) ends, and in the second case it shall
+  report those task ids as not yet listable (a rerun straight after would otherwise create
+  them again; found by the live run, GitHub's list lags a create by seconds).
 
 ## Definition of working
 

@@ -94,6 +94,7 @@ export async function main(argv, env = process.env, io = { out: console.log, err
         for (const id of r.created) io.out(`would create ${id}`);
         for (const id of r.updated) io.out(`would update ${id}`);
       }
+      if (r.notVisible.length) io.err(`warning: ${r.notVisible.join(', ')} created but not yet listable after the wait; do not rerun for a minute or duplicates may be created`);
       for (const d of r.duplicates) io.err(`warning: ${d.id} has duplicate issues ${d.numbers.join(', ')}; updated the first only`);
       io.out(`created ${r.created.length} updated ${r.updated.length} unchanged ${r.unchanged.length}`);
       return 0;

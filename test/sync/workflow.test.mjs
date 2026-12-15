@@ -27,6 +27,7 @@ describe('issue-sync workflow (FR-216)', () => {
     const j = job('sync');
     expect(j).toMatch(/if: github\.event_name == 'push'/);
     expect(j).toContain('sync --tracker github');
+    expect(j).toMatch(/concurrency:\s*\n\s+group: issue-sync\s*\n\s+cancel-in-progress: false/);
   });
 
   it('takes credentials from the Actions token and secrets, never inline, with least privilege', () => {

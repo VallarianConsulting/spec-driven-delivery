@@ -10,9 +10,9 @@
  * Create or update one issue per task. Idempotent: a task whose issue is already
  * current causes no write (FR-203). A dry run plans without writing (FR-215).
  */
-export async function syncTasks(tracker, tasks, { dryRun = false } = {}) {
+export async function syncTasks(tracker, tasks, { dryRun = false, settleTimeoutMs = 30000, settleIntervalMs = 1000 } = {}) {
   const existing = await tracker.list();
-  const result = { created: [], updated: [], unchanged: [], duplicates: [] };
+  const result = { created: [], updated: [], unchanged: [], duplicates: [], notVisible: [] };
   for (const task of tasks) {
     const rendered = tracker.render(task);
     const item = existing.get(task.id);
@@ -29,7 +29,24 @@ export async function syncTasks(tracker, tasks, { dryRun = false } = {}) {
       result.updated.push(task.id);
     }
   }
+  // FR-217: both trackers list with read-after-write lag (seen live on GitHub: seconds).
+  // Do not return until the issues just created are listable, or a rerun right after
+  // this one would not see them and would create them again.
+  if (!dryRun && result.created.length) {
+    result.notVisible = await waitUntilListed(tracker, result.created, { timeoutMs: settleTimeoutMs, intervalMs: settleIntervalMs });
+  }
   return result;
+}
+
+/** Poll tracker.list() until every id is present; returns the ids still missing at the deadline. */
+export async function waitUntilListed(tracker, ids, { timeoutMs, intervalMs }) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const listed = await tracker.list();
+    const missing = ids.filter((id) => !listed.has(id));
+    if (missing.length === 0 || Date.now() >= deadline) return missing;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
 }
 
 /**

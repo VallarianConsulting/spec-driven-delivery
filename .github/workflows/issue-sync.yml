@@ -25,6 +25,10 @@ permissions:
 jobs:
   sync:
     if: github.event_name == 'push'
+    # Serialise: two pushes in quick succession must not both create the same issue.
+    concurrency:
+      group: issue-sync
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

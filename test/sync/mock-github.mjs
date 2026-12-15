@@ -2,7 +2,7 @@
 // ephemeral port, so the code under test exercises its real fetch path.
 import { createServer } from 'node:http';
 
-export async function startMockGithub({ token = 'test-token', repo = 'acme/widgets' } = {}) {
+export async function startMockGithub({ token = 'test-token', repo = 'acme/widgets', listLagMs = 0 } = {}) {
   const state = {
     issues: [],
     labels: new Set(),
@@ -44,6 +44,7 @@ export async function startMockGithub({ token = 'test-token', repo = 'acme/widge
         const perPage = Number(url.searchParams.get('per_page') || 30);
         const page = Number(url.searchParams.get('page') || 1);
         const all = state.issues
+          .filter((i) => !i.visibleAt || i.visibleAt <= Date.now()) // list read-after-write lag, as observed on live GitHub
           .filter((i) => (stateQ === 'all' ? true : i.state === stateQ))
           .filter((i) => !label || i.labels.some((l) => l.name === label))
           .sort((a, b) => a.number - b.number);
@@ -57,6 +58,7 @@ export async function startMockGithub({ token = 'test-token', repo = 'acme/widge
           state: 'open',
           labels: (body.labels || []).map((name) => ({ name })),
           html_url: `https://github.example/${repo}/issues/${state.nextNumber - 1}`,
+          ...(listLagMs ? { visibleAt: Date.now() + listLagMs } : {}),
         };
         state.issues.push(issue);
         return json(res, 201, issue);
