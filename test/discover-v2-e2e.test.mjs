@@ -13,6 +13,7 @@ let root, lines;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'spec-e2e-')); lines = []; });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
+// The fetch in v2-e2e.mjs answers by the system prompt it receives, so this also proves each task gets its own prompt.
 describe('scripted end to end run with real-shaped replies (FR-635)', () => {
   // R: FR-635
   it('answers, approves, plans and challenges to quiescence; the transcript shows each step', async () => {

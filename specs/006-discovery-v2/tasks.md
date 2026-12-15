@@ -15,5 +15,5 @@
 - [x] T-612 (FR-625, FR-626, FR-627, FR-628, FR-629) the stack challenge loop, quiescence, cap blocker, changed component re-entry, final form growth: src/discover/stack.mjs; test/discover-v2-stack.test.mjs, red first.
 - [x] T-613 (FR-630, FR-631) budget caps on the loop, plan finality gate, stack in approval blockers and status: src/discover/v2.mjs; test/discover-v2-stack.test.mjs.
 - [x] T-614 (FR-632, FR-633) `spec plan` and stack verbs, config, README and usage: src/discover/spec-cli.mjs, README.md; test/discover-v2-plan-cli.test.mjs, red first.
-- [ ] T-615 (FR-634) real-provider system prompts for `plan` and `stack-challenge`: src/discover/model.mjs; test/discover-v2-prompts.test.mjs, red first.
-- [ ] T-616 (FR-635) scripted end-to-end transcript through the CLI with real-shaped replies: test/discover-v2-e2e.test.mjs, test/fixtures/v2-e2e.mjs, red first.
+- [x] T-615 (FR-634) real-provider system prompts for `plan` and `stack-challenge`: src/discover/model.mjs; test/discover-v2-prompts.test.mjs, red first.
+- [x] T-616 (FR-635) scripted end-to-end transcript through the CLI with real-shaped replies: test/discover-v2-e2e.test.mjs, test/fixtures/v2-e2e.mjs, red first.
