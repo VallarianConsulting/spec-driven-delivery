@@ -32,7 +32,12 @@
 - [x] T-638 (FR-654) connector path confinement.
 - [x] T-639 (FR-655) notify hardening: stderr under MCP, timeouts, capped wait, status-only logs.
 - [x] T-640 (FR-656) kit refuses symlinks; test/kit.test.mjs.
-<<<<<<< HEAD
+- [x] T-618 (FR-637) stack resolve through identity.mjs agentRefusal: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.
+- [x] T-619 (FR-638, FR-639) lstat confinement of dangling symlinks and the README trust note: src/connector/server.mjs, README.md; test/discover-v2-nits.test.mjs, red first.
+- [x] T-620 (FR-609, FR-638) connector root removed and answer mode locked at server start; ambition add appends and records its author: src/connector/server.mjs, src/discover/spec-cli.mjs, src/discover/v2.mjs; test/discover-v2-lockdown.test.mjs, red first.
+- [x] T-621 (FR-631, FR-624, FR-623, FR-634) review fixes: stale FINAL, model text sanitised, no-requirements refusal, last-JSON-block parsing: src/discover/plan.mjs, plan-store.mjs, spec-cli.mjs, model.mjs; test/discover-v2-review-fixes.test.mjs, red first.
+- [x] T-622 (FR-609) ambition and compare re-runs append and never drop a decided item: src/discover/v2.mjs; test/discover-v2-rerun.test.mjs, red first.
+
 ## Stage 3: the live dashboard
 
 - [ ] T-650 (FR-660) `spec dashboard` verb starts the server and prints the tokenized URL: src/discover/spec-cli.mjs; test/spec-dashboard-server.test.mjs, red first.
@@ -43,10 +48,3 @@
 - [ ] T-655 (FR-669) diagram from stack.json and elkjs layout: src/dashboard/layout.mjs; test/spec-dashboard-arch.test.mjs, red first.
 - [ ] T-656 (FR-671, FR-672, FR-673) the page, tokens, fonts, three columns: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.
 - [ ] T-657 (FR-674, FR-675) convergence animation, glyph decode, waiting-on-you: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.
-=======
-- [x] T-618 (FR-637) stack resolve through identity.mjs agentRefusal: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.
-- [x] T-619 (FR-638, FR-639) lstat confinement of dangling symlinks and the README trust note: src/connector/server.mjs, README.md; test/discover-v2-nits.test.mjs, red first.
-- [x] T-620 (FR-609, FR-638) connector root removed and answer mode locked at server start; ambition add appends and records its author: src/connector/server.mjs, src/discover/spec-cli.mjs, src/discover/v2.mjs; test/discover-v2-lockdown.test.mjs, red first.
-- [x] T-621 (FR-631, FR-624, FR-623, FR-634) review fixes: stale FINAL, model text sanitised, no-requirements refusal, last-JSON-block parsing: src/discover/plan.mjs, plan-store.mjs, spec-cli.mjs, model.mjs; test/discover-v2-review-fixes.test.mjs, red first.
-- [x] T-622 (FR-609) ambition and compare re-runs append and never drop a decided item: src/discover/v2.mjs; test/discover-v2-rerun.test.mjs, red first.
->>>>>>> origin/main

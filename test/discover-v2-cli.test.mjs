@@ -75,13 +75,6 @@ describe('spec CLI (FR-614)', () => {
   });
 
   // R: FR-614
-      const r = await spec([v]);
-      expect(r.code).toBe(3);
-      expect(r.text).toMatch(/not available in stage 1/);
-    }
-  });
-
-  // R: FR-614
   it('with no model configured, evidence answering and the ambition pass are skipped LOUDLY and the gate stays closed', async () => {
     await spec(['start', IDEA, '--mode', 'evidence'], {});
     for (const [id, v] of [['fullScope', 'C'], ['v1slice', 'A'], ['goal', 'A'], ['behavior', 'D: When a staff member presses Refund, the system refunds the order.'], ['who', 'A'], ['f-done', 'A']]) {
