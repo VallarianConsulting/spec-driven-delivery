@@ -9,7 +9,9 @@ import { readFileSync, realpathSync, existsSync, watch } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { loadState, saveState } from '../discover/store.mjs';
+import { loadState, saveState as saveStateFile } from '../discover/store.mjs';
+import { planIsFinal } from '../discover/stack.mjs';
+import { writePlanFiles } from '../discover/plan-store.mjs';
 import { applyAnswer, autoAnswer, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
 import { draftArch, archView, stackRows } from './arch.mjs';
 import { layoutDiagram } from './layout.mjs';
@@ -19,6 +21,13 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
 const require = createRequire(import.meta.url);
 const FONT_PKGS = { inter: '@fontsource/inter', 'jetbrains-mono': '@fontsource/jetbrains-mono' };
+// Same save as the CLI: settle the plan status and rewrite its files, so plan.md never reads FINAL when it is not.
+function saveState(dir, state) {
+  const next = state.plan ? { ...state, plan: { ...state.plan, status: planIsFinal(state) ? 'final' : 'draft' } } : state;
+  saveStateFile(dir, next);
+  writePlanFiles(dir, next);
+  return next;
+}
 const MAX_BODY = 64 * 1024;
 
 const same = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
@@ -36,6 +45,10 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   const realRoot = realpathSync(root);
   const dir = realpathSync(specDir);
   if (!inside(realRoot, dir)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
+  // Like the connector: the recorded answer_mode must match the configured one, or the dashboard will not run on this spec.
+  const configured = config.answer_mode || 'human';
+  const recorded = loadState(dir).answerMode;
+  if (recorded !== configured) throw new Error(`refused: this spec was recorded with answer_mode=${recorded} but config is answer_mode=${configured}`);
   const human = as || config.human_name || null;
   const token = randomBytes(24).toString('base64url');
   const clients = new Set();

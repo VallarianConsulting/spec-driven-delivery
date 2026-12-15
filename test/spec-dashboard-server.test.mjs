@@ -127,7 +127,7 @@ describe('answering', () => {
   // R: FR-664
   it('in evidence mode, answers the agent can prove after a human answer, with citations', async () => {
     const model = new FakeModel({ 'arch-draft': { components: [], edges: [] }, 'evidence-answer': { 'f-exists': { answerable: true, choice: 'B', evidence: ['src/a.mjs:1'] } } });
-    const { d, dir } = await dash({ repo: { mode: 'evidence' }, start: { model } });
+    const { d, dir } = await dash({ repo: { mode: 'evidence' }, start: { model, config: { answer_mode: 'evidence' } } });
     let v = (await req(d.port, { path: '/api/view', headers: authed(d) })).json();
     const answerHuman = async () => (await req(d.port, { method: 'POST', path: '/api/answer', headers: authed(d), body: { qid: v.question.id, input: 'A' } })).json();
     for (let i = 0; i < 12 && v.question && v.question.id !== 'f-money'; i++) { v = await answerHuman(); }
@@ -203,5 +203,11 @@ describe('CLI', () => {
       expect(started).toBe(false);
     }
     expect(lines.join('\n')).toMatch(/agent may not open the dashboard/);
+  });
+
+  // R: FR-663
+  it('refuses to run on a spec whose recorded answer_mode differs from the config', async () => {
+    const repo = makeRepo({ mode: 'agent' });
+    await expect(startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: { answer_mode: 'human' }, env: {}, model: null })).rejects.toThrow(/answer_mode=agent .* answer_mode=human/);
   });
 });

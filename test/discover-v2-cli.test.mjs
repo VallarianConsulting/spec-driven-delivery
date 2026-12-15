@@ -75,9 +75,6 @@ describe('spec CLI (FR-614)', () => {
   });
 
   // R: FR-614
-  it('plan is a later-stage seam that refuse loudly (exit 3)', async () => {
-    await spec(['start', IDEA, '--mode', 'human']);
-    for (const v of ['plan']) {
       const r = await spec([v]);
       expect(r.code).toBe(3);
       expect(r.text).toMatch(/not available in stage 1/);
