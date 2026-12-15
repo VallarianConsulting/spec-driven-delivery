@@ -20,6 +20,9 @@ import { checkTraceability, parseTasks, extractRequirements } from '../src/trace
 // R: FR-006  — 'fails on a requirement with no test'
 // R: FR-007  — 'fails on a test tagged to a requirement no spec defines'
 // R: FR-013  — 'fails when the same FR id is defined in two specs'
+// R: FR-014  — 'a clean merge (tree equals git merge-tree) is exempt' + 'a merge with resolution edits or a fake 2-parent commit needs a Task trailer or fails'
+// R: FR-015  — 'commits before the trace system activated are exempt'
+// R: FR-016  — 'a docs-only commit is flagged, not failed' + 'docs/notes.js is code, not documentation'
 // R: FR-008  — the flag rule: 'flags a PR touching a spec'd area without touching the spec' + two no-flag controls
 // R: FR-009  — 'derives the report from the repo data, never typed'
 // R: FR-010  — 'checks every spec and covers tags across specs'
@@ -256,5 +259,74 @@ describe('VAL-1419 traceability — the chain, all failure classes', () => {
     expect(r.ok).toBe(true);
     const flagged = run({ changedFiles: ['src/demo/x.mjs', 'tests/test_x.mjs'] });
     expect(flagged.flags.length).toBe(1);
+  });
+});
+
+// -- the three exemption rules (Kira-prime, 2026-12-15) --------------------------------
+// The gate's rules missed three real cases on the integration branch: merge commits,
+// commits predating the trace system, and docs-only commits. Each is a rule here, red
+// first against the checker as it stands, then implemented. Cyber's review (2026-12-15)
+// found real holes in the first cut, folded here: a merge is exempt ONLY when its tree
+// equals `git merge-tree --write-tree` over its parents (a resolution-edited merge or a
+// fake two-parent commit needs a Task trailer or fails), and docs means a documentation
+// EXTENSION even under docs/ — docs/notes.js is code.
+describe('VAL-1419 traceability — the three exemption rules (FR-014, FR-015, FR-016)', () => {
+  it('FR-014: a clean merge (tree equals git merge-tree) is exempt', () => {
+    const r = run({ commits: [...goodCommits, { sha: 'm1', taskTrailer: null, isMerge: true, mergeClean: true }] });
+    expect(r.ok).toBe(true);
+    expect(r.failures.map((f) => f.rule)).not.toContain('commit-without-task');
+  });
+
+  it('FR-014: a merge with resolution edits (dirty tree) and no trailer FAILS', () => {
+    // Cyber's hole #1: the first cut exempted every two-parent commit outright. A merge
+    // whose tree differs from the computed merge (resolution edits, or a fake two-parent
+    // commit) carries its own change and must carry a Task trailer.
+    const r = run({ commits: [...goodCommits, { sha: 'm2', taskTrailer: null, isMerge: true, mergeClean: false }] });
+    expect(r.ok).toBe(false);
+    expect(r.failures.some((f) => f.rule === 'commit-without-task' && f.message.includes('m2'))).toBe(true);
+  });
+
+  it('FR-014: a dirty merge WITH a valid trailer passes', () => {
+    const r = run({ commits: [...goodCommits, { sha: 'm3', taskTrailer: 'T-001', isMerge: true, mergeClean: false }] });
+    expect(r.ok).toBe(true);
+  });
+
+  it('FR-014: a dirty merge is not downgraded to a docs flag even when it touches only docs', () => {
+    // Cyber: a resolution-edited or fake merge "needs a Task trailer or fails" — the
+    // docs exemption does not swallow it.
+    const r = run({ commits: [...goodCommits, { sha: 'm4', taskTrailer: null, isMerge: true, mergeClean: false, files: ['NOTES.md'] }] });
+    expect(r.ok).toBe(false);
+    expect(r.failures.some((f) => f.rule === 'commit-without-task')).toBe(true);
+    expect(r.flags.some((f) => f.kind === 'docs' && f.commit === 'm4')).toBe(false);
+  });
+
+  it('FR-015: a commit made before the trace system activated is exempt', () => {
+    const r = run({ commits: [...goodCommits, { sha: 'p1', taskTrailer: null, preActivation: true }] });
+    expect(r.ok).toBe(true);
+    expect(r.failures.map((f) => f.rule)).not.toContain('commit-without-task');
+  });
+
+  it('FR-016: a commit touching only documentation outside every spec is flagged, not failed', () => {
+    const r = run({ commits: [...goodCommits, { sha: 'd1', taskTrailer: null, files: ['README.md'] }] });
+    expect(r.ok).toBe(true);
+    expect(r.failures.map((f) => f.rule)).not.toContain('commit-without-task');
+    expect(r.flags.some((f) => f.kind === 'docs')).toBe(true);
+  });
+
+  it('FR-016: docs/notes.js is CODE, not documentation — the commit fails', () => {
+    // Cyber's hole #3: the first cut counted anything under docs/ as documentation.
+    // Documentation is an extension (.md .adoc .txt .rst), wherever it lives.
+    const r = run({ commits: [...goodCommits, { sha: 'd2', taskTrailer: null, files: ['docs/notes.js'] }] });
+    expect(r.ok).toBe(false);
+    expect(r.failures.some((f) => f.rule === 'commit-without-task' && f.message.includes('d2'))).toBe(true);
+    expect(r.flags.some((f) => f.kind === 'docs' && f.commit === 'd2')).toBe(false);
+  });
+
+  it('FR-016: a code commit is still failed, not flagged, when it has no trailer', () => {
+    // The docs exemption must not swallow ordinary commits: a .mjs-only commit with no
+    // trailer still fails commit-without-task.
+    const r = run({ commits: [...goodCommits, { sha: 'c1', taskTrailer: null, files: ['src/demo/x.mjs'] }] });
+    expect(r.ok).toBe(false);
+    expect(r.failures.some((f) => f.rule === 'commit-without-task')).toBe(true);
   });
 });
