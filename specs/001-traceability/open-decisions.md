@@ -7,4 +7,3 @@
 (Note: the constitution text still says R-# while the locked format is FR-### —
 that migration note is Archie's lane, not a decision on this spec; raised on the
 PR and to Kira-prime rather than blocking here.)
-- Q: fixture? Owner: cyber. Status: open. Date: 2026-12-15
