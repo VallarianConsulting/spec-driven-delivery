@@ -17,6 +17,7 @@ Run from the repo root with `node scripts/spec.mjs <verb>`, or call the MCP tool
 
 - Some questions are human-owned (goals, money, what users see, risk). You may not answer them: `--by agent` is refused. Ask the human and relay their words.
 - Answer other questions with `--by agent --evidence "<file:line or command output>"`, and only when you can cite evidence. Never invent evidence.
+- A person answers human questions in the CLI or the dashboard, never through the agent connector. The MCP tools `spec_answer` and `spec_approve` always act as the agent and take no identity.
 - Never approve on your own. `approve` takes the name of a human who said yes.
 - A refusal is information, not an error to route around. Read the blockers, then fix them.
 - Never edit `specs/*/state.json` by hand.

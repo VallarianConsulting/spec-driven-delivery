@@ -2,6 +2,7 @@
 // R: FR-641
 // R: FR-642
 // R: FR-643
+// R: FR-649
 // Spec 006 stage 4: the MCP connector, driven through the SDK's in-memory
 // transport. No network, no real model.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -52,11 +53,11 @@ describe('connector tools (FR-640)', () => {
     expect(text(s)).toBe(c.text);
   });
 
-  it('spec_answer records a human answer', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'human' });
-    const r = await call('spec_answer', { id: 'f-done', answer: 'A' });
+  it('spec_answer records an agent answer with evidence on an evidence-owned question', async () => {
+    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    const r = await call('spec_answer', { id: 'f-env', answer: 'A', evidence: ['.github/workflows/deploy.yml:12 deploys staging first'] });
     expect(r.isError).toBeFalsy();
-    expect(text(r)).toMatch(/Recorded f-done/);
+    expect(text(r)).toMatch(/Recorded f-env/);
   });
 });
 
@@ -77,7 +78,7 @@ describe('connector refusals (FR-641)', () => {
 
   it('refuses approval with every blocker as a tool error', async () => {
     await call('spec_start', { idea: IDEA, mode: 'human' });
-    const r = await call('spec_approve', { by: 'Someone' });
+    const r = await call('spec_approve');
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/Approval refused/);
   });
@@ -86,6 +87,30 @@ describe('connector refusals (FR-641)', () => {
     await call('spec_start', { idea: IDEA, mode: 'human' });
     const r = await call('spec_tier', { tier: 'nonsense' });
     expect(r.isError).toBe(true);
+  });
+});
+
+describe('the connector never speaks as a human (FR-649)', () => {
+  // R: FR-649
+  it('neither spec_answer nor spec_approve accepts a "by" input', async () => {
+    const { tools } = await client.listTools();
+    for (const n of ['spec_answer', 'spec_approve']) {
+      expect(Object.keys(tools.find((t) => t.name === n).inputSchema.properties || {})).not.toContain('by');
+    }
+  });
+
+  it('an MCP answer to a human-owned question is refused even when the caller claims by:human', async () => {
+    await call('spec_start', { idea: IDEA, mode: 'human' });
+    const r = await call('spec_answer', { id: 'f-money', answer: 'C', by: 'human' });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/human-owned/);
+  });
+
+  it('an MCP approve in evidence mode is refused, even with a human name supplied', async () => {
+    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    const r = await call('spec_approve', { by: 'Eric Newbury' });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/agent may not approve unless answer_mode is agent/);
   });
 });
 

@@ -10,6 +10,7 @@
 
 # Stage 4: connector, install kit, notification wiring
 
-- [ ] T-630 (FR-640, FR-641, FR-642, FR-643) MCP connector: src/connector/, `spec mcp` verb; test/connector.test.mjs, red first.
-- [ ] T-631 (FR-644, FR-645, FR-646) install kit: kit/init.mjs and templates, BYO-model doc; test/kit.test.mjs, red first.
-- [ ] T-632 (FR-647, FR-648) notify wiring into the spec lifecycle: src/discover/events.mjs and spec-cli.mjs call sites; test/notify-wiring.test.mjs, red first.
+- [x] T-630 (FR-640, FR-641, FR-642, FR-643) MCP connector: src/connector/, `spec mcp` verb; test/connector.test.mjs, red first.
+- [x] T-631 (FR-644, FR-645, FR-646) install kit: kit/init.mjs and templates, BYO-model doc; test/kit.test.mjs, red first.
+- [x] T-632 (FR-647, FR-648) notify wiring into the spec lifecycle: src/discover/events.mjs and spec-cli.mjs call sites; test/notify-wiring.test.mjs, red first.
+- [x] T-633 (FR-649) connector never speaks as a human: drop `by` from spec_answer and spec_approve; test/connector.test.mjs, red first.

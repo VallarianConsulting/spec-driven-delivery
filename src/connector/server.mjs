@@ -1,7 +1,8 @@
 // MCP connector for the `spec` verbs (spec 006 FR-640..643).
 // Each tool runs the CLI's own main() with the matching argv and captures what
 // it prints, so the connector can never drift from the CLI: same text, same
-// exit code, same refusals. A non-zero exit is a tool error carrying the text.
+// exit code, same refusals. Everything arriving here is an agent: answer and
+// approve take no caller-supplied identity (FR-649). A non-zero exit is a tool error carrying the text.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -19,11 +20,11 @@ const TOOLS = {
     idea: z.string(), mode: z.enum(['human', 'evidence', 'agent']).optional(), pack: z.string().optional(), paths: z.string().optional(),
   }, (a) => ['start', a.idea, ...opt('mode', a.mode), ...opt('pack', a.pack), ...opt('paths', a.paths)]],
   spec_next: ['Show the next open question, or what still blocks approval.', {}, () => ['next']],
-  spec_answer: ['Record an answer: A, B, C, recommended or free text. Agents must pass by="agent" with evidence; human-owned questions refuse agent answers.', {
-    id: z.string(), answer: z.string(), by: z.enum(['human', 'agent']).optional(), evidence: z.array(z.string()).optional(),
-  }, (a) => ['answer', a.id, a.answer, ...opt('by', a.by), ...opt('evidence', (a.evidence || []).join(','))]],
+  spec_answer: ['Record an agent answer (A, B, C, recommended or free text) with evidence. Always answers as the agent: human-owned questions are refused. A person answers those in the CLI or the dashboard.', {
+    id: z.string(), answer: z.string(), evidence: z.array(z.string()).optional(),
+  }, (a) => ['answer', a.id, a.answer, '--by', 'agent', ...opt('evidence', (a.evidence || []).join(','))]],
   spec_status: ['Show answers done, size tier and every approval blocker.', {}, () => ['status']],
-  spec_approve: ['Approve the spec as a named human. Refuses while any blocker remains.', { by: z.string() }, (a) => ['approve', ...opt('by', a.by)]],
+  spec_approve: ['Approve the spec as the agent. Refused unless answer_mode is agent and nothing blocks; a named human approves in the CLI or the dashboard.', {}, () => ['approve', '--by', 'agent']],
   spec_plan: ['Build the plan from an approved spec. Refuses on an unapproved spec.', {}, () => ['plan']],
   spec_tier: ['Set the spec size tier.', { tier: z.string(), reason: z.string().optional() }, (a) => ['tier', a.tier, ...opt('reason', a.reason)]],
   spec_ambition: ['Ambition pass: run, add <text>, or decide <n> accepted|rejected <reason>.', {
