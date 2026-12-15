@@ -21,7 +21,7 @@ export async function syncTasks(tracker, tasks, { dryRun = false } = {}) {
       result.created.push(task.id);
       continue;
     }
-    if (item.duplicates?.length) result.duplicates.push({ id: task.id, numbers: [item.key, ...item.duplicates].sort((a, b) => a - b) });
+    if (item.duplicates?.length) result.duplicates.push({ id: task.id, numbers: [item.key, ...item.duplicates].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true })) });
     if (tracker.isCurrent(item, rendered)) {
       result.unchanged.push(task.id);
     } else {
