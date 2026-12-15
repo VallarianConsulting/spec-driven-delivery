@@ -25,6 +25,8 @@ jobs:
 
       - name: install
         run: npm ci
+      - name: browser for the spec dashboard UI tests (Playwright, headless, tests only)
+        run: npx playwright install --with-deps chromium
 
       - name: unit suite (every failure class has a fixture)
         run: npx vitest run

@@ -37,3 +37,14 @@
 - [x] T-620 (FR-609, FR-638) connector root removed and answer mode locked at server start; ambition add appends and records its author: src/connector/server.mjs, src/discover/spec-cli.mjs, src/discover/v2.mjs; test/discover-v2-lockdown.test.mjs, red first.
 - [x] T-621 (FR-631, FR-624, FR-623, FR-634) review fixes: stale FINAL, model text sanitised, no-requirements refusal, last-JSON-block parsing: src/discover/plan.mjs, plan-store.mjs, spec-cli.mjs, model.mjs; test/discover-v2-review-fixes.test.mjs, red first.
 - [x] T-622 (FR-609) ambition and compare re-runs append and never drop a decided item: src/discover/v2.mjs; test/discover-v2-rerun.test.mjs, red first.
+
+## Stage 3: the live dashboard
+
+- [ ] T-650 (FR-660) `spec dashboard` verb starts the server and prints the tokenized URL: src/discover/spec-cli.mjs; test/spec-dashboard-server.test.mjs, red first.
+- [ ] T-651 (FR-661, FR-662, FR-670) loopback bind, token, Origin and Host refusal, path containment: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first.
+- [ ] T-652 (FR-663, FR-664, FR-676, FR-677) human answers through the engine, skip: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first.
+- [ ] T-653 (FR-665) folder watch pushed over SSE: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first.
+- [ ] T-654 (FR-666, FR-667, FR-668) arch-draft model task, arch.json cache, budget, no-model state: src/dashboard/arch.mjs, src/discover/model.mjs; test/spec-dashboard-arch.test.mjs, red first.
+- [ ] T-655 (FR-669) diagram from stack.json and elkjs layout: src/dashboard/layout.mjs; test/spec-dashboard-arch.test.mjs, red first.
+- [ ] T-656 (FR-671, FR-672, FR-673) the page, tokens, fonts, three columns: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.
+- [ ] T-657 (FR-674, FR-675) convergence animation, glyph decode, waiting-on-you: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.

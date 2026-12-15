@@ -10,9 +10,9 @@
 //   spec ambition run|add <text>|decide <n> <accepted|rejected> <why>
 //   spec compare  run|decide <n> <accepted|rejected> <why>
 //   spec allow-thin <term> --reason r --ticket T-###
+//   spec dashboard [--as <name>] [--no-open]   the live local dashboard (stage 3); answers as a human named by --as or config human_name
 //   spec plan [--redraft]           approved spec -> plan.md, plan.json, stack.json, diagram.mmd, then the stack challenge
 //   spec stack run | status | resolve --by <name> --reason <text>
-//   spec dashboard                  later stage: refuses loudly
 //
 // Exit codes: 0 ok (a final plan); 1 refused (approval, bad answer, malformed
 // plan); 2 usage; 3 later-stage verb; 4 a model step was skipped (no model
@@ -20,6 +20,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
 import {
   startSpec, nextItem, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
   RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
@@ -43,7 +44,7 @@ function saveState(dir, state) {
 }
 
 const BOOL_FLAGS = ['redraft'];
-const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer'];
+const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
 
 function parse(argv) {
   const pos = [];
@@ -59,7 +60,7 @@ function parse(argv) {
 }
 
 export async function main(argv, opts = {}) {
-  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000 } = opts;
+  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null } = opts;
   const { pos, flags } = parse(argv);
   if (forcedBy) flags.by = forcedBy; // identity set by the caller, outside argv, beats any --by in it
   const [verb, ...rest] = pos;
@@ -314,9 +315,22 @@ export async function main(argv, opts = {}) {
         return 2;
       }
 
-      case 'dashboard':
-        err('spec dashboard: not available in stage 1 (the local dashboard is a later stage).');
-        return 3;
+      case 'dashboard': {
+        // The dashboard answers as a human, so only a person at the CLI may open it, never an agent caller (FR-663).
+        if (forcedBy || flags.by === 'agent') { err('spec dashboard: an agent may not open the dashboard; it answers as a human'); return 1; }
+        const dir = dirOf();
+        const { startDashboard } = await import('../dashboard/server.mjs');
+        const { model: m } = model();
+        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs });
+        if (onServer) onServer(d);
+        out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);
+        out(`Bound to 127.0.0.1 only; the token in the URL is required. Answering as ${flags.as || config().human_name || '(nobody: pass --as <name> or set human_name to answer)'}. Ctrl+C stops it.`);
+        if (!pos.includes('--no-open') && !argv.includes('--no-open')) {
+          const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+          try { spawn(opener, process.platform === 'win32' ? ['/c', 'start', '', d.url] : [d.url], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); } catch { /* no browser: the URL is printed */ }
+        }
+        return 0;
+      }
 
       default:
         err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
