@@ -32,8 +32,8 @@ guards the four file-edit tools only, and says so.
   mechanism), (3) the current git branch when it is named `NNN-slug`, optionally behind one
   `prefix/` (for example `feat/003-issue-sync`), mapped to the one directory `specs/NNN-*`.
   No new state file is introduced.
-- **Approved, defined:** the same three rules the trace gate applies (spec 001, FR-001 to
-  FR-003), so hook and CI cannot disagree: a line whose value is APPROVED (`Status: APPROVED`
+- **Approved, defined:** the same three rules the trace gate applies (see
+  `specs/001-traceability`), so hook and CI cannot disagree: a line whose value is APPROVED (`Status: APPROVED`
   or `APPROVED: <who> <date>`), no open `[NEEDS CLARIFICATION]` marker outside code spans,
   and no open entry in `open-decisions.md`.
 - **Protected area:** the top-level `src/` directory, resolved after `..` and relative paths
