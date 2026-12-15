@@ -1,0 +1,17 @@
+{
+  "type": "build",
+  "idea": "The daily report should carry the review reasons.",
+  "answers": {
+    "behavior": "When the nightly extraction run finishes, the system emails a daily report that lists, for every document it routed to review, the reasons it went to review.",
+    "goal": "Make the daily report actionable.",
+    "who": "Merchants who receive the daily report.",
+    "fullScope": "The report shows every reason for each document, with no truncation.",
+    "definitionOfWorking": "The daily report email lists each document's reasons.",
+    "constraints": "Keep the email short: truncate each document's reasons to the first three.",
+    "outOfScope": "No change to the email transport.",
+    "surfaces": "src/report/reportBody.",
+    "buildComponents": "Extend reportBody to render reasons.",
+    "unsure": "None."
+  },
+  "approved": false
+}
