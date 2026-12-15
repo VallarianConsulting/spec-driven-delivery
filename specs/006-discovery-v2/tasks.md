@@ -91,5 +91,5 @@
 ## Real model run 3 (fix/real-model-run-3)
 
 - [x] T-688 (FR-705, FR-706) spec and tasks for the plan timeout of the third real run: specs/006-discovery-v2.
-- [ ] T-689 (FR-705) per-task default timeouts and `model.timeout_ms`: src/discover/model.mjs; test/model-timeouts.test.mjs, red first.
-- [ ] T-690 (FR-706) one retry at 1.5x the timeout, plain message: src/discover/model.mjs, v2.mjs; test/model-timeouts.test.mjs, red first.
+- [x] T-689 (FR-705) per-task default timeouts and `model.timeout_ms`: src/discover/model.mjs; test/model-timeouts.test.mjs, red first.
+- [x] T-690 (FR-706) one retry at 1.5x the timeout, plain message: src/discover/model.mjs, v2.mjs; test/model-timeouts.test.mjs, red first.
