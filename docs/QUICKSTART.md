@@ -1,0 +1,215 @@
+# Quick start — from an empty repo to an approved spec
+
+This walkthrough takes a small idea through the install kit and the `spec` CLI to an
+**approved spec** in about ten minutes. Every block of terminal output below is real —
+it was pasted from an actual run on 2026-12-15 against `main`, in a fresh empty repo.
+
+What you need:
+
+- **Node 18 or newer** (the webhook notification plug-in uses the built-in `fetch`).
+- **git** and an empty directory for your project.
+- Optionally an **Anthropic API key** (`ANTHROPIC_API_KEY`) if you want the model-driven
+  passes to call a real model. Without one, this walkthrough uses the deterministic
+  scripted model that ships with the CLI — the steps are identical either way.
+
+## 1. Install the kit into your repo
+
+From your project directory:
+
+    mkdir my-flowershop && cd my-flowershop
+    git init
+    npm init -y
+    npm i -D github:VallarianConsulting/spec-driven-delivery
+
+Until the package is published on npm, install it from GitHub as above; once it is,
+`npm i -D @vallarian/spec-driven-delivery` works the same. CI and your scripts run only
+the installed copy — nothing else is needed on your machine.
+
+## 2. Run the kit's init
+
+    node node_modules/@vallarian/spec-driven-delivery/kit/init.mjs
+
+    wrote spec.config.json
+    wrote scripts/spec.mjs
+    wrote .claude/skills/spec/SKILL.md
+    wrote .mcp.json
+    wrote .cursor/mcp.json
+    wrote docs/spec-mcp.md
+    wrote docs/spec-model.md
+    wrote .github/workflows/trace.yml
+
+    Next: npm i -D @vallarian/spec-driven-delivery (CI and scripts run only that installed copy), then `node scripts/spec.mjs start "<your idea>"`. See docs/spec-mcp.md and docs/spec-model.md.
+
+What landed: a default `spec.config.json` (`answer_mode: human`, no model, no
+notifications), your CLI entry at `scripts/spec.mjs`, a Claude Code skill, MCP
+registration for Claude Code and Cursor, the bring-your-own-model and MCP docs, and a
+trace CI workflow. Existing files are kept unless you pass `--force`.
+
+## 3. Start a spec
+
+    node scripts/spec.mjs start "a contact form for a flower shop so customers can ask about bouquets"
+
+    Started specs/001-a-contact-form-for-a-flower (answer_mode=human). The spec is live at specs/001-a-contact-form-for-a-flower/spec.md and grows with every answer.
+
+    [fullScope] Describe the final, complete form — including nice-to-haves. Not the minimum, not a "v1".
+      A) Take it from the idea as written: "a contact form for a flower shop so customers can ask about bouquets"
+      B) Narrower than the idea: only the part the idea names explicitly
+      C) Broader than the idea: include the adjacent needs the idea implies
+         Recommended because the final form should be the ambitious one; the slice that ships first is chosen separately.
+      D) Custom: free text, or a combination such as "A+C" or "D: all of the above"
+
+    Answer with: spec answer fullScope <A|B|C|recommended|"free text">
+
+The spec now lives under `specs/001-.../` as plain files, and it grows with every answer.
+
+## 4. Answer the questions
+
+Every question offers the same four shapes: take the idea as written, narrower, broader,
+or your own words (`recommended` follows the engine's own recommendation). Answer, and
+the spec records it:
+
+    node scripts/spec.mjs answer fullScope C
+
+    Recorded fullScope: Broader than the idea: include the adjacent needs the idea implies
+
+Then ask for the next question and answer it — here with a custom answer, which is how
+you write anything the choices do not cover:
+
+    node scripts/spec.mjs next
+
+      [v1slice] Name v1 explicitly as a slice of the final form: which parts ship first, and which parts of the final form are left out of it?
+      A) Take it from the idea as written: "a contact form for a flower shop so customers can ask about bouquets"
+         Recommended because staying with the idea as written is the least surprising starting point.
+      B) Narrower than the idea: only the part the idea names explicitly
+      C) Broader than the idea: include the adjacent needs the idea implies
+      D) Custom: free text, or a combination such as "A+C" or "D: all of the above"
+
+    Answer with: spec answer v1slice <A|B|C|recommended|"free text">
+
+    node scripts/spec.mjs answer v1slice "D: only the form itself ships first; delivery scheduling waits for v2"
+
+    Recorded v1slice: only the form itself ships first; delivery scheduling waits for v2
+
+Keep answering until the questions run out. This session had 25 required questions;
+when they are all answered, `spec next` prints:
+
+    All required questions are answered.
+    Still blocking approval:
+      - ambition pass not run
+      - compare-to-best not run
+
+Those two passes are the next step — an ambition pass (five things nobody asked for that
+would make the idea excellent) and a compare-to-best pass (what the best products in the
+category do that the plan does not). A spec is not approved until both have run and every
+item they raised has a written decision.
+
+## 5. Run the two passes
+
+**With a real model** (bring your own — see `docs/spec-model.md`): configure one
+(`ANTHROPIC_API_KEY` plus `answer_mode: evidence` is the suggested default), then:
+
+    node scripts/spec.mjs ambition run
+    node scripts/spec.mjs compare run
+
+**With no model at hand**, the CLI ships a deterministic scripted model for demos and
+recorded runs. Point `SPEC_FAKE_MODEL` at a script of the replies:
+
+    cat > demo-model.json <<'EOF'
+    {
+      "ambition": {
+        "proposals": [
+          "photo upload so a customer can send the bouquet they saw",
+          "a delivery-date picker on the form",
+          "an auto-reply that includes the shop's opening hours",
+          "a spam filter on submissions",
+          "a copy-paste block with the shop's WhatsApp number"
+        ]
+      },
+      "compare": {
+        "products": [
+          {"name": "Bouqs", "gaps": ["online checkout with delivery scheduling", "photo of the actual arrangement before sending"]},
+          {"name": "1-800-Flowers", "gaps": ["same-day local delivery tracking", "a contact form that routes by bouquet type"]}
+        ]
+      }
+    }
+    EOF
+
+    SPEC_FAKE_MODEL=demo-model.json node scripts/spec.mjs ambition run
+    SPEC_FAKE_MODEL=demo-model.json node scripts/spec.mjs compare run
+
+    ambition recorded: 
+      #1 photo upload so a customer can send the bouquet they saw
+      #2 a delivery-date picker on the form
+      #3 an auto-reply that includes the shop's opening hours
+      #4 a spam filter on submissions
+      #5 a copy-paste block with the shop's WhatsApp number
+    Decide each: spec ambition decide <n> accepted|rejected "<reason>"
+
+    compare recorded: 
+      #1 Bouqs: online checkout with delivery scheduling
+      #2 Bouqs: photo of the actual arrangement before sending
+      #3 1-800-Flowers: same-day local delivery tracking
+      #4 1-800-Flowers: a contact form that routes by bouquet type
+    Decide each: spec compare decide <n> accepted|rejected "<reason>"
+
+Decide every item, each with a written reason — the reason is part of the record:
+
+    node scripts/spec.mjs ambition decide 1 accepted "worth doing once the form is live"
+    node scripts/spec.mjs ambition decide 2 accepted "worth doing once the form is live"
+    ...
+    node scripts/spec.mjs compare decide 1 accepted "closes a real gap the plan misses"
+    ...
+
+    #1 accepted.
+    #2 accepted.
+
+Approval refuses while anything is undecided — and a refusal names what is missing:
+
+    node scripts/spec.mjs approve --by "Eric"
+
+    Approval refused (1):
+      - compare-to-best not run
+
+## 6. Approve
+
+When `spec status` says nothing blocks approval, a named human approves:
+
+    node scripts/spec.mjs status
+
+    idea: a contact form for a flower shop so customers can ask about bouquets
+    answer_mode: human   status: DRAFT
+    required questions answered: 25/25
+    size: floor paragraph (user-visible (+1)); chosen paragraph
+    stack: not planned (run `spec plan` on an approved spec)
+    nothing blocks approval
+
+    node scripts/spec.mjs approve --by "Eric"
+
+    APPROVED by Eric on 2026-12-15. Handoff allowed.
+
+`approve` takes the name of the human who said yes; an agent may not approve unless
+`answer_mode` is `agent`. Handoff is now allowed: the approved spec is the contract the
+build starts from.
+
+## 7. What comes next
+
+- **Plan the build**: `node scripts/spec.mjs plan` turns the approved spec into
+  `plan.md`, `plan.json`, `stack.json` and a diagram, then runs the stack challenge.
+  See `docs/spec-mcp.md`.
+- **Bring your own model**: `docs/spec-model.md` covers Fable as the suggested default,
+  any OpenAI-compatible provider, and the rules for keys (only `SPEC_`-prefixed
+  environment variable names, ever; a key goes only to a host you chose).
+- **Notifications**: set `"notify"` in `spec.config.json` — for example
+  `[{"type": "stdout"}]` — and the CLI tells a human when a question needs them, when a
+  spec is approved, and when approval is refused. Webhook, Slack and email plug-ins are
+  there too; none are required.
+- **Claude Code and MCP**: the skill is installed at `.claude/skills/spec/SKILL.md` and
+  the MCP registrations are in `.mcp.json` and `.cursor/mcp.json`.
+- **Trace CI**: `.github/workflows/trace.yml` checks that every requirement traces to a
+  test on every push.
+
+---
+
+*This walkthrough was run on 2026-12-15 against `main` (commit `2470c0f`). All terminal
+output above is verbatim from that run; the only edits are the `...` lines marking
+repeated decisions.*
