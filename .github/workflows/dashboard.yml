@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
   actions: read
+  # deploy-pages needs these two: the Pages deploy authenticates with an OIDC
+  # token minted per job (run 49600329291 failed without them: "Ensure
+  # GITHUB_TOKEN has permission id-token: write"). Everything else stays read.
+  pages: write
+  id-token: write
 concurrency:
   group: dashboard
   cancel-in-progress: true

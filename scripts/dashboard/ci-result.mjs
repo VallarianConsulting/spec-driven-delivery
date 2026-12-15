@@ -53,9 +53,10 @@ export function buildTests(vitest, trace) {
     for (const want of files) {
       // The vitest JSON reporter writes ABSOLUTE paths (verified on the first
       // main run, 49599288208: "0 FR outcomes"); the collector writes
-      // repo-relative paths. Match on path suffix — exact match wins; if
-      // several results share the suffix, ANY failure makes it failed
-      // (fail closed, like everything else here).
+      // repo-relative paths. Match on path suffix: EVERY result whose path
+      // ends with the wanted path is merged in — an exact match is simply one
+      // such hit; if ANY merged hit failed, the outcome is failed (fail
+      // closed, like everything else here).
       const hits = results.filter(
         (res) => res.file === want || res.file.endsWith('/' + want) || want.endsWith('/' + res.file),
       );

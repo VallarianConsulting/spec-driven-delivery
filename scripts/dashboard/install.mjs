@@ -25,6 +25,10 @@ on:
 permissions:
   contents: read
   actions: read
+  # deploy-pages needs these two: the Pages deploy authenticates with an OIDC
+  # token minted per job. Everything else stays read.
+  pages: write
+  id-token: write
 concurrency:
   group: dashboard
   cancel-in-progress: true
