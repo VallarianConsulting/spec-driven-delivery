@@ -90,7 +90,15 @@ function runGenerator(args, { expectStatus } = {}) {
   if (args.ci !== undefined) cli.push('--ci', ciPath);
   if (args.repo) cli.push('--repo', args.repo);
   if (args.approverDisplay) cli.push('--approver-display', args.approverDisplay);
-  const r = spawnSync('node', [GENERATOR, ...cli], { encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync('node', [GENERATOR, ...cli], {
+    encoding: 'utf8',
+    timeout: 30000,
+    // Hermetic against the ambient environment: CI sets GITHUB_REPOSITORY, and
+    // the generator reads it as a default repo — a test that depends on its
+    // absence is not hermetic (the 2026-12-15 CI red: FR-417 saw a deep-link
+    // href the local run never rendered). Tests that want the repo say so.
+    env: { ...process.env, GITHUB_REPOSITORY: args.githubRepoEnv || '' },
+  });
   const html = existsSync(out) ? readFileSync(out, 'utf8') : null;
   if (expectStatus !== undefined) expect(r.status, `stderr: ${r.stderr}`).toBe(expectStatus);
   return { html, status: r.status, stderr: r.stderr, dir, out };
@@ -291,6 +299,13 @@ describe('VAL-1419 spec 005 — the trace dashboard generator', () => {
     expect(html).not.toMatch(/author/i);              // no author field at all
     // spec/test file names are allowed; other deep paths are not rendered
     expect(html).toContain('test/demo.test.mjs');
+    // The deep-link environment (CI sets GITHUB_REPOSITORY): the full sha may
+    // live ONLY inside the commit href — the displayed text stays short sha +
+    // subject. This is the FR-417/FR-421 boundary, stated as a test.
+    const withEnv = runGenerator({ trace: t, githubRepoEnv: 'VallarianConsulting/spec-driven-delivery' });
+    expect(withEnv.html).toContain(`href="https://github.com/VallarianConsulting/spec-driven-delivery/commit/${FULL_SHA}"`);
+    const withoutHrefs = withEnv.html.replace(/href="[^"]*"/g, '');
+    expect(withoutHrefs).not.toContain(FULL_SHA);
   });
 
   // -- FR-418: escaping --------------------------------------------------------------------------
