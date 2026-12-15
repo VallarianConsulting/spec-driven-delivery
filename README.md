@@ -37,6 +37,21 @@ human approval → merge
 
 Each stage is a gate; the next does not start until the current one is approved.
 
+## Worked example
+
+The loop above ran end to end on a real feature: the **document-extractor** pilot, which
+adds review reasons to a daily invoice report. Every stage left an artifact, and the chain
+is the proof that the system works — spec, then tasks, then the pull request, then the tests:
+
+- **Spec** — [`specs/001-review-reasons/spec.md`](https://github.com/VallarianConsulting/document-extractor/blob/main/specs/001-review-reasons/spec.md):
+  14 functional requirements, `Status: APPROVED` written by a human before any code.
+- **Tasks** — [`specs/001-review-reasons/tasks.md`](https://github.com/VallarianConsulting/document-extractor/blob/main/specs/001-review-reasons/tasks.md):
+  each `T-###` linked to an `FR-###`.
+- **Pull request** — [document-extractor#1](https://github.com/VallarianConsulting/document-extractor/pull/1):
+  every commit carries its `Task: T-###`, merged after a human audit (main `b390c13`).
+- **Tests** — every test tagged `R: FR-###`; the traceability gate proves all 14
+  requirements have a test and every commit names a task.
+
 ## Setup — under 10 minutes on a clean machine
 
 You need Node.js for the test suite. Spec Kit itself (to run the `/speckit-*` skills)
@@ -85,11 +100,12 @@ until a human writes the APPROVED marker. Approval also stays blocked while any
   no requirement, a requirement with no test — is proven red with a fixture pull request,
   then proven green.
 - Setup: reproduced in a fresh worktree (above), well under ten minutes.
+- The full loop on a real feature, end to end: the document-extractor pilot — the
+  [worked example](#worked-example) above — merged after a human audit, its traceability
+  gate green and all 14 requirements proven to have a test.
 
 **Inferred / in progress** — designed and unit-tested, not yet proven end to end:
 
-- The full loop on a real feature. The pilot in `VallarianConsulting/document-extractor`
-  is the proof; its full trace lands in that repo's pull request.
 - A live Jira Cloud run. The adapter is unit-tested against a mock server; a real site
   waits on a Jira site to point at.
 - A live Claude Code session. The hook, subagents, and skills are unit-tested; driving the
