@@ -26,7 +26,7 @@ describe('atomic safe-write', () => {
     const order = [];
     const io = { ...fs, fsyncSync: (fd) => { order.push('fsync'); return fs.fsyncSync(fd); }, renameSync: (a, b) => { order.push('rename'); return fs.renameSync(a, b); } };
     safeWrite(dir, 'a.md', 'new text', { io });
-    expect(order).toEqual(['fsync', 'rename']);
+    expect(order).toEqual(['fsync', 'rename', 'fsync']); // the last is the folder (FR-695)
     expect(readFileSync(join(dir, 'a.md'), 'utf8')).toBe('new text');
     expect(readdirSync(dir)).toEqual(['a.md']);
   });
@@ -45,12 +45,13 @@ describe('atomic safe-write', () => {
     safeWrite(dir, 'plan.md', text, { io });
     safeWrite(dir, 'plan.md', text, { io });
     const { constants: c } = fs;
-    for (const s of seen) {
+    for (const s of seen.filter((x) => x.p !== dir)) {
       expect(s.p.startsWith(dir)).toBe(true);
       expect(s.p).not.toBe(join(dir, 'plan.md'));
       for (const f of [c.O_CREAT, c.O_EXCL, c.O_NOFOLLOW, c.O_WRONLY]) expect(s.flags & f).toBe(f);
     }
-    expect(seen[0].p).not.toBe(seen[1].p);
+    const tmps = seen.filter((x) => x.p !== dir);
+    expect(tmps[0].p).not.toBe(tmps[1].p);
     expect(readFileSync(join(dir, 'plan.md'), 'utf8')).toBe(text);
     expect(written).toBe(text + text);
   });

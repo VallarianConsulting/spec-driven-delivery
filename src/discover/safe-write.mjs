@@ -27,11 +27,32 @@ export function safeWrite(dir, name, text, { io = nodeFs } = {}) {
       const buf = Buffer.from(String(text), 'utf8');
       let off = 0;
       while (off < buf.length) off += io.writeSync(fd, buf, off, buf.length - off);
+      if (st) io.fchmodSync(fd, st.mode & 0o7777); // the target keeps its mode (FR-695)
       io.fsyncSync(fd);
     } finally { io.closeSync(fd); }
     io.renameSync(tmp, file);
+    // fsync the folder so the rename itself survives a crash; a platform that cannot is not an error
+    try { const dfd = io.openSync(dir, constants.O_RDONLY); try { io.fsyncSync(dfd); } finally { io.closeSync(dfd); } } catch { /* best effort */ }
   } catch (e) {
     try { io.unlinkSync(tmp); } catch { /* already gone */ }
     throw e;
   }
+}
+
+// Our own temp names, and only those: .<name>.<16 hex>.tmp
+const OWN_TMP = /^\.[A-Za-z0-9._-]+\.[0-9a-f]{16}\.tmp$/;
+
+// Deletes temp files a crashed safe-write left behind, once they are older than a minute (FR-695).
+export function sweepStaleTmp(dir, { now = Date.now(), maxAgeMs = 60000, io = nodeFs } = {}) {
+  let names;
+  try { names = io.readdirSync(dir); } catch { return 0; }
+  let n = 0;
+  for (const name of names) {
+    if (!OWN_TMP.test(name)) continue;
+    try {
+      const st = io.lstatSync(join(dir, name));
+      if (st.isFile() && now - st.mtimeMs > maxAgeMs) { io.unlinkSync(join(dir, name)); n++; }
+    } catch { /* gone already */ }
+  }
+  return n;
 }

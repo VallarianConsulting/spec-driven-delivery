@@ -3,7 +3,7 @@
 // on every mutation, so it is live (B4), not assembled at the end.
 import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { safeWrite } from './safe-write.mjs';
+import { safeWrite, sweepStaleTmp } from './safe-write.mjs';
 import { renderV2, applyAnswer } from './v2.mjs';
 
 const slugOf = (idea) => String(idea).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 6).join('-') || 'spec';
@@ -34,6 +34,7 @@ export function latestSpecDir(root) {
 }
 
 export function loadState(dir) {
+  sweepStaleTmp(dir);
   return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
 }
 
