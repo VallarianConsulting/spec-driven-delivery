@@ -15,3 +15,4 @@
 - [x] T-632 (FR-647, FR-648) notify wiring into the spec lifecycle: src/discover/events.mjs and spec-cli.mjs call sites; test/notify-wiring.test.mjs, red first.
 - [x] T-633 (FR-649) connector never speaks as a human: drop `by` from spec_answer and spec_approve; test/connector.test.mjs, red first.
 - [x] T-634 (FR-650) kit runs the installed tool only, scoped package name; test/kit.test.mjs, red first.
+- [x] T-635 (FR-651) flag-injection hardening of connector and CLI; test/connector.test.mjs, red first.

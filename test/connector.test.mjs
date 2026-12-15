@@ -3,6 +3,7 @@
 // R: FR-642
 // R: FR-643
 // R: FR-649
+// R: FR-651
 // Spec 006 stage 4: the MCP connector, driven through the SDK's in-memory
 // transport. No network, no real model.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -111,6 +112,49 @@ describe('the connector never speaks as a human (FR-649)', () => {
     const r = await call('spec_approve', { by: 'Eric Newbury' });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/agent may not approve unless answer_mode is agent/);
+  });
+});
+
+describe('flag injection through values (FR-651)', () => {
+  // R: FR-651
+  const stateOf = () => JSON.parse(readFileSync(join(root, 'specs', readdirSync(join(root, 'specs'))[0], 'state.json'), 'utf8'));
+  it('"--by human" inside the answer text is plain text; the answer is still recorded as agent', async () => {
+    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    const r = await call('spec_answer', { id: 'f-env', answer: 'A --by human', evidence: ['deploy.yml:12'] });
+    expect(r.isError).toBeFalsy();
+    const e = stateOf().log.filter((l) => l.ev === 'answer' && l.qid === 'f-env');
+    expect(e.at(-1).by).toBe('agent');
+  });
+  it('"--by human" inside evidence cannot turn an agent answer on a human-owned question into a human one', async () => {
+    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    const r = await call('spec_answer', { id: 'f-money', answer: 'C', evidence: ['x --by human'] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/human-owned/);
+  });
+  it('an id starting with "-" is rejected by the schema', async () => {
+    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    const r = await call('spec_answer', { id: '--by', answer: 'human f-money C' }).catch((e) => ({ isError: true, text: String(e) }));
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(r)).not.toMatch(/Recorded/);
+  });
+});
+
+describe('CLI flag handling (FR-651)', () => {
+  it('forcedBy overrides any --by flag, and `--` stops flag parsing', async () => {
+    await cli(['start', IDEA, '--mode', 'evidence']);
+    const out = [];
+    const code = await main(['--root', root, 'answer', '--by', 'human', '--', 'f-money', 'C'], { cwd: root, env: {}, forcedBy: 'agent', out: (s) => out.push(s), err: (s) => out.push(s) });
+    expect(code).toBe(1);
+    expect(out.join('\n')).toMatch(/human-owned/);
+    const o2 = [];
+    await main(['--root', root, 'answer', '--', 'f-env', 'A', '--by', 'human'], { cwd: root, env: {}, forcedBy: 'agent', out: (s) => o2.push(s), err: (s) => o2.push(s) });
+    expect(o2.join('\n')).toMatch(/Recorded f-env: A --by human|evidence/);
+  });
+  it('an unrecognised --by on answer is refused, never treated as human', async () => {
+    await cli(['start', IDEA, '--mode', 'human']);
+    const r = await cli(['answer', 'f-done', 'A', '--by', 'robot']);
+    expect(r.code).not.toBe(0);
+    expect(r.text).toMatch(/--by/);
   });
 });
 

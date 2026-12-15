@@ -33,6 +33,7 @@ function parse(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--') { pos.push(...argv.slice(i + 1)); break; } // everything after is a value, never a flag
     if (a.startsWith('--') && VALUE_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = argv[++i];
     else pos.push(a);
   }
@@ -40,8 +41,9 @@ function parse(argv) {
 }
 
 export async function main(argv, opts = {}) {
-  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), notifyTransports = {}, notifier = null, startMcp = null } = opts;
+  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null } = opts;
   const { pos, flags } = parse(argv);
+  if (forcedBy) flags.by = forcedBy; // identity set by the caller, outside argv, beats any --by in it
   const [verb, ...rest] = pos;
   const root = resolve(cwd, flags.root || '.');
   const dirOf = () => {
@@ -122,6 +124,7 @@ export async function main(argv, opts = {}) {
         const dir = dirOf();
         const [qid, ...text] = rest;
         if (!qid || !text.length) { err('usage: spec answer <id> <A|B|C|text>'); return 2; }
+        if (flags.by !== undefined && !['human', 'agent'].includes(flags.by)) { err(`unknown --by "${flags.by}": human or agent`); return 2; }
         const before = loadState(dir);
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
         let after;
