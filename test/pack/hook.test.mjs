@@ -231,3 +231,81 @@ describe('a hook that cannot read its input fails closed (FR-307)', () => {
     expect(r.stdout).toBe('');
   });
 });
+
+// R: FR-315
+describe('Bash writes into the protected area are blocked while the spec is unapproved (FR-315)', () => {
+  const bash = (root, command) => payload(root, 'Bash', { command });
+
+  it('denies a redirect into src/ with the reason naming the target, the spec and what is missing', () => {
+    const root = repo({ spec: DRAFT });
+    const r = run(root, bash(root, 'echo x > src/app.mjs'));
+    expect(denied(r)).toBe(true);
+    expect(r.json.hookSpecificOutput.hookEventName).toBe('PreToolUse');
+    expect(reason(r)).toContain('src/app.mjs');
+    expect(reason(r)).toContain('specs/003-demo/spec.md');
+    expect(reason(r)).toMatch(/APPROVED/);
+  });
+
+  it('denies >>, tee, sed -i, cp, mv and dd of= the same way', () => {
+    const root = repo({ spec: DRAFT });
+    for (const command of [
+      'echo x >> src/app.mjs',
+      'cat tmp | tee src/app.mjs',
+      "sed -i 's/a/b/' src/app.mjs",
+      'cp /tmp/a src/a.mjs',
+      'mv tmp/a src/a.mjs',
+      'dd if=/dev/zero of=src/x.img bs=8 count=1',
+    ]) {
+      expect(denied(run(root, bash(root, command))), command).toBe(true);
+    }
+  });
+
+  it('denies a chained command when any segment writes into src/', () => {
+    const root = repo({ spec: DRAFT });
+    expect(denied(run(root, bash(root, 'cd . && echo x > src/app.mjs && npm test')))).toBe(true);
+  });
+
+  it('allows the same writes when the spec is approved', () => {
+    const root = repo({ spec: APPROVED });
+    for (const command of [
+      'echo x > src/app.mjs',
+      "sed -i 's/a/b/' src/app.mjs",
+      'cp /tmp/a src/a.mjs',
+      'dd if=/dev/zero of=src/x.img bs=8 count=1',
+    ]) {
+      expect(allowed(run(root, bash(root, command))), command).toBe(true);
+    }
+  });
+
+  it('allows writes outside the protected area, reads, and non-file redirects', () => {
+    const root = repo({ spec: DRAFT });
+    for (const command of [
+      'echo x > README.md',
+      'echo x > /tmp/elsewhere.txt',
+      'npm test',
+      'ls src/',
+      'cat src/app.mjs',
+      'grep -rn foo src/',
+      'make 2>&1',
+      'echo hi > /dev/null',
+      'git status',
+    ]) {
+      expect(allowed(run(root, bash(root, command))), command).toBe(true);
+    }
+  });
+
+  it('denies a src/ write when no active spec resolves, saying how to set one', () => {
+    const root = repo({ spec: DRAFT, featureJson: null, branch: 'main' });
+    const r = run(root, bash(root, 'echo x > src/app.mjs'));
+    expect(denied(r)).toBe(true);
+    expect(reason(r)).toMatch(/SPECIFY_FEATURE|feature\.json|NNN-slug/);
+  });
+
+  it("denies a write into the active spec's own declared paths while it is unapproved", () => {
+    const spec = '---\npaths:\n  - docs/\n---\n# Spec\n\nStatus: DRAFT\nhandoff refused until APPROVED.\n';
+    const root = repo({ spec });
+    const r = run(root, bash(root, 'echo x > docs/a.md'));
+    expect(denied(r)).toBe(true);
+    expect(reason(r)).toContain('docs/a.md');
+  });
+});

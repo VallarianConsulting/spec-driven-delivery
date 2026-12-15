@@ -23,8 +23,9 @@ already in `.claude/skills/` are not touched.
 
 Out of scope: the discovery engine (`src/discover/`, Archie) and the trace gate
 (`src/trace/`, `scripts/trace/`, Cyber): the pack's skills call them and never copy their
-logic. The hook cannot see writes made through the Bash tool (`sed -i`, redirection); it
-guards the four file-edit tools only, and says so.
+logic. The hook guards the four file-edit tools and, through an obvious-write matcher
+(FR-315), writes made through the Bash tool; obfuscated writes still slip through, and the
+README says so (FR-316).
 
 ## Design decisions (builder proposals for the approver)
 
@@ -87,6 +88,16 @@ EARS form; each is proven by a test tagged with its id in `test/pack/`.
 - **FR-314**: The pack's `.mcp.json` shall define the official GitHub MCP server with its
   token taken from an environment variable, and no file in the pack shall contain a literal
   token.
+- **FR-315**: While the active spec is not approved, when Claude Code is about to run a Bash
+  command whose obvious writes — a redirect (`>`/`>>`) target, a `tee` target, a `sed -i`
+  file, a `cp`/`mv` destination, a `dd of=` value — land in the protected area (top-level
+  `src/`, plus the paths the active spec declares in its frontmatter), the hook shall return
+  a `deny` decision naming the targets, the spec and what is missing. When the spec is
+  approved, or no obvious write lands in the protected area, the hook shall exit 0 with no
+  output. Obfuscated writes (a path in a variable, a subshell, `eval`) are out of scope.
+- **FR-316**: The pack's `settings.json` shall register the hook on PreToolUse for `Bash` as
+  a separate matcher entry running the same command, and the pack README's Known limits
+  section shall state what the Bash matcher sees and what still slips through.
 
 ## Definition of working
 
