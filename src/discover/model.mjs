@@ -35,6 +35,34 @@ const SYSTEM = {
   compare: 'Name the 2 or 3 best products in this idea\'s category and list what each does that the plan does not. Reply JSON {"products":[{"name":"...","gaps":["..."]}]}.',
 };
 
+// Stage 2 prompts. They state the exact JSON that plan.mjs and stack.mjs
+// validate, so a real model's reply passes the same checks the fake's does.
+SYSTEM.plan = [
+  'You are a staff engineer turning an APPROVED spec into a tech stack and build plan. The input holds the idea, every answer, and the requirements (ids like FR-001).',
+  'Reply with ONE JSON object and nothing else, exactly this shape:',
+  '{"components":[{"id":"lowercase-dash-id","name":"...","tool":"the tool or service chosen","reason":"why this one","alternatives":["at least one alternative considered"],"monthlyCostUsd":0,"costBasis":"what the cost assumes"}],',
+  '"connections":[{"from":"component id","to":"component id","label":"what flows"}],',
+  '"assumptions":["each cost assumption, stated: volumes, plan tiers, price date"],',
+  '"buildOrder":["every component id exactly once, in the order to build them"],',
+  '"tasks":[{"id":"T-001","title":"...","fr":["FR-001"],"component":"component id","test":"the test this task must carry, concrete and runnable"}]}',
+  'Rules: every component has a tool, a reason, at least one alternative and a numeric monthlyCostUsd (0 if free) with its costBasis. Costs are monthly running cost in USD; do not add a total, the engine computes it. State the assumptions behind the costs. Connections only name component ids you defined; a plan of several components must say how they connect. buildOrder lists every component id once. Cover every requirement: every FR id in the input appears in at least one task, a task names only FR ids from the input, and every task carries a test. Prefer adopting an existing tool over building one, and say so in the reason.',
+].join('\n');
+
+SYSTEM['stack-challenge'] = [
+  'You are a hostile reviewer antagonizing ONE component of a planned stack. The input holds the idea, the round number, the component, the five questions and the rest of the plan.',
+  'Answer all five questions, keyed "security", "price", "lockin", "down", "final-form": new security holes? cost if the price triples? lock-in and the exit? what breaks if it is down? does it unlock a more ambitious final form?',
+  'Reply with ONE JSON object and nothing else: {"answers":[{"q":"security","answer":"a specific answer, not a platitude","decision":"accept"}, ... one entry per question, five in all]}.',
+  'Each answer carries exactly one decision, one of "accept", "change", "add-question", "grow-final-form":',
+  '- "accept": the component stands as it is.',
+  '- "change": add "replacement": the full replacement component {"id" (the SAME id),"name","tool","reason","alternatives":[...],"monthlyCostUsd","costBasis"}.',
+  '- "add-question": add "question": a new question the owner must answer in the spec, because this answer opened ground the spec does not cover.',
+  '- "grow-final-form": add "growth": the more ambitious final form this component unlocks, in one sentence.',
+  'Be honest: answer "accept" only when you found nothing new. Do not repeat a question or growth already on the record; a repeat adds nothing.',
+].join('\n');
+
+const MAX_TOKENS = { plan: 6000, 'stack-challenge': 3000 };
+export const SYSTEM_PROMPTS = SYSTEM;
+
 export const DEFAULT_TIMEOUT_MS = 60000;
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-fable-5-2';
 
@@ -65,7 +93,7 @@ export class AnthropicModel {
       headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: this.model,
-        max_tokens: 1500,
+        max_tokens: MAX_TOKENS[task] || 1500,
         system: SYSTEM[task] || 'Reply with JSON only.',
         messages: [{ role: 'user', content: JSON.stringify(input) }],
       }),
@@ -101,7 +129,7 @@ export class OpenAICompatibleModel {
       headers,
       body: JSON.stringify({
         model: this.name,
-        max_tokens: 1500,
+        max_tokens: MAX_TOKENS[task] || 1500,
         messages: [{ role: 'system', content: SYSTEM[task] || 'Reply with JSON only.' }, { role: 'user', content: JSON.stringify(input) }],
       }),
     });
