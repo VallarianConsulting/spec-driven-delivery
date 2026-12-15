@@ -92,6 +92,42 @@ questions the code already answers — reads the target repo first, and refuses 
 until a human writes the APPROVED marker. Approval also stays blocked while any
 `[NEEDS CLARIFICATION]` marker remains, so an open question can never slip through.
 
+## Planning the stack: `spec plan` and the stack challenge (spec 006, B6 and B7)
+
+Once a discovery v2 spec is APPROVED, `spec plan` turns it into a mapped tech stack and
+build plan. On an unapproved spec it refuses, lists every blocker and exits 1.
+
+    spec plan                 # draft the plan, then challenge the stack
+    spec plan --redraft       # throw the plan away and draft again
+    spec stack run            # run the challenge loop again (after answering its questions)
+    spec stack status         # where the stack stands
+    spec stack resolve --by <name> --reason <text>   # a human closes a recorded blocker
+    spec status               # shows the stack state beside the approval blockers
+
+The model drafts the plan from the spec; the engine validates its shape and refuses a
+malformed plan (nothing is stored). It writes four files under `specs/NNN-slug/`:
+
+- `plan.md`: components (tool chosen, the reason, the alternatives considered), the monthly
+  running cost per component and the total with its assumptions (the engine computes the
+  total), the build order, tasks traced to FR ids with the test each must carry, and the diagram.
+- `plan.json`: the same plan as data. `stack.json`: the components and the challenge record.
+- `diagram.mmd`: the Mermaid diagram of how the pieces connect.
+
+Every component is then challenged with five questions: new security holes, cost if the price
+triples, lock-in and the exit, what breaks if it is down, and whether it unlocks a more
+ambitious final form. Each answer is recorded with one decision: accept, change component,
+add question, or grow the final form. Answers that open ground become new spec questions
+(and withdraw the approval so the owner sees them); a changed component is challenged again.
+Full rounds repeat until one adds nothing new (quiescence). `max_stack_rounds` in
+`spec.config.json` (default 5) is a hard cap: hitting it without quiescence is a recorded
+blocker, never a pass. Model calls stay under `max_model_calls` and `max_cost_usd`; at a cap the
+loop stops and hands the decision to a human. A plan is FINAL only when the spec is approved,
+the stack reached quiescence and no stack question is open.
+
+Exit codes of `spec plan` and `spec stack run`: 0 final plan, 1 refused (unapproved spec or
+malformed plan), 4 no model configured (skipped loudly), 5 handed to a human (blocker or open
+question).
+
 ## Measured vs inferred
 
 **Measured** — a literal command and its output:

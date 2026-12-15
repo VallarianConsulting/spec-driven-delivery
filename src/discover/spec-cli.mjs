@@ -10,10 +10,13 @@
 //   spec ambition run|add <text>|decide <n> <accepted|rejected> <why>
 //   spec compare  run|decide <n> <accepted|rejected> <why>
 //   spec allow-thin <term> --reason r --ticket T-###
-//   spec plan | spec dashboard      later stages: refuse loudly
+//   spec plan [--redraft]           approved spec -> plan.md, plan.json, stack.json, diagram.mmd, then the stack challenge
+//   spec stack run | status | resolve --by <name> --reason <text>
+//   spec dashboard                  later stage: refuses loudly
 //
-// Exit codes: 0 ok; 1 refused (approval, bad answer); 2 usage; 3 later-stage
-// verb; 4 a model step was skipped (no model configured).
+// Exit codes: 0 ok (a final plan); 1 refused (approval, bad answer, malformed
+// plan); 2 usage; 3 later-stage verb; 4 a model step was skipped (no model
+// configured); 5 plan or stack handed to a human (blocker, open question, cap).
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,8 +26,12 @@ import {
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
+import { draftPlan, PlanRefusal } from './plan.mjs';
+import { runStack, stackStatus, planIsFinal, resolveStackBlocker, DEFAULT_MAX_STACK_ROUNDS } from './stack.mjs';
+import { writePlanFiles } from './plan-store.mjs';
 import { createSpecDir, latestSpecDir, loadState, saveState } from './store.mjs';
 
+const BOOL_FLAGS = ['redraft'];
 const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer'];
 
 function parse(argv) {
@@ -32,13 +39,14 @@ function parse(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--') && VALUE_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = argv[++i];
+    if (a.startsWith('--') && BOOL_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = true;
+    else if (a.startsWith('--') && VALUE_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = argv[++i];
     else pos.push(a);
   }
   return { pos, flags };
 }
 
-export async function main(argv, { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s) } = {}) {
+export async function main(argv, { cwd = process.cwd(), env = process.env, model: injected = null, out = (s) => console.log(s), err = (s) => console.error(s) } = {}) {
   const { pos, flags } = parse(argv);
   const [verb, ...rest] = pos;
   const root = resolve(cwd, flags.root || '.');
@@ -51,7 +59,8 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
     const f = join(root, 'spec.config.json');
     return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   };
-  const model = () => resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') });
+  const model = () => (injected ? { model: injected, note: null } : resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') }));
+  const maxRounds = () => config().max_stack_rounds ?? DEFAULT_MAX_STACK_ROUNDS;
   const configMode = () => config().answer_mode || null;
   const budget = () => {
     const c = config();
@@ -60,6 +69,21 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
       maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd,
       pricing: { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out },
     };
+  };
+
+  // Challenge the stack, save everything, write the plan files, report.
+  const runStackVerb = async (dir, state, m) => {
+    const r = await runStack(state, m, { maxRounds: maxRounds(), budget: budget() });
+    saveState(dir, r.state);
+    if (r.skipped) { err(`!! stack challenge ${r.skipped}: the plan stays a draft`); return 4; }
+    writePlanFiles(dir, r.state);
+    const st = r.state;
+    out(`Plan written to ${dir}: plan.md, plan.json, stack.json, diagram.mmd (total $${st.plan.totalMonthlyUsd.toFixed(2)} per month).`);
+    out(stackStatus(st));
+    const open = st.pendingFollowUps.filter((f) => /^stack-/.test(f.id) && !(f.id in st.answers));
+    if (open.length) out(`New spec questions from the challenge (answer them, \`spec approve\`, then \`spec stack run\`):\n${open.map((f) => `  - ${f.id}: ${f.prompt}`).join('\n')}`);
+    if (st.stack.blocker) err(`!! blocker (${st.stack.blocker.kind}): ${st.stack.blocker.message}\n   resolve with: spec stack resolve --by <name> --reason <text>`);
+    return planIsFinal(st) ? 0 : 5;
   };
 
   try {
@@ -139,6 +163,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         out(`required questions answered: ${done}/${qs.length}`);
         out(`size: floor ${f.tier} (${f.reasons.join('; ') || 'nothing raises it'}); chosen ${effectiveTier(state)}`);
         const blockers = approvalBlockers(state);
+        out(stackStatus(state));
         out(blockers.length ? `blocking approval (${blockers.length}):\n${blockers.map((b) => `  - ${b}`).join('\n')}` : 'nothing blocks approval');
         return 0;
       }
@@ -194,13 +219,59 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         return 0;
       }
 
-      case 'plan':
+      case 'plan': {
+        const dir = dirOf();
+        let state = loadState(dir);
+        const { model: m } = model();
+        try {
+          if (!state.approved) await draftPlan(state, m, { budget: budget() }); // throws the refusal with every blocker
+          if (!state.plan || flags.redraft) {
+            const r = await draftPlan(state, m, { budget: budget() });
+            saveState(dir, r.state);
+            if (r.skipped) { err(`!! plan ${r.skipped}: no plan was written`); return 4; }
+            if (r.blocker) { err(`!! plan stopped: ${r.blocker.message}`); return 5; }
+            state = r.state;
+          }
+        } catch (e) {
+          if (e instanceof PlanRefusal) {
+            if (e.state) saveState(dir, e.state);
+            err(`plan refused: ${e.message}`);
+            for (const b of e.blockers) err(`  - ${b}`);
+            for (const p of e.problems) err(`  - ${p}`);
+            return 1;
+          }
+          throw e;
+        }
+        return await runStackVerb(dir, state, m);
+      }
+
+      case 'stack': {
+        const dir = dirOf();
+        const [sub] = rest;
+        const state = loadState(dir);
+        if (sub === 'status') { out(stackStatus(state)); return 0; }
+        if (sub === 'run') {
+          if (!state.plan) { err('no plan yet: run `spec plan` first'); return 1; }
+          return await runStackVerb(dir, state, model().model);
+        }
+        if (sub === 'resolve') {
+          if (!flags.by || !flags.reason) { err('usage: spec stack resolve --by <name> --reason <text>'); return 2; }
+          const next = resolveStackBlocker(state, flags.reason, flags.by);
+          saveState(dir, next);
+          writePlanFiles(dir, next);
+          out(`Stack blocker resolved by ${flags.by}. ${stackStatus(next)}`);
+          return 0;
+        }
+        err('usage: spec stack run | status | resolve --by <name> --reason <text>');
+        return 2;
+      }
+
       case 'dashboard':
-        err(`spec ${verb}: not available in stage 1 (${verb === 'plan' ? 'B6/B7 stack mapping' : 'the local dashboard'} is a later stage).`);
+        err('spec dashboard: not available in stage 1 (the local dashboard is a later stage).');
         return 3;
 
       default:
-        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan|dashboard');
+        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard');
         return 2;
     }
   } catch (e) {
