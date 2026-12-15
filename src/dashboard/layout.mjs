@@ -4,6 +4,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 
 const elk = new ELK();
 export const CARD_W = 200;
+export const CARD_W_EXTERNAL = 128; // outside services are the narrow dashed side cards of the mock
 export const CARD_H = 40;
 const MARGIN = 24;
 
@@ -21,7 +22,7 @@ export async function layoutDiagram({ components = [], edges = [] }) {
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.padding': `[top=${MARGIN},left=${MARGIN},bottom=${MARGIN},right=${MARGIN}]`,
     },
-    children: components.map((c) => ({ id: c.id, width: CARD_W, height: CARD_H })),
+    children: components.map((c) => ({ id: c.id, width: c.external ? CARD_W_EXTERNAL : CARD_W, height: CARD_H })),
     edges: good.map(([a, b], i) => ({ id: `e${i}`, sources: [a], targets: [b] })),
   };
   const out = await elk.layout(graph);
