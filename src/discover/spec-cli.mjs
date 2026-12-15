@@ -140,7 +140,7 @@ export async function main(argv, opts = {}) {
         let state = loadState(dir);
         if (state.answerMode !== 'human') {
           const { model: m, note } = model();
-          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots() });
+          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(), save: (st) => saveState(dir, st) });
           state = r.state;
           for (const e of r.events) {
             if (e.type === 'agent-answered' && e.judgment) out(`[agent] ${e.qid} answered by agent (judgment), because: ${e.rationale}`);

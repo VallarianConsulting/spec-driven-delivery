@@ -156,6 +156,14 @@ rationale in place of evidence, and spec.md shows "answered by agent (judgment),
 In agent mode an evidence-owned question the agent cannot prove (or cites nothing real for) also falls back to it, and the rationale starts "No evidence found". Evidence mode does not use it: a human-owned question waits for a human and an unprovable one stays declined. Long option text from the
 model (over 400 characters) is trimmed at a word boundary with an ellipsis instead of being refused.
 
+**Token limits.** Each model task asks for a generous reply limit (options 3000, judgment-answer 4000,
+evidence-answer 3000, arch-draft 4000, ambition and compare 3000, plan 12000, stack-challenge 6000,
+others 3000), because real models spend part of it on reasoning. Override one task with
+`model.max_tokens` in `spec.config.json`, for example `"max_tokens": {"options": 5000}`. A reply cut
+off at the limit is retried once with double the limit under the same `max_model_calls` and
+`max_cost_usd` caps; if it is cut off again the error reads "reply cut off at the token limit (task X)".
+In agent mode the state is saved after every answer, so a crash or a cap loses nothing.
+
 **Evidence.** An agent answer must cite evidence, and a local path must exist to count. A path
 (relative to the repo root, or absolute) counts only if it exists inside the repo root or inside a
 directory listed in `evidence_roots`; an absolute path outside them, a `..` escape and a symlink

@@ -83,6 +83,6 @@
 ## Real model run 2 (fix/real-model-run-2)
 
 - [x] T-684 (FR-701..704) spec and tasks for the token-limit failures of the second real run: specs/006-discovery-v2.
-- [ ] T-685 (FR-701) per-task token limits and `model.max_tokens` override: src/discover/model.mjs; test/model-token-limits.test.mjs, red first.
-- [ ] T-686 (FR-702, FR-703) one retry at double the limit, clear cut-off message, no optionsFailed: src/discover/model.mjs, v2.mjs; test/model-token-limits.test.mjs, red first.
-- [ ] T-687 (FR-704) state saved after every agent step: src/discover/v2.mjs, spec-cli.mjs, src/dashboard/server.mjs; test/autoanswer-save.test.mjs, red first.
+- [x] T-685 (FR-701) per-task token limits and `model.max_tokens` override: src/discover/model.mjs; test/model-token-limits.test.mjs, red first.
+- [x] T-686 (FR-702, FR-703) one retry at double the limit, clear cut-off message, no optionsFailed: src/discover/model.mjs, v2.mjs; test/model-token-limits.test.mjs, red first.
+- [x] T-687 (FR-704) state saved after every agent step: src/discover/v2.mjs, spec-cli.mjs, src/dashboard/server.mjs; test/autoanswer-save.test.mjs, red first.
