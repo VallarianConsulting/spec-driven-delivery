@@ -1,8 +1,9 @@
 // Discovery v2 — the file store. Files in the repo are the source of truth:
 // specs/NNN-slug/{state.json, spec.md, question-log.md}. The spec is rewritten
 // on every mutation, so it is live (B4), not assembled at the end.
-import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { safeWrite } from './safe-write.mjs';
 import { renderV2, applyAnswer } from './v2.mjs';
 
 const slugOf = (idea) => String(idea).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 6).join('-') || 'spec';
@@ -47,9 +48,9 @@ function renderLog(state) {
 
 export function saveState(dir, state) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'state.json'), JSON.stringify(state, null, 2) + '\n');
-  writeFileSync(join(dir, 'spec.md'), renderV2(state) + '\n');
-  writeFileSync(join(dir, 'question-log.md'), renderLog(state));
+  safeWrite(dir, 'state.json', JSON.stringify(state, null, 2) + '\n');
+  safeWrite(dir, 'spec.md', renderV2(state) + '\n');
+  safeWrite(dir, 'question-log.md', renderLog(state));
   return state;
 }
 
