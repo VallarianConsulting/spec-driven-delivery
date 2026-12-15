@@ -14,6 +14,7 @@ import {
   buildPlugins,
   createNotifier,
   formatMessage,
+  loadNodemailer,
 } from "../src/notify/index.mjs";
 
 // -- fake transports: every network touch in these tests goes through one ----
@@ -283,6 +284,81 @@ describe("FR-616 — notification plug-ins", () => {
       const r = await notifier.notify("question", questionPayload);
       expect(r).toMatchObject({ sent: 1, failed: 1 });
       expect(f.logged.join("\n")).toMatch(/carrier-pigeon/);
+      expect(f.written.join("\n")).toContain("needs you");
+    });
+  });
+
+  describe("FR-616 — email rides on nodemailer, an OPTIONAL dependency", () => {
+    const emailConfig = {
+      type: "email",
+      to: "ops@test.internal",
+      from: "spec-runner@test.internal",
+      hostEnv: "NOTIFY_SMTP_HOST",
+      userEnv: "NOTIFY_SMTP_USER",
+      passEnv: "NOTIFY_SMTP_PASS",
+    };
+
+    it("loads nodemailer through a dynamic import when installed", async () => {
+      const mod = await loadNodemailer();
+      expect(typeof mod.createTransport).toBe("function");
+    });
+
+    it("a mailer loaded dynamically is used to send", async () => {
+      const f = fakeTransports();
+      const mailed = [];
+      // No injected sendMail here: this test is about the loadMail path.
+      const transports = {
+        stdout: f.transports.stdout,
+        fetch: f.transports.fetch,
+        log: f.transports.log,
+        loadMail: async () => ({
+          createTransport: () => ({
+            sendMail: async (options) => {
+              mailed.push(options);
+              return { messageId: "<fake>" };
+            },
+          }),
+        }),
+      };
+      const notifier = createNotifier({
+        plugins: buildPlugins([emailConfig], transports),
+      });
+      const r = await notifier.notify("question", questionPayload);
+      expect(r).toMatchObject({ sent: 1, failed: 0 });
+      expect(mailed).toHaveLength(1);
+      expect(mailed[0]).toMatchObject({
+        host: "smtp.test.internal",
+        user: "notify-user",
+        pass: "notify-pass",
+        to: "ops@test.internal",
+      });
+      expect(mailed[0].text).toContain("Which store owns the data?");
+    });
+
+    it("missing nodemailer: the plug-in logs 'install nodemailer', is skipped, others run", async () => {
+      const f = fakeTransports();
+      // No injected sendMail: the loadMail path must fail as if nodemailer
+      // were not installed.
+      const transports = {
+        stdout: f.transports.stdout,
+        fetch: f.transports.fetch,
+        log: f.transports.log,
+        loadMail: async () => {
+          const e = new Error("Cannot find package 'nodemailer'");
+          e.code = "ERR_MODULE_NOT_FOUND";
+          throw e;
+        },
+      };
+      const notifier = createNotifier({
+        plugins: buildPlugins(
+          [emailConfig, { type: "stdout" }],
+          transports,
+        ),
+      });
+      // A throw out of notify() would reject this await and fail the test.
+      const r = await notifier.notify("question", questionPayload);
+      expect(r).toMatchObject({ sent: 1, failed: 1 });
+      expect(f.logged.join("\n")).toMatch(/install nodemailer/i);
       expect(f.written.join("\n")).toContain("needs you");
     });
   });

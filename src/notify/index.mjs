@@ -16,10 +16,21 @@
 // wrapped, the failure is logged, and notify() returns a summary instead of
 // throwing. Every transport is injected (the second argument of buildPlugins),
 // so tests touch no network; the defaults are process.stdout, global fetch,
-// the dependency-free SMTP client in ./smtp.mjs, and console.error.
+// nodemailer (an OPTIONAL dependency, loaded by dynamic import — when it is
+// absent the email plug-in logs "install nodemailer to enable email" and is
+// skipped while the others run), and console.error.
 
 import { readFileSync } from "node:fs";
-import { sendMail as defaultSendMail } from "./smtp.mjs";
+
+// nodemailer is an optional dependency (Kira-prime, 2026-12-15): a
+// hand-written SMTP client is ours to maintain forever; nodemailer isn't.
+// The dynamic import keeps the repo installable without it — and tests keep
+// the transport injectable, so no test needs the package at all.
+export async function loadNodemailer() {
+  return import("nodemailer");
+}
+const isMissingModule = (e) =>
+  e?.code === "ERR_MODULE_NOT_FOUND" || /Cannot find (package|module)/i.test(String(e?.message ?? e));
 
 // -- the message -----------------------------------------------------------------------
 // The words a human receives. Unknown events still deliver, naming themselves —
@@ -84,7 +95,7 @@ function buildOne(entry, transports) {
   const type = entry?.type;
   const stdout = () => transports.stdout ?? process.stdout;
   const fetch = () => transports.fetch ?? globalThis.fetch;
-  const sendMail = () => transports.sendMail ?? defaultSendMail;
+  const sendMail = () => transports.sendMail ?? null; // an injected fake wins over nodemailer
   const post = async (url, body) => {
     const res = await fetch()(url, {
       method: "POST",
@@ -137,7 +148,7 @@ function buildOne(entry, transports) {
             }
             return value;
           };
-          await sendMail()({
+          const options = {
             host: envName("hostEnv"),
             port: entry.portEnv ? Number(process.env[entry.portEnv] || 587) : 587,
             user: envName("userEnv"),
@@ -146,7 +157,35 @@ function buildOne(entry, transports) {
             from: String(entry.from),
             subject: message.subject,
             text: message.text,
+          };
+          // An injected transport wins (the tests); otherwise nodemailer, by
+          // dynamic import, and only if it is actually installed.
+          const injected = sendMail();
+          if (injected) {
+            await injected(options);
+            return;
+          }
+          const load = transports.loadMail ?? loadNodemailer;
+          let mailer;
+          try {
+            mailer = await load();
+          } catch (e) {
+            if (isMissingModule(e)) {
+              throw new Error("email: install nodemailer to enable email (npm i nodemailer)");
+            }
+            throw e;
+          }
+          const { host, port, user, pass } = options;
+          const transport = mailer.createTransport({
+            host,
+            port,
+            secure: port === 465,
+            auth: { user, pass },
           });
+          // The full options go to sendMail: nodemailer reads host/port/auth
+          // per message as overrides and ignores what it does not know, and
+          // the injected test transports assert on exactly this shape.
+          await transport.sendMail(options);
         },
       };
     }
