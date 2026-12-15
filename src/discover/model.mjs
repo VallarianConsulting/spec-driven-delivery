@@ -120,8 +120,20 @@ export function resolveModel({ env = process.env, config = {}, readFile = (p) =>
   const mc = config.model || {};
   const timeoutMs = mc.timeout_ms || DEFAULT_TIMEOUT_MS;
   if (mc.provider === 'openai-compatible') {
+    // spec.config.json lives in the repo, so a PR can edit it. It may only name
+    // a key in the SPEC_* namespace (never an arbitrary secret like AWS_*), and a
+    // key is only ever sent over https or to this machine.
+    if (mc.api_key_env && !/^SPEC_[A-Z0-9_]+$/.test(mc.api_key_env)) {
+      throw new Error(`model.api_key_env must name a SPEC_* variable (got "${mc.api_key_env}")`);
+    }
+    const baseUrl = env.SPEC_BASE_URL || mc.base_url;
     const apiKey = mc.api_key_env ? env[mc.api_key_env] || null : null;
-    return { model: new OpenAICompatibleModel({ baseUrl: env.SPEC_BASE_URL || mc.base_url, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs }), note: null };
+    if (apiKey && baseUrl) {
+      const u = new URL(baseUrl);
+      const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+      if (u.protocol !== 'https:' && !local) throw new Error('refusing to send an API key over plain http: use an https base_url');
+    }
+    return { model: new OpenAICompatibleModel({ baseUrl, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs }), note: null };
   }
   if (mc.provider && mc.provider !== 'anthropic') throw new Error(`unknown model.provider "${mc.provider}": use anthropic or openai-compatible`);
   if (env.ANTHROPIC_API_KEY) return { model: new AnthropicModel({ apiKey: env.ANTHROPIC_API_KEY, model: env.SPEC_MODEL || mc.name || undefined, fetch: f, timeoutMs }), note: null };
