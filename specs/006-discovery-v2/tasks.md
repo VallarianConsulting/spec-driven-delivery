@@ -65,3 +65,10 @@
 - [x] T-673 (FR-687, FR-688, FR-689) atomic safe-write: src/discover/safe-write.mjs; test/safe-write-atomic.test.mjs, red first.
 - [x] T-674 (FR-690) agent and evidence mode choose against the tailored options: src/discover/v2.mjs; test/discover-v2-options-agent.test.mjs, red first.
 - [x] T-675 (FR-691) README: evidence_roots, options task and label, bare-filename rule: README.md.
+
+## Evidence hardening (review of #100)
+
+- [x] T-676 (FR-692..696) spec and tasks for the hardening: specs/006-discovery-v2.
+- [ ] T-677 (FR-692, FR-693) evidence_roots inside the repo; local path evidence must exist: src/discover/v2.mjs, spec-cli.mjs, src/dashboard/server.mjs, README.md; test/evidence-hardening.test.mjs, red first.
+- [ ] T-678 (FR-694, FR-696) option text stripped; a failed options reply is not re-billed: src/discover/v2.mjs; test/options-hardening.test.mjs, red first.
+- [ ] T-679 (FR-695) stale temp sweep, mode kept, folder fsync: src/discover/safe-write.mjs, store.mjs; test/safe-write-hardening.test.mjs, red first.
