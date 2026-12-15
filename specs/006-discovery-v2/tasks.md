@@ -33,6 +33,7 @@
 - [x] T-639 (FR-655) notify hardening: stderr under MCP, timeouts, capped wait, status-only logs.
 - [x] T-640 (FR-656) kit refuses symlinks; test/kit.test.mjs.
 - [x] T-641 (FR-644, FR-645, FR-646) install-kit quick-start walkthrough, docs/QUICKSTART.md, real terminal output.
+- [x] T-642 (FR-640, FR-641, FR-642, FR-643) connector proof run: a real @modelcontextprotocol/sdk stdio client (no mocks) against `spec mcp` — spec_start, spec_next, spec_answer (evidence-owned, real file path as evidence), spec_status, spec_answer on a human-owned question (refused, FR-641) and spec_plan on an unapproved spec (refused, FR-642); literal tool results in docs/CONNECTOR-PROOF.md.
 - [x] T-618 (FR-637) stack resolve through identity.mjs agentRefusal: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.
 - [x] T-619 (FR-638, FR-639) lstat confinement of dangling symlinks and the README trust note: src/connector/server.mjs, README.md; test/discover-v2-nits.test.mjs, red first.
 - [x] T-620 (FR-609, FR-638) connector root removed and answer mode locked at server start; ambition add appends and records its author: src/connector/server.mjs, src/discover/spec-cli.mjs, src/discover/v2.mjs; test/discover-v2-lockdown.test.mjs, red first.
