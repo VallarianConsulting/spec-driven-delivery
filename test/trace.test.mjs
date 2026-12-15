@@ -19,7 +19,6 @@ import { checkTraceability, parseTasks, extractRequirements } from '../src/trace
 // R: FR-005  — 'fails on a task with no requirement'
 // R: FR-006  — 'fails on a requirement with no test'
 // R: FR-007  — 'fails on a test tagged to a requirement no spec defines'
-// R: FR-013  — 'fails when the same FR id is defined in two specs'
 // R: FR-008  — the flag rule: 'flags a PR touching a spec'd area without touching the spec' + two no-flag controls
 // R: FR-009  — 'derives the report from the repo data, never typed'
 // R: FR-010  — 'checks every spec and covers tags across specs'
