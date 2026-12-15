@@ -293,6 +293,9 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } =
   if (!q) throw new Error(`unknown question: ${qid}`);
   if (by === 'agent' && !(Array.isArray(evidence) && evidence.some((e) => String(e).trim()))) throw new NoEvidenceError(qid);
   const parsed = parseAnswer(q, input);
+  if (q.group === 'probe' && parsed.kind === 'custom' && parsed.text.split(/\s+/).filter(Boolean).length < 4) {
+    throw new Error(`probe answer must be substantive (a reason, not just "${parsed.text}"): say why in at least a sentence`);
+  }
   let cur = state;
   const prevText = state.answers[qid];
   const prevMeta = state.meta[qid];
@@ -364,8 +367,10 @@ export function renderV2(state) {
   const cut = base.indexOf('\n## Open questions');
   const head = cut === -1 ? base : base.slice(0, cut);
   const contra = base.indexOf('\n## Contradictions');
+  let head2 = head.replace(/## Full scope\n[^\n]*\n\n/, '');
+  head2 = head2.replace('## Requirements', `## Final form\n${state.answers.fullScope || '_(not answered yet: the final form comes first)_'}\n\n## v1 slice\n${state.answers.v1slice || '_(not named yet)_'}\n\n## Requirements`);
   const tail = contra === -1 ? '' : base.slice(contra);
-  const L = [head, '', '## Decisions and who made them'];
+  const L = [head2, '', '## Decisions and who made them'];
   const qs = v2Questions(state);
   const answered = qs.filter((q) => q.id in state.answers);
   if (!answered.length) L.push('- _(nothing answered yet)_');
@@ -380,6 +385,18 @@ export function renderV2(state) {
     L.push('', '## Reopened by an overrule');
     for (const r of state.reopened) L.push(`- ${r.qid} (because ${r.because} changed)`);
   }
+  const f = estimateFloor(state);
+  L.push('', '## Size', `- floor: ${f.tier} (${f.reasons.join('; ') || 'nothing raises it'}); chosen: ${effectiveTier(state)}${state.tierReason ? `; reason for going below: ${state.tierReason}` : ''}`);
+  const stepSection = (title, rec, line) => {
+    L.push('', `## ${title}`);
+    if (!rec) L.push('- _(not run)_');
+    else if (rec.status !== 'recorded') L.push(`- ${rec.status.toUpperCase()}: ${rec.note}`);
+    else rec.items.forEach((it, i) => L.push(`- #${i + 1} ${line(it)}: ${it.decision ? `${it.decision} (${it.why})` : 'UNDECIDED'}`));
+  };
+  stepSection('Ambition pass', state.ambition, (it) => it.text);
+  stepSection('Compared to the best', state.compare, (it) => `${it.product}: ${it.gap}`);
+  const thin = Object.entries(state.thinAllow);
+  if (thin.length) L.push('', '## Thin-word allowances', ...thin.map(([t, v]) => `- "${t}": ${v.reason} (follow-up ${v.ticket})`));
   const open = qs.filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));
   L.push('', '## Open questions', open.length ? open.map((q) => `- ${q.id}: ${q.prompt}`).join('\n') : '- None: every required question is answered.');
   return L.join('\n') + (tail ? '\n' + tail : '');
@@ -434,6 +451,109 @@ export function setTier(state, tier, reason = null) {
 }
 
 // ---------------------------------------------------------------------------
+// B5.2 / B5.4 — ambition pass and compare-to-best: model-backed steps whose
+// outputs are RECORDED and every item decided with a reason. A missing model
+// records a loud skip and the gate stays closed; it never passes by absence.
+// ---------------------------------------------------------------------------
+const STEP_LABEL = { ambition: 'ambition proposal', compare: 'compare gap' };
+
+export async function runAmbition(state, model) {
+  if (!model) {
+    return { ...state, ambition: { status: 'skipped', note: NO_MODEL_MESSAGE, items: [] }, log: [...state.log, { ev: 'ambition-skipped', note: NO_MODEL_MESSAGE }] };
+  }
+  try {
+    const r = await model.run('ambition', { idea: state.idea, answers: state.answers });
+    const items = (r.proposals || []).map((text) => ({ text: String(text), decision: null, why: null }));
+    return { ...state, ambition: { status: 'recorded', source: 'model', items }, log: [...state.log, { ev: 'ambition-recorded', count: items.length }] };
+  } catch (e) {
+    return { ...state, ambition: { status: 'failed', note: e.message, items: [] }, log: [...state.log, { ev: 'ambition-failed', note: e.message }] };
+  }
+}
+
+export function addAmbition(state, text) {
+  const cur = state.ambition?.source === 'human' ? state.ambition : { status: 'recorded', source: 'human', items: [] };
+  return { ...state, ambition: { ...cur, items: [...cur.items, { text: String(text), decision: null, why: null }] }, log: [...state.log, { ev: 'ambition-added', by: 'human' }] };
+}
+
+export async function runCompare(state, model) {
+  if (!model) {
+    return { ...state, compare: { status: 'skipped', note: NO_MODEL_MESSAGE, products: [], items: [] }, log: [...state.log, { ev: 'compare-skipped', note: NO_MODEL_MESSAGE }] };
+  }
+  try {
+    const r = await model.run('compare', { idea: state.idea, answers: state.answers });
+    const products = (r.products || []).map((p) => ({ name: String(p.name), gaps: (p.gaps || []).map(String) }));
+    const items = products.flatMap((p) => p.gaps.map((gap) => ({ product: p.name, gap, decision: null, why: null })));
+    return { ...state, compare: { status: 'recorded', products, items }, log: [...state.log, { ev: 'compare-recorded', products: products.length }] };
+  } catch (e) {
+    return { ...state, compare: { status: 'failed', note: e.message, products: [], items: [] }, log: [...state.log, { ev: 'compare-failed', note: e.message }] };
+  }
+}
+
+export function decideItem(state, step, n, decision, why) {
+  const rec = state[step];
+  const item = rec?.items?.[n - 1];
+  if (!item) throw new Error(`no such ${STEP_LABEL[step] || step} #${n}`);
+  if (!['accepted', 'rejected'].includes(decision)) throw new Error('decision must be accepted or rejected');
+  if (!String(why || '').trim()) throw new Error('a decision needs a written reason');
+  const items = rec.items.map((it, i) => (i === n - 1 ? { ...it, decision, why: String(why).trim() } : it));
+  return { ...state, [step]: { ...rec, items }, log: [...state.log, { ev: 'decide', step, n, decision }] };
+}
+
+function stepBlockers(state) {
+  const out = [];
+  const a = state.ambition;
+  if (!a) out.push('ambition pass not run');
+  else if (a.status === 'skipped') out.push(`ambition pass ${a.note}`);
+  else if (a.status === 'failed') out.push(`ambition pass failed: ${a.note}`);
+  else {
+    if (a.items.length !== 5) out.push(`ambition pass needs 5 proposals, has ${a.items.length}`);
+    a.items.forEach((it, i) => { if (!it.decision) out.push(`ambition proposal #${i + 1} undecided`); });
+  }
+  const c = state.compare;
+  if (!c) out.push('compare-to-best not run');
+  else if (c.status === 'skipped') out.push(`compare-to-best ${c.note}`);
+  else if (c.status === 'failed') out.push(`compare-to-best failed: ${c.note}`);
+  else {
+    if (c.products.length < 2 || c.products.length > 3) out.push(`compare needs 2 or 3 products, has ${c.products.length}`);
+    if (!c.items.length) out.push('compare lists no gaps (what the best do that the plan does not)');
+    c.items.forEach((it, i) => { if (!it.decision) out.push(`compare gap #${i + 1} undecided`); });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// B5.5 — thin-spec gate
+// ---------------------------------------------------------------------------
+export const MIN_WORDS = { none: 5, paragraph: 40, full: 250 };
+const THIN_TERMS = ['basic', 'v1', 'later', 'mvp', 'todo'];
+const wordCount = (t) => String(t).split(/\s+/).filter(Boolean).length;
+
+export function bodyWords(state) {
+  return Object.values(state.answers).reduce((n, t) => n + wordCount(t), 0);
+}
+
+export function thinFindings(state) {
+  const found = {};
+  for (const [qid, text] of Object.entries(state.answers)) {
+    if (qid === 'v1slice') continue; // v1 is allowed to be named here: it is the explicit slice
+    for (const term of THIN_TERMS) {
+      if (new RegExp(`\\b${term}\\b`, 'i').test(String(text))) (found[term] ||= []).push(qid);
+    }
+  }
+  return Object.entries(found)
+    .filter(([term]) => !state.thinAllow[term])
+    .map(([term, where]) => ({ term, where }));
+}
+
+export function allowThin(state, term, reason, ticket) {
+  const t = String(term).toLowerCase();
+  if (!THIN_TERMS.includes(t)) throw new Error(`not a thin-spec word: ${term}`);
+  if (!String(reason || '').trim()) throw new Error('allowing a thin word needs a written reason');
+  if (!String(ticket || '').trim()) throw new Error('allowing a thin word needs a follow-up ticket');
+  return { ...state, thinAllow: { ...state.thinAllow, [t]: { reason: String(reason).trim(), ticket: String(ticket).trim() } }, log: [...state.log, { ev: 'allow-thin', term: t, ticket }] };
+}
+
+// ---------------------------------------------------------------------------
 // Approval blockers (grown per gate below)
 // ---------------------------------------------------------------------------
 export function approvalBlockers(state) {
@@ -445,6 +565,10 @@ export function approvalBlockers(state) {
   if (TIERS.indexOf(effectiveTier(state)) < TIERS.indexOf(floor.tier) && !state.tierReason) {
     blockers.push(`tier ${effectiveTier(state)} is below the floor (${floor.tier}: ${floor.reasons.join(', ')}): a written reason is required`);
   }
+  blockers.push(...stepBlockers(state));
+  for (const f of thinFindings(state)) blockers.push(`thin word "${f.term}" in ${f.where.join(', ')} needs a written reason and a follow-up ticket`);
+  const tier = effectiveTier(state);
+  if (bodyWords(state) < MIN_WORDS[tier]) blockers.push(`spec body is ${bodyWords(state)} words; tier ${tier} needs at least ${MIN_WORDS[tier]}`);
   const nc = countNeedsClarification(state);
   if (nc) blockers.push(`${nc} [NEEDS CLARIFICATION] marker(s) remain`);
   return blockers;
