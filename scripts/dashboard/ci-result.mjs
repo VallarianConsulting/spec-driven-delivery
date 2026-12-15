@@ -36,20 +36,31 @@ const TEST_FAIL_RE = /\b(failed|failure)\b/i;
  */
 export function buildTests(vitest, trace) {
   const reqs = trace?.dashboard?.requirements || [];
-  const byFile = new Map(); // test file path -> "passed" | "failed"
+  const results = []; // { file, failed } — every test-result file in the report
   for (const tr of vitest.testResults || []) {
     const file = tr.name || tr.assertionResults?.[0]?.ancestorTitles?.[0];
     if (!file) continue;
     const failed = (tr.assertionResults || []).some(
       (a) => a.status === 'failed' || (Array.isArray(a.failureMessages) && a.failureMessages.length > 0),
     );
-    byFile.set(file.replace(/^\.\//, ''), failed ? 'failed' : 'passed');
+    results.push({ file: String(file).replace(/^\.\//, ''), failed });
   }
   const tests = {};
   for (const r of reqs) {
     const files = (r.tests || []).map((f) => f.replace(/^\.\//, ''));
     if (!files.length) continue;
-    const outcomes = files.map((f) => byFile.get(f)).filter(Boolean);
+    const outcomes = [];
+    for (const want of files) {
+      // The vitest JSON reporter writes ABSOLUTE paths (verified on the first
+      // main run, 49599288208: "0 FR outcomes"); the collector writes
+      // repo-relative paths. Match on path suffix — exact match wins; if
+      // several results share the suffix, ANY failure makes it failed
+      // (fail closed, like everything else here).
+      const hits = results.filter(
+        (res) => res.file === want || res.file.endsWith('/' + want) || want.endsWith('/' + res.file),
+      );
+      for (const hit of hits) outcomes.push(hit.failed ? 'failed' : 'passed');
+    }
     if (!outcomes.length) continue; // no result for this FR's files: stay silent, never guess
     tests[r.id] = outcomes.includes('failed') ? 'failed' : 'passed';
   }

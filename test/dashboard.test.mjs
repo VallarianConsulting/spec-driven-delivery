@@ -486,3 +486,28 @@ describe('VAL-1419 — the false-green fix (Kira-prime 2026-12-15)', () => {
     expect(passed.html).toContain('data-status="proven"');
   });
 });
+
+describe('VAL-1419 — the CI path mismatch (first main run, 2026-12-15)', () => {
+  it('FR-405: CI-format absolute test paths match the collector repo-relative paths', async () => {
+    const { buildTests } = await import(join(REPO_ROOT, 'scripts', 'dashboard', 'ci-result.mjs'));
+    // The vitest JSON reporter writes ABSOLUTE paths (verified on the first main
+    // run, 49599288208: "0 FR outcomes"); the collector writes repo-relative
+    // paths. The mapping must survive the difference — or never guess.
+    const vitest = {
+      testResults: [
+        { name: '/home/runner/work/spec-driven-delivery/spec-driven-delivery/test/demo.test.mjs', assertionResults: [{ status: 'passed' }] },
+        { name: '/home/runner/work/spec-driven-delivery/spec-driven-delivery/test/other.test.mjs', assertionResults: [{ status: 'failed' }] },
+      ],
+    };
+    const trace = {
+      dashboard: {
+        requirements: [
+          { id: 'FR-401', tests: ['test/demo.test.mjs'] },
+          { id: 'FR-402', tests: ['test/other.test.mjs'] },
+          { id: 'FR-403', tests: ['test/missing.test.mjs'] }, // no result: never guessed
+        ],
+      },
+    };
+    expect(buildTests(vitest, trace)).toEqual({ 'FR-401': 'passed', 'FR-402': 'failed' });
+  });
+});
