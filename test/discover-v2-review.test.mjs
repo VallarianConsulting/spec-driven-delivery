@@ -198,7 +198,7 @@ describe('model limits (FR-615)', () => {
     const m = new AnthropicModel({ apiKey: 'k', fetch, timeoutMs: 20 });
     await expect(m.run('ambition', {})).rejects.toThrow();
     expect(signal).toBeInstanceOf(AbortSignal);
-    expect(new AnthropicModel({ apiKey: 'k' }).timeoutMs).toBe(60000);
+    expect(new AnthropicModel({ apiKey: 'k' }).timeoutFor('ambition')).toBe(90000);
   });
 
   // R: FR-615
@@ -288,7 +288,7 @@ describe('bring your own model (FR-615)', () => {
     const fetch = (u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason)));
     const m = new OpenAICompatibleModel({ baseUrl: 'http://x/v1', name: 'n', fetch, timeoutMs: 20 });
     await expect(m.run('ambition', {})).rejects.toThrow();
-    expect(new OpenAICompatibleModel({ baseUrl: 'http://x/v1', name: 'n' }).timeoutMs).toBe(60000);
+    expect(new OpenAICompatibleModel({ baseUrl: 'http://x/v1', name: 'n' }).timeoutFor('ambition')).toBe(90000);
   });
 
   // R: FR-615

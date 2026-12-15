@@ -96,7 +96,20 @@ export class CutOffError extends Error {
 }
 export const SYSTEM_PROMPTS = SYSTEM;
 
-export const DEFAULT_TIMEOUT_MS = 60000;
+// Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
+export const DEFAULT_TIMEOUT_MS = 90000;
+const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000 };
+const timeoutOf = (task, t) => {
+  if (typeof t === 'number' && t > 0) return t;
+  const o = t && typeof t === 'object' ? Number(t[task]) : 0;
+  return o > 0 ? o : (TASK_TIMEOUT_MS[task] || DEFAULT_TIMEOUT_MS);
+};
+
+// A call that did not finish in time (FR-706).
+export class TimeoutError extends Error {
+  constructor(task, ms) { super(`model timed out after ${+(ms / 1000).toFixed(2)}s (task ${task})`); this.timedOut = true; this.timeoutMs = ms; this.task = task; }
+}
+const isTimeout = (e) => e && (e.name === 'TimeoutError' || e.name === 'AbortError');
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-fable-5-2';
 
 // Only the HTTP status and a short fixed reason ever leave this module in an
@@ -136,20 +149,22 @@ function parseJsonReply(who, text) {
 }
 
 export class AnthropicModel {
-  constructor({ apiKey, model = process.env.SPEC_MODEL || DEFAULT_ANTHROPIC_MODEL, fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, maxTokens = null } = {}) {
+  constructor({ apiKey, model = process.env.SPEC_MODEL || DEFAULT_ANTHROPIC_MODEL, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null } = {}) {
     this.maxTokens = maxTokens;
     this.apiKey = apiKey;
     this.model = model;
     this.fetch = f;
     this.timeoutMs = timeoutMs;
+    this.timeoutFor = (task) => timeoutOf(task, this.timeoutMs);
     this.lastUsage = null;
   }
-  async run(task, input = {}, { maxTokens } = {}) {
+  async run(task, input = {}, { maxTokens, timeoutMs } = {}) {
     this.lastUsage = null;
     const limit = maxTokens || limitFor(task, this.maxTokens);
+    const timeout = timeoutMs || this.timeoutFor(task);
     const res = await this.fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: AbortSignal.timeout(timeout),
       headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: this.model,
@@ -170,7 +185,7 @@ export class AnthropicModel {
 // gateway). The key, if the server wants one, is read by the caller from the
 // env var the config NAMES; it is never part of the config itself.
 export class OpenAICompatibleModel {
-  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, maxTokens = null } = {}) {
+  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null } = {}) {
     this.maxTokens = maxTokens;
     if (!baseUrl) throw new Error('openai-compatible provider needs model.base_url (or SPEC_BASE_URL)');
     if (!name) throw new Error('openai-compatible provider needs model.name');
@@ -179,16 +194,18 @@ export class OpenAICompatibleModel {
     this.apiKey = apiKey;
     this.fetch = f;
     this.timeoutMs = timeoutMs;
+    this.timeoutFor = (task) => timeoutOf(task, this.timeoutMs);
     this.lastUsage = null;
   }
-  async run(task, input = {}, { maxTokens } = {}) {
+  async run(task, input = {}, { maxTokens, timeoutMs } = {}) {
     this.lastUsage = null;
     const limit = maxTokens || limitFor(task, this.maxTokens);
+    const timeout = timeoutMs || this.timeoutFor(task);
     const headers = { 'content-type': 'application/json' };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
     const res = await this.fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: AbortSignal.timeout(timeout),
       headers,
       body: JSON.stringify({
         model: this.name,
@@ -204,13 +221,22 @@ export class OpenAICompatibleModel {
   }
 }
 
+// A timeout is one plain, retryable failure for either provider (FR-706).
+for (const C of [AnthropicModel, OpenAICompatibleModel]) {
+  const inner = C.prototype.run;
+  C.prototype.run = async function run(task, input = {}, opts = {}) {
+    const timeout = opts.timeoutMs || this.timeoutFor(task);
+    try { return await inner.call(this, task, input, opts); } catch (e) { if (isTimeout(e)) throw new TimeoutError(task, timeout); throw e; }
+  };
+}
+
 // Picks the model. `config` is the parsed spec.config.json. Order: the fake
 // (tests), then config `model.provider: "openai-compatible"`, then
 // ANTHROPIC_API_KEY, then nothing (loud skip).
 export function resolveModel({ env = process.env, config = {}, readFile = (p) => readFileSync(p, 'utf8'), fetch: f } = {}) {
   if (env.SPEC_FAKE_MODEL) return { model: new FakeModel(JSON.parse(readFile(env.SPEC_FAKE_MODEL))), note: null };
   const mc = config.model || {};
-  const timeoutMs = mc.timeout_ms || DEFAULT_TIMEOUT_MS;
+  const timeoutMs = mc.timeout_ms ?? null;
   if (mc.provider === 'openai-compatible') {
     // spec.config.json lives in the repo, so a PR can edit it. It may only name
     // a key in the SPEC_* namespace (never an arbitrary secret like AWS_*), and a
