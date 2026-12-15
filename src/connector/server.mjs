@@ -6,6 +6,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { realpathSync, existsSync } from 'node:fs';
+import { resolve, dirname, sep } from 'node:path';
 import { main } from '../discover/spec-cli.mjs';
 
 const common = {
@@ -17,9 +19,9 @@ const opt = (flag, v) => (v === undefined || v === null || v === '' ? [] : [`--$
 
 // name -> [description, extra zod shape, (args) => argv]
 const TOOLS = {
-  spec_start: ['Start a spec from an idea and show the first question.', {
-    idea: z.string(), mode: z.enum(['human', 'evidence', 'agent']).optional(), pack: z.string().optional(), paths: z.string().optional(),
-  }, (a) => ['start', [...opt('mode', a.mode), ...opt('pack', a.pack), ...opt('paths', a.paths)], [a.idea]]],
+  spec_start: ['Start a spec from an idea and show the first question. The answer mode comes from spec.config.json; it cannot be chosen here.', {
+    idea: z.string(), paths: z.string().optional(),
+  }, (a) => ['start', opt('paths', a.paths), [a.idea]]],
   spec_next: ['Show the next open question, or what still blocks approval.', {}, () => ['next', [], []]],
   spec_answer: ['Record an agent answer (A, B, C, recommended or free text) with evidence. Always answers as the agent: human-owned questions are refused. A person answers those in the CLI or the dashboard.', {
     id: noDash, answer: z.string(), evidence: z.array(z.string()).optional(),
@@ -44,15 +46,35 @@ function subArgs(a) {
   return ['run'];
 }
 
+// A root or spec path must resolve (through symlinks) inside the server's working directory.
+export function confine(cwd, p) {
+  const base = realpathSync(cwd);
+  const full = resolve(cwd, p);
+  if (String(p).split(/[\\/]/).includes('..')) throw new Error(`path "${p}" is outside the server working directory`);
+  let probe = full;
+  while (!existsSync(probe)) { const up = dirname(probe); if (up === probe) break; probe = up; }
+  const real = realpathSync(probe);
+  if (real !== base && !real.startsWith(base + sep)) throw new Error(`path "${p}" is outside the server working directory`);
+  return full;
+}
+
 export function createServer({ cwd = process.cwd(), env = process.env, notifyTransports = {}, notifier = null, name = 'spec', version = '0.1.0' } = {}) {
   const server = new McpServer({ name, version });
+  // stdout is the protocol stream: a notify plug-in must never write there.
+  const transports = { stdout: process.stderr, ...notifyTransports };
   for (const [tool, [description, shape, toArgv]] of Object.entries(TOOLS)) {
     server.registerTool(tool, { description, inputSchema: { ...common, ...shape } }, async (a) => {
       const lines = [];
+      let paths;
+      try {
+        paths = [...opt('root', a.root && confine(cwd, a.root)), ...opt('spec', a.spec && confine(cwd, a.spec))];
+      } catch (e) {
+        return { content: [{ type: 'text', text: e.message }], structuredContent: { exit: 2, text: e.message }, isError: true };
+      }
       const [verb, flags, values] = toArgv(a);
       // Identity travels outside argv (forcedBy); user values sit after `--`.
-      const exit = await main([...opt('root', a.root), ...opt('spec', a.spec), verb, ...flags, '--', ...values], {
-        cwd, env, notifyTransports, notifier, forcedBy: 'agent', out: (s) => lines.push(String(s)), err: (s) => lines.push(String(s)),
+      const exit = await main([...paths, verb, ...flags, '--', ...values], {
+        cwd, env, notifyTransports: transports, notifier, forcedBy: 'agent', out: (s) => lines.push(String(s)), err: (s) => lines.push(String(s)),
       });
       const text = lines.join('\n');
       return { content: [{ type: 'text', text }], structuredContent: { exit, text }, isError: exit !== 0 };

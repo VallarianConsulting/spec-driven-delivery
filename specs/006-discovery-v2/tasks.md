@@ -16,3 +16,8 @@
 - [x] T-633 (FR-649) connector never speaks as a human: drop `by` from spec_answer and spec_approve; test/connector.test.mjs, red first.
 - [x] T-634 (FR-650) kit runs the installed tool only, scoped package name; test/kit.test.mjs, red first.
 - [x] T-635 (FR-651) flag-injection hardening of connector and CLI; test/connector.test.mjs, red first.
+- [x] T-636 (FR-652) identity on every mutating verb; test/connector-hardening.test.mjs, red first.
+- [x] T-637 (FR-653) no mode or pack choice over MCP.
+- [x] T-638 (FR-654) connector path confinement.
+- [x] T-639 (FR-655) notify hardening: stderr under MCP, timeouts, capped wait, status-only logs.
+- [x] T-640 (FR-656) kit refuses symlinks; test/kit.test.mjs.

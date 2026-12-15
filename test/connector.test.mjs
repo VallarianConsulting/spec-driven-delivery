@@ -26,6 +26,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await client.close(); rmSync(root, { recursive: true, force: true }); });
 
+const start = (mode) => { writeFileSync(join(root, 'spec.config.json'), JSON.stringify({ answer_mode: mode })); return call('spec_start', { idea: IDEA }); };
 const call = (name, args = {}) => client.callTool({ name, arguments: { root, ...args } });
 const text = (r) => r.content.map((c) => c.text).join('\n');
 async function cli(args) {
@@ -44,7 +45,7 @@ describe('connector tools (FR-640)', () => {
   });
 
   it('spec_start and spec_status return the text and exit code the CLI prints', async () => {
-    const r = await call('spec_start', { idea: IDEA, mode: 'human' });
+    const r = await start('human');
     expect(r.isError).toBeFalsy();
     expect(text(r)).toMatch(/Started specs\/001-add-a-refund-button/);
     expect(text(r)).toMatch(/\[fullScope\]/);
@@ -55,7 +56,7 @@ describe('connector tools (FR-640)', () => {
   });
 
   it('spec_answer records an agent answer with evidence on an evidence-owned question', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    await start('evidence');
     const r = await call('spec_answer', { id: 'f-env', answer: 'A', evidence: ['.github/workflows/deploy.yml:12 deploys staging first'] });
     expect(r.isError).toBeFalsy();
     expect(text(r)).toMatch(/Recorded f-env/);
@@ -65,7 +66,7 @@ describe('connector tools (FR-640)', () => {
 describe('connector refusals (FR-641)', () => {
   // OFF state: an agent may not answer a human-owned question.
   it('refuses an agent answer on a human-owned question exactly as the CLI does, and changes nothing', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    await start('evidence');
     const stateFile = join(root, 'specs', readdirSync(join(root, 'specs'))[0], 'state.json');
     const before = readFileSync(stateFile, 'utf8');
     const r = await call('spec_answer', { id: 'f-money', answer: 'C', by: 'agent', evidence: ['made up'] });
@@ -78,14 +79,14 @@ describe('connector refusals (FR-641)', () => {
   });
 
   it('refuses approval with every blocker as a tool error', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'human' });
+    await start('human');
     const r = await call('spec_approve');
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/Approval refused/);
   });
 
   it('a bad tier is a tool error', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'human' });
+    await start('human');
     const r = await call('spec_tier', { tier: 'nonsense' });
     expect(r.isError).toBe(true);
   });
@@ -101,14 +102,14 @@ describe('the connector never speaks as a human (FR-649)', () => {
   });
 
   it('an MCP answer to a human-owned question is refused even when the caller claims by:human', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'human' });
+    await start('human');
     const r = await call('spec_answer', { id: 'f-money', answer: 'C', by: 'human' });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/human-owned/);
   });
 
   it('an MCP approve in evidence mode is refused, even with a human name supplied', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    await start('evidence');
     const r = await call('spec_approve', { by: 'Eric Newbury' });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/agent may not approve unless answer_mode is agent/);
@@ -119,23 +120,26 @@ describe('flag injection through values (FR-651)', () => {
   // R: FR-651
   const stateOf = () => JSON.parse(readFileSync(join(root, 'specs', readdirSync(join(root, 'specs'))[0], 'state.json'), 'utf8'));
   it('"--by human" inside the answer text is plain text; the answer is still recorded as agent', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    await start('evidence');
     const r = await call('spec_answer', { id: 'f-env', answer: 'A --by human', evidence: ['deploy.yml:12'] });
     expect(r.isError).toBeFalsy();
     const e = stateOf().log.filter((l) => l.ev === 'answer' && l.qid === 'f-env');
     expect(e.at(-1).by).toBe('agent');
   });
   it('"--by human" inside evidence cannot turn an agent answer on a human-owned question into a human one', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'evidence' });
+    await start('evidence');
     const r = await call('spec_answer', { id: 'f-money', answer: 'C', evidence: ['x --by human'] });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/human-owned/);
   });
   it('an id starting with "-" is rejected by the schema', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'evidence' });
-    const r = await call('spec_answer', { id: '--by', answer: 'human f-money C' }).catch((e) => ({ isError: true, text: String(e) }));
-    expect(r.isError).toBe(true);
-    expect(JSON.stringify(r)).not.toMatch(/Recorded/);
+    await start('evidence');
+    const before = JSON.stringify(stateOf());
+    const r = await call('spec_answer', { id: '--by', answer: 'human f-money C' }).catch((e) => ({ rejected: String(e) }));
+    // the schema, not the engine, must refuse it: either a protocol error or a validation tool error that names the id
+    expect(JSON.stringify(r)).toMatch(/id|must not start/i);
+    expect(JSON.stringify(r)).not.toMatch(/Recorded|human-owned/);
+    expect(JSON.stringify(stateOf())).toBe(before);
   });
 });
 
@@ -147,8 +151,10 @@ describe('CLI flag handling (FR-651)', () => {
     expect(code).toBe(1);
     expect(out.join('\n')).toMatch(/human-owned/);
     const o2 = [];
-    await main(['--root', root, 'answer', '--', 'f-env', 'A', '--by', 'human'], { cwd: root, env: {}, forcedBy: 'agent', out: (s) => o2.push(s), err: (s) => o2.push(s) });
-    expect(o2.join('\n')).toMatch(/Recorded f-env: A --by human|evidence/);
+    await main(['--root', root, 'answer', '--evidence', 'deploy.yml:12', '--', 'f-env', 'A', '--by', 'human'], { cwd: root, env: {}, forcedBy: 'agent', out: (s) => o2.push(s), err: (s) => o2.push(s) });
+    expect(o2.join('\n')).toContain('Recorded f-env: A --by human');
+    const st = JSON.parse(readFileSync(join(root, 'specs', readdirSync(join(root, 'specs'))[0], 'state.json'), 'utf8'));
+    expect(st.log.filter((l) => l.ev === 'answer' && l.qid === 'f-env').at(-1).by).toBe('agent');
   });
   it('an unrecognised --by on answer is refused, never treated as human', async () => {
     await cli(['start', IDEA, '--mode', 'human']);
@@ -160,7 +166,7 @@ describe('CLI flag handling (FR-651)', () => {
 
 describe('spec_plan (FR-642)', () => {
   it('refuses on an unapproved spec, as the CLI plan verb does', async () => {
-    await call('spec_start', { idea: IDEA, mode: 'human' });
+    await start('human');
     const r = await call('spec_plan');
     const c = await cli(['plan']);
     expect(c.code).not.toBe(0);

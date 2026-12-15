@@ -4,7 +4,7 @@
 // R: FR-650
 // The install kit, run from a temp dir. Assumes nothing of the vendor.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, statSync, existsSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { init } from '../kit/init.mjs';
@@ -84,5 +84,29 @@ describe('the kit never fetches from the registry at run time (FR-650)', () => {
     const trace = readFileSync(join(dir, '.github/workflows/trace.yml'), 'utf8');
     expect(trace).toMatch(/node_modules\/@vallarian\/spec-driven-delivery\/scripts\/trace\/collect\.mjs/);
     expect(readFileSync(join(dir, 'scripts/spec.mjs'), 'utf8')).toMatch(/@vallarian\/spec-driven-delivery\/cli/);
+  });
+});
+
+describe('the kit does not follow symlinks (FR-656)', () => {
+  // R: FR-656
+  it('never writes through a symlinked file, even when forced', () => {
+    const out = mkdtempSync(join(tmpdir(), 'spec-kit-out-'));
+    try {
+      writeFileSync(join(out, 'target'), 'precious');
+      symlinkSync(join(out, 'target'), join(dir, 'spec.config.json'));
+      for (const force of [false, true]) {
+        const r = init({ cwd: dir, force });
+        expect(readFileSync(join(out, 'target'), 'utf8')).toBe('precious');
+        expect(r.skipped).toContain('spec.config.json');
+      }
+    } finally { rmSync(out, { recursive: true, force: true }); }
+  });
+  it('never writes through a symlinked directory', () => {
+    const out = mkdtempSync(join(tmpdir(), 'spec-kit-out-'));
+    try {
+      symlinkSync(out, join(dir, '.claude'));
+      init({ cwd: dir, force: true });
+      expect(readdirSync(out)).toEqual([]);
+    } finally { rmSync(out, { recursive: true, force: true }); }
   });
 });

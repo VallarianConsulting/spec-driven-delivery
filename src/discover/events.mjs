@@ -15,10 +15,15 @@ export function makeNotifier({ root, transports = {}, notifier = null }) {
   }
 }
 
-export async function emit(notifier, event, payload) {
+// The wait is capped: a notifier that never answers cannot hold the operation.
+export async function emit(notifier, event, payload, waitMs = 3000) {
+  let timer;
   try {
-    await notifier.notify(event, payload);
+    const cap = new Promise((resolve) => { timer = setTimeout(resolve, waitMs); timer.unref?.(); });
+    await Promise.race([Promise.resolve().then(() => notifier.notify(event, payload)), cap]);
   } catch {
     // FR-648: a failing notifier is swallowed; the spec operation goes on.
+  } finally {
+    clearTimeout(timer);
   }
 }

@@ -73,7 +73,8 @@ describe('failure never blocks (FR-648)', () => {
     const bad = await spec(['start', IDEA, '--mode', 'human'], badFetch);
     expect(bad.code).toBe(good.code);
     expect(bad.text).toBe(good.text);
-    expect(logged.join('\n')).toMatch(/network down/);
+    expect(logged.join('\n')).toMatch(/failed/);
+    expect(logged.join('\n')).not.toMatch(/network down/);
     const a = await spec(['approve', '--by', 'X'], badFetch);
     expect(a.code).toBe(1);
   });
