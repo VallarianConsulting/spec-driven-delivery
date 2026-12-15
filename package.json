@@ -7,9 +7,13 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "discover": "node src/discover/cli.mjs"
+    "discover": "node src/discover/cli.mjs",
+    "spec": "node src/discover/spec-cli.mjs"
   },
   "devDependencies": {
     "vitest": "^2.1.0"
+  },
+  "bin": {
+    "spec": "src/discover/spec-cli.mjs"
   }
 }
