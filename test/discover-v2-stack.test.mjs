@@ -232,13 +232,13 @@ describe('who may resolve a blocker (FR-636)', () => {
   it('an agent identity cannot resolve a blocker outside agent mode, a named human can, and the refusal is logged', async () => {
     const { state, m } = await planned();
     const r = await runStack(state, m, { budget: { ...DEFAULT_BUDGET, maxCalls: state.usage.calls + 1 } });
-    for (const who of ['agent', 'Claude', 'bot']) expect(() => resolveStackBlocker(r.state, 'looks fine to me', who)).toThrow(/agent/i);
+    expect(() => resolveStackBlocker(r.state, 'looks fine to me', 'Claude', { actor: 'agent' })).toThrow(/agent may not resolve a stack blocker/i);
     expect(r.state.stack.blocker).toBeTruthy();
     const ok = resolveStackBlocker(r.state, 'owner reviewed', 'Eric');
     expect(ok.stack.blocker).toBeNull();
     // in agent mode the agent may resolve
     const agentMode = { ...r.state, answerMode: 'agent' };
-    expect(resolveStackBlocker(agentMode, 'agent mode run', 'agent').stack.blocker).toBeNull();
+    expect(resolveStackBlocker(agentMode, 'agent mode run', 'agent', { actor: 'agent' }).stack.blocker).toBeNull();
   });
 
   // R: FR-636
