@@ -64,3 +64,13 @@ describe('settings.json allows the repository test command (FR-309)', () => {
     for (const rule of allow) expect(rule, rule).toMatch(/^Bash\((npm test|npx vitest run)/);
   });
 });
+
+// R: FR-308
+describe('pack README states the hook limit (FR-308)', () => {
+  it('has a Known limits section saying the hook does not see writes made through the Bash tool', () => {
+    const readme = readFileSync(join(REPO, '.claude/README.md'), 'utf8');
+    const section = readme.split(/^## /m).find((s) => /^Known limits/.test(s));
+    expect(section).toBeTruthy();
+    expect(section).toMatch(/does not see writes made through the Bash tool/);
+  });
+});

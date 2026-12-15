@@ -22,10 +22,11 @@ If none resolves, edits under `src/` are blocked: set one of the three. A spec i
 human has written a `Status: APPROVED` line, there is no open `[NEEDS CLARIFICATION]` marker
 and no open entry in `open-decisions.md` (the same rules as the trace gate).
 
-## Limits
+## Known limits
 
-The hook guards the four edit tools. A write made through the Bash tool (`sed -i`, `> file`) is
-not seen by it. It is a guard against drifting into implementation early, and CI's trace gate
+- The hook does not see writes made through the Bash tool (`sed -i`, `> file`); it guards the four edit tools only.
+
+It is a guard against drifting into implementation early, and CI's trace gate
 is the check that cannot be bypassed from a session.
 
 ## GitHub MCP
