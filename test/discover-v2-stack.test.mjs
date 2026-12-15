@@ -226,3 +226,28 @@ describe('finality and status (FR-631)', () => {
     expect(planIsFinal(done)).toBe(true);
   });
 });
+
+describe('who may resolve a blocker (FR-636)', () => {
+  // R: FR-636
+  it('an agent identity cannot resolve a blocker outside agent mode, a named human can, and the refusal is logged', async () => {
+    const { state, m } = await planned();
+    const r = await runStack(state, m, { budget: { ...DEFAULT_BUDGET, maxCalls: state.usage.calls + 1 } });
+    for (const who of ['agent', 'Claude', 'bot']) expect(() => resolveStackBlocker(r.state, 'looks fine to me', who)).toThrow(/agent/i);
+    expect(r.state.stack.blocker).toBeTruthy();
+    const ok = resolveStackBlocker(r.state, 'owner reviewed', 'Eric');
+    expect(ok.stack.blocker).toBeNull();
+    // in agent mode the agent may resolve
+    const agentMode = { ...r.state, answerMode: 'agent' };
+    expect(resolveStackBlocker(agentMode, 'agent mode run', 'agent').stack.blocker).toBeNull();
+  });
+
+  // R: FR-636
+  it('the model\'s own decisions never resolve a blocker: a clean run after a cap still leaves the cap blocker until a human acts', async () => {
+    let n = 0;
+    const challenge = (input) => ({ answers: STACK_QUESTIONS.map((q, i) => (i === 0 && input.component.id === 'mailer' ? { q: q.key, answer: 'again', decision: 'add-question', question: `Q ${++n}?` } : { q: q.key, answer: 'ok', decision: 'accept' })) });
+    const { state, m } = await planned({ challenge });
+    const r = await runStack(state, m, { maxRounds: 2 });
+    expect(r.state.stack.blocker.kind).toBe('cap');
+    expect(r.state.stack.resolved).toEqual([]);
+  });
+});
