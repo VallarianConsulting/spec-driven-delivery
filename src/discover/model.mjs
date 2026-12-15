@@ -81,7 +81,19 @@ SYSTEM['judgment-answer'] = [
   'Rules: pick exactly one letter A, B or C from the options, or give a custom answer in "text"; always give a one-line rationale; never invent facts about the business (customers, volumes, prices, deadlines, existing systems); when a fact is unknown, say what you assume in "assumptions" so the owner sees it flagged, and choose the answer that is safest if the assumption is wrong.',
 ].join('\n');
 
-const MAX_TOKENS = { plan: 6000, 'stack-challenge': 3000, options: 800 };
+// Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
+// `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
+export const DEFAULT_MAX_TOKENS = 3000;
+const limitFor = (task, overrides) => {
+  const o = overrides && Number(overrides[task]);
+  return o > 0 ? Math.floor(o) : (MAX_TOKENS[task] || DEFAULT_MAX_TOKENS);
+};
+
+// A reply that ended at the token limit (FR-702). `limit` is what was asked for, so the caller can retry with more.
+export class CutOffError extends Error {
+  constructor(task, limit) { super(`reply cut off at the token limit (task ${task})`); this.truncated = true; this.limit = limit; this.task = task; }
+}
 export const SYSTEM_PROMPTS = SYSTEM;
 
 export const DEFAULT_TIMEOUT_MS = 60000;
@@ -124,22 +136,24 @@ function parseJsonReply(who, text) {
 }
 
 export class AnthropicModel {
-  constructor({ apiKey, model = process.env.SPEC_MODEL || DEFAULT_ANTHROPIC_MODEL, fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  constructor({ apiKey, model = process.env.SPEC_MODEL || DEFAULT_ANTHROPIC_MODEL, fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, maxTokens = null } = {}) {
+    this.maxTokens = maxTokens;
     this.apiKey = apiKey;
     this.model = model;
     this.fetch = f;
     this.timeoutMs = timeoutMs;
     this.lastUsage = null;
   }
-  async run(task, input = {}) {
+  async run(task, input = {}, { maxTokens } = {}) {
     this.lastUsage = null;
+    const limit = maxTokens || limitFor(task, this.maxTokens);
     const res = await this.fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: AbortSignal.timeout(this.timeoutMs),
       headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: this.model,
-        max_tokens: MAX_TOKENS[task] || 1500,
+        max_tokens: limit,
         system: SYSTEM[task] || 'Reply with JSON only.',
         messages: [{ role: 'user', content: JSON.stringify(input) }],
       }),
@@ -147,6 +161,7 @@ export class AnthropicModel {
     if (!res.ok) throw httpError('anthropic', res.status);
     const body = await res.json();
     if (body.usage) this.lastUsage = { input_tokens: body.usage.input_tokens || 0, output_tokens: body.usage.output_tokens || 0 };
+    if (body.stop_reason === 'max_tokens') throw new CutOffError(task, limit);
     return parseJsonReply('anthropic', (body.content || []).map((c) => c.text || '').join(''));
   }
 }
@@ -155,7 +170,8 @@ export class AnthropicModel {
 // gateway). The key, if the server wants one, is read by the caller from the
 // env var the config NAMES; it is never part of the config itself.
 export class OpenAICompatibleModel {
-  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, maxTokens = null } = {}) {
+    this.maxTokens = maxTokens;
     if (!baseUrl) throw new Error('openai-compatible provider needs model.base_url (or SPEC_BASE_URL)');
     if (!name) throw new Error('openai-compatible provider needs model.name');
     this.baseUrl = String(baseUrl).replace(/\/+$/, '');
@@ -165,8 +181,9 @@ export class OpenAICompatibleModel {
     this.timeoutMs = timeoutMs;
     this.lastUsage = null;
   }
-  async run(task, input = {}) {
+  async run(task, input = {}, { maxTokens } = {}) {
     this.lastUsage = null;
+    const limit = maxTokens || limitFor(task, this.maxTokens);
     const headers = { 'content-type': 'application/json' };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
     const res = await this.fetch(`${this.baseUrl}/chat/completions`, {
@@ -175,13 +192,14 @@ export class OpenAICompatibleModel {
       headers,
       body: JSON.stringify({
         model: this.name,
-        max_tokens: MAX_TOKENS[task] || 1500,
+        max_tokens: limit,
         messages: [{ role: 'system', content: SYSTEM[task] || 'Reply with JSON only.' }, { role: 'user', content: JSON.stringify(input) }],
       }),
     });
     if (!res.ok) throw httpError('model server', res.status);
     const body = await res.json();
     if (body.usage) this.lastUsage = { input_tokens: body.usage.prompt_tokens || 0, output_tokens: body.usage.completion_tokens || 0 };
+    if (body.choices?.[0]?.finish_reason === 'length') throw new CutOffError(task, limit);
     return parseJsonReply('model server', body.choices?.[0]?.message?.content ?? '');
   }
 }
@@ -212,9 +230,9 @@ export function resolveModel({ env = process.env, config = {}, readFile = (p) =>
         throw new Error(`refusing to send an API key to ${u.hostname}, which came from repo config: set SPEC_BASE_URL or list the host in SPEC_KEY_HOSTS`);
       }
     }
-    return { model: new OpenAICompatibleModel({ baseUrl, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs }), note: null };
+    return { model: new OpenAICompatibleModel({ baseUrl, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens }), note: null };
   }
   if (mc.provider && mc.provider !== 'anthropic') throw new Error(`unknown model.provider "${mc.provider}": use anthropic or openai-compatible`);
-  if (env.ANTHROPIC_API_KEY) return { model: new AnthropicModel({ apiKey: env.ANTHROPIC_API_KEY, model: env.SPEC_MODEL || mc.name || undefined, fetch: f, timeoutMs }), note: null };
+  if (env.ANTHROPIC_API_KEY) return { model: new AnthropicModel({ apiKey: env.ANTHROPIC_API_KEY, model: env.SPEC_MODEL || mc.name || undefined, fetch: f, timeoutMs, maxTokens: mc.max_tokens }), note: null };
   return { model: null, note: NO_MODEL_MESSAGE };
 }
