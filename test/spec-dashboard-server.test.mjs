@@ -210,4 +210,37 @@ describe('CLI', () => {
     const repo = makeRepo({ mode: 'agent' });
     await expect(startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: { answer_mode: 'human' }, env: {}, model: null })).rejects.toThrow(/answer_mode=agent .* answer_mode=human/);
   });
+
+  // R: FR-677
+  it('fires the stage-4 notify events through the same notifier path as the CLI', async () => {
+    const seen = [];
+    const notifier = { notify: async (event, payload) => { seen.push({ event, payload }); } };
+    const repo = makeRepo();
+    const d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null, notifier });
+    open.push(d);
+    await req(d.port, { method: 'POST', path: '/api/answer', headers: authed(d), body: { qid: 'fullScope', input: 'C' } });
+    expect(seen.map((s) => s.event)).toEqual(['question']);
+    expect(seen[0].payload.id).toBe('v1slice');
+    const bad = await req(d.port, { method: 'POST', path: '/api/answer', headers: authed(d), body: { qid: 'v1slice', input: ' ' } });
+    expect(bad.status).toBe(400);
+    const throwing = { notify: async () => { throw new Error('hook down'); } };
+    const d2 = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null, notifier: throwing });
+    open.push(d2);
+    expect((await req(d2.port, { method: 'POST', path: '/api/answer', headers: authed(d2), body: { qid: 'v1slice', input: 'A' } })).status).toBe(200);
+  });
+
+  // R: FR-676
+  it('persists a skip in state.json and the log with who skipped, so a reload and the CLI see the same order', async () => {
+    const { d, dir } = await dash();
+    await req(d.port, { method: 'POST', path: '/api/skip', headers: authed(d), body: { qid: 'fullScope' } });
+    const st = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+    expect(st.skipped).toEqual(['fullScope']);
+    expect(JSON.stringify(st.log)).toMatch(/"ev":"skipped".*"by":"human"/);
+    expect(readFileSync(join(dir, 'question-log.md'), 'utf8')).toMatch(/skipped: qid=fullScope by=human/);
+    expect((await req(d.port, { path: '/api/view', headers: authed(d) })).json().question.id).toBe('v1slice');
+    const lines = [];
+    await main(['next'], { cwd: dir.replace(/\/specs\/.*$/, ''), env: {}, out: (s) => lines.push(s), err: (s) => lines.push(s) });
+    expect(lines.join('\n')).toMatch(/\[v1slice\]/);
+    expect((await req(d.port, { method: 'POST', path: '/api/skip', headers: authed(d), body: { qid: 'nope' } })).status).toBe(400);
+  });
 });

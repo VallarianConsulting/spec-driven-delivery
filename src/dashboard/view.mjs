@@ -8,7 +8,8 @@ import {
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 
 // The question the page shows. `skipped` ids go to the back of the line.
-export function pickQuestion(state, skipped = []) {
+export function pickQuestion(state) {
+  const skipped = state.skipped || [];
   const qs = v2Questions(state).filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));
   const q = qs.find((x) => !skipped.includes(x.id)) || qs[0] || null;
   if (!q) return null;
@@ -50,7 +51,7 @@ export function parseSpec(md) {
   };
 }
 
-export function buildView({ root, dir, state, config, human, skipped = [], arch, rows, ephemeral = {} }) {
+export function buildView({ root, dir, state, config, human, arch, rows, ephemeral = {} }) {
   const qs = v2Questions(state).filter((q) => q.required);
   const answeredIds = qs.filter((q) => q.id in state.answers).map((q) => q.id);
   const floor = estimateFloor(state);
@@ -76,7 +77,7 @@ export function buildView({ root, dir, state, config, human, skipped = [], arch,
       usd: u.usd || 0, maxUsd: config.max_cost_usd ?? 2.0, calls: u.calls || 0, maxCalls: config.max_model_calls ?? 60,
       human: human || null,
     },
-    question: pickQuestion(state, skipped),
+    question: pickQuestion(state),
     done: item.kind === 'done',
     blockers: item.kind === 'done' ? approvalBlockers(state) : [],
     answerLog,

@@ -239,7 +239,9 @@ export function routeFor(state, q) {
 
 export function nextItem(state) {
   const qs = v2Questions(state);
-  const q = qs.find((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && x.required);
+  const open = qs.filter((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && x.required);
+  // A skipped question (stage 3) goes behind the others; when only skipped ones remain, the first comes back.
+  const q = open.find((x) => !(state.skipped || []).includes(x.id)) || open[0];
   if (q) return { kind: 'question', q, route: routeFor(state, q) };
   return { kind: 'done' };
 }
@@ -247,6 +249,13 @@ export function nextItem(state) {
 // ---------------------------------------------------------------------------
 // Answering
 // ---------------------------------------------------------------------------
+// Skip (stage 3): the question goes behind the others, recorded in state and the log with who did it.
+export function skipQuestion(state, qid, by = 'human') {
+  if (!findQuestion(state, qid)) throw new Error(`unknown question: ${qid}`);
+  if (qid in state.answers) throw new Error('that question is already answered');
+  return { ...state, skipped: [...(state.skipped || []).filter((x) => x !== qid), qid], log: [...state.log, { ev: 'skipped', qid, by }] };
+}
+
 // Which answers depend on which (B3: an overrule reopens dependent sections).
 const DEPENDS = {
   goal: ['f-done'],

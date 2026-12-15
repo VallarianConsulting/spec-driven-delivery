@@ -12,9 +12,11 @@ import { createRequire } from 'node:module';
 import { loadState, saveState as saveStateFile } from '../discover/store.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
-import { applyAnswer, autoAnswer, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
+import { applyAnswer, autoAnswer, skipQuestion, nextItem, approvalBlockers, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
 import { draftArch, archView, stackRows } from './arch.mjs';
 import { layoutDiagram } from './layout.mjs';
+import { makeNotifier, emit } from '../discover/events.mjs';
+import { basename } from 'node:path';
 import { buildView } from './view.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -41,7 +43,7 @@ function budgetOf(config) {
   };
 }
 
-export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = 0 } = {}) {
+export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000 } = {}) {
   const realRoot = realpathSync(root);
   const dir = realpathSync(specDir);
   if (!inside(realRoot, dir)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
@@ -52,7 +54,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   const human = as || config.human_name || null;
   const token = randomBytes(24).toString('base64url');
   const clients = new Set();
-  let skipped = [];
+  const notifyAbout = (event, payload) => emit(makeNotifier({ root: realRoot, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   let archNote = null;
   let version = 0;
   let chain = Promise.resolve();
@@ -69,7 +71,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     const key = JSON.stringify([a.components.map((c) => [c.id, c.label]), a.edges]);
     if (!layoutCache.has(key)) { layoutCache.clear(); layoutCache.set(key, await layoutDiagram(a)); }
     a.layout = layoutCache.get(key);
-    return buildView({ root: realRoot, dir, state, config, human, skipped, arch: a, rows: stackRows(dir, a), ephemeral: { version } });
+    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows: stackRows(dir, a), ephemeral: { version } });
   }
 
   // After a human answer (or at start): let the evidence mode answer what it can prove.
@@ -88,24 +90,24 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       try {
         after = applyAnswer(state, qid, input, { by: 'human' });
       } catch (e) {
-        if (e instanceof RefusalError) saveState(dir, e.state);
+        if (e instanceof RefusalError) { saveState(dir, e.state); await notifyAbout('approval-refused', { spec: basename(dir), blockers: [e.message] }); }
         throw Object.assign(e, { status: 400 });
       }
       after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: human }] };
-      skipped = skipped.filter((x) => x !== qid);
+      after = { ...after, skipped: (after.skipped || []).filter((x) => x !== qid) };
       after = await advance(after);
       const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
       archNote = drafted.note;
       saveState(dir, drafted.state);
+      const item = nextItem(drafted.state);
+      if (item.kind === 'question') await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
       return view();
     });
   }
 
   async function postSkip({ qid }) {
     return serial(async () => {
-      const state = loadState(dir);
-      if (qid in state.answers) throw Object.assign(new Error('that question is already answered'), { status: 400 });
-      skipped = [...skipped.filter((x) => x !== qid), qid];
+      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human')); } catch (e) { throw Object.assign(e, { status: 400 }); }
       return view();
     });
   }
