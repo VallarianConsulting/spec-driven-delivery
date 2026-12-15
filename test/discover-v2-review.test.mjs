@@ -254,16 +254,16 @@ describe('bring your own model (FR-615)', () => {
     calls.push({ url, init });
     return { ok: true, json: async () => ({ choices: [{ message: { content: 'x {"proposals":["1","2","3","4","5"]}' } }], usage: { prompt_tokens: 7, completion_tokens: 3 } }) };
   };
-  const cfg = { model: { provider: 'openai-compatible', base_url: 'http://mithra:8000/v1', name: 'deepseek-v4-flash-0731', api_key_env: 'CLUSTER_KEY' } };
+  const cfg = { model: { provider: 'openai-compatible', base_url: 'https://models.example.com/v1', name: 'deepseek-v4-flash-0731', api_key_env: 'SPEC_CLUSTER_KEY' } };
 
   // R: FR-615
   it('config selects the openai-compatible provider; the key comes from the env var the config names', async () => {
     const calls = [];
-    const { model } = resolveModel({ env: { CLUSTER_KEY: 'sk-secret' }, config: cfg, fetch: okFetch(calls) });
+    const { model } = resolveModel({ env: { SPEC_CLUSTER_KEY: 'sk-secret' }, config: cfg, fetch: okFetch(calls) });
     expect(model).toBeInstanceOf(OpenAICompatibleModel);
     const out = await model.run('ambition', { idea: 'x' });
     expect(out.proposals).toHaveLength(5);
-    expect(calls[0].url).toBe('http://mithra:8000/v1/chat/completions');
+    expect(calls[0].url).toBe('https://models.example.com/v1/chat/completions');
     expect(JSON.parse(calls[0].init.body).model).toBe('deepseek-v4-flash-0731');
     expect(calls[0].init.headers.authorization).toBe('Bearer sk-secret');
     expect(model.lastUsage).toEqual({ input_tokens: 7, output_tokens: 3 });
