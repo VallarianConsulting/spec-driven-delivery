@@ -177,3 +177,4 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
   cur = { ...cur, stack: { ...cur.stack, confirmNeeded: opened ? true : (cur.stack.quiescent ? false : cur.stack.confirmNeeded) } };
   return { state: refreshStatus(cur) };
 }
+// Budget: every challenge call is metered; a stop is stored as stack.blocker (kind budget) and shown by status.
