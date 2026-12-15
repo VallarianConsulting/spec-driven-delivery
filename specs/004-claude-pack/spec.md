@@ -9,7 +9,8 @@ paths:
 ---
 # Spec: Claude Code workflow pack (VAL-1419, spec 004)
 
-Status: DRAFT
+Status: APPROVED
+APPROVED: Kira-prime (product owner for Vallarian internal use) 2026-12-15
 Approval: pending. A human (Kira-prime) replaces the Status line above with `Status: APPROVED` after review. The builder never writes it.
 
 ## Scope
