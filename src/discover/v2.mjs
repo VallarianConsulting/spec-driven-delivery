@@ -192,7 +192,7 @@ export async function ensureOptions(state, model, budget, qid) {
     throw e;
   }
   const failed = (st) => ({ ...st, optionsFailed: { ...(st.optionsFailed || {}), [qid]: true } }); // FR-696
-  if (m.err) return { state: failed(m.state), events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
+  if (m.err) return { state: m.err.truncated ? m.state : failed(m.state), events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
   const v = validateOptionsReply(m.result);
   if (!v) return { state: failed(m.state), events: [{ type: 'options-invalid', qid, message: 'the model reply was not exactly three usable options with one recommended; generic options stay' }] };
   return { state: { ...m.state, optionsCache: { ...(m.state.optionsCache || {}), [qid]: v } }, events: [{ type: 'options-generated', qid }] };
@@ -503,18 +503,31 @@ export async function metered(state, model, task, input, budget) {
   const u = state.usage || { calls: 0, usd: 0, maxCall: 0 };
   if (u.calls >= b.maxCalls) throw new BudgetError(`stopped before the next model call: max_model_calls (${b.maxCalls}) reached; a human takes over`);
   if (u.usd + u.maxCall > b.maxCostUsd || u.usd >= b.maxCostUsd) throw new BudgetError(`stopped before the next model call: it would pass max_cost_usd (${b.maxCostUsd}); spent about $${u.usd.toFixed(4)}; a human takes over`);
-  let result; let err = null;
-  try { result = await model.run(task, input); } catch (e) { err = e; }
-  const use = err ? null : model.lastUsage;
-  const cost = use ? ((use.input_tokens || 0) * (b.pricing?.in ?? 0) + (use.output_tokens || 0) * (b.pricing?.out ?? 0)) / 1e6 : 0;
-  const usage = { calls: u.calls + 1, usd: round6(u.usd + cost), maxCall: Math.max(u.maxCall, cost) };
+  const costOf = (use) => (use ? ((use.input_tokens || 0) * (b.pricing?.in ?? 0) + (use.output_tokens || 0) * (b.pricing?.out ?? 0)) / 1e6 : 0);
+  let usage = { calls: u.calls, usd: u.usd, maxCall: u.maxCall };
+  // One call, billed from the usage the provider returned. A cut-off reply was billed too.
+  const once = async (opts) => {
+    let result = null; let err = null;
+    try { result = await model.run(task, input, opts); } catch (e) { err = e; }
+    const cost = err && !err.truncated ? 0 : costOf(model.lastUsage);
+    usage = { calls: usage.calls + 1, usd: round6(usage.usd + cost), maxCall: Math.max(usage.maxCall, cost) };
+    return { result, err };
+  };
+  let { result, err } = await once();
+  if (err && err.truncated && usage.calls < b.maxCalls && usage.usd + usage.maxCall <= b.maxCostUsd && usage.usd < b.maxCostUsd) {
+    // FR-702: a reply cut off at the token limit is retried once with double the limit, under the same caps.
+    ({ result, err } = await once({ maxTokens: err.limit * 2 }));
+  }
   return { state: { ...state, usage }, result, err };
 }
 
-export async function autoAnswer(state, model, budget, { root, evidenceRoots } = {}) {
+export async function autoAnswer(state, model, budget, { root, evidenceRoots, save = null } = {}) {
   const events = [];
   let cur = state;
+  let saved = state;
   for (let guard = 0; guard < 500; guard++) {
+    // FR-704: hand every step's state to the caller, so a crash or a cap part-way loses nothing
+    if (save && cur !== saved) { save(cur); saved = cur; }
     const item = nextItem(cur);
     if (item.kind !== 'question' || item.route !== 'agent') break;
     let q = item.q;

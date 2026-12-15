@@ -79,3 +79,10 @@
 - [x] T-681 (FR-697) long option text is trimmed, not rejected: src/discover/v2.mjs, model.mjs; test/options-length.test.mjs, red first.
 - [x] T-682 (FR-698, FR-699) judgment-answer task for agent mode; evidence mode unchanged: src/discover/v2.mjs, model.mjs, spec-cli.mjs, src/dashboard/view.mjs; test/discover-v2-judgment.test.mjs, red first.
 - [x] T-683 (FR-700) agent mode falls back to judgment-answer for unprovable evidence questions: src/discover/v2.mjs; test/discover-v2-judgment-fallback.test.mjs, red first.
+
+## Real model run 2 (fix/real-model-run-2)
+
+- [x] T-684 (FR-701..704) spec and tasks for the token-limit failures of the second real run: specs/006-discovery-v2.
+- [x] T-685 (FR-701) per-task token limits and `model.max_tokens` override: src/discover/model.mjs; test/model-token-limits.test.mjs, red first.
+- [x] T-686 (FR-702, FR-703) one retry at double the limit, clear cut-off message, no optionsFailed: src/discover/model.mjs, v2.mjs; test/model-token-limits.test.mjs, red first.
+- [x] T-687 (FR-704) state saved after every agent step: src/discover/v2.mjs, spec-cli.mjs, src/dashboard/server.mjs; test/autoanswer-save.test.mjs, red first.
