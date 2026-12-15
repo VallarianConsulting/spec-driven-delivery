@@ -66,17 +66,25 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
   FR-0xx, spec 002 owns FR-1xx (Kira-prime, 2026-12-15).
 - **FR-014**: While the trace system is active, when a PR commit is a merge
   commit (more than one parent), the check shall exempt it from the commit-trailer
-  rules — a merge introduces no change of its own, so it is neither failed nor
-  flagged (Kira-prime, 2026-12-15).
-- **FR-015**: While the trace system is active, when a PR commit was made before
-  the trace system activated — before the first spec landed in the range's
-  history — the check shall exempt it from the commit-trailer rules (Kira-prime,
-  2026-12-15).
+  rules ONLY when its tree equals the tree `git merge-tree --write-tree` computes
+  from its parents — a clean merge introduces no change of its own. A merge with
+  resolution edits, or a fake two-parent commit whose tree differs from the
+  computed one, shall require a `Task: T-###` trailer and shall otherwise fail
+  (Kira-prime, 2026-12-15; semantics corrected by Cyber, 2026-12-15).
+- **FR-015**: While the trace system is active, when a PR commit in the range is
+  an ancestor of the first commit IN THAT RANGE that added a spec file, the check
+  shall exempt it from the commit-trailer rules — it predates the trace system's
+  activation in the range. The first spec commit itself is NOT exempt, and when
+  no commit in the range adds a spec file, no commit is exempt under this rule
+  (Kira-prime, 2026-12-15; wording corrected to the implemented semantics by
+  Cyber, 2026-12-15).
 - **FR-016**: While the trace system is active, when a PR commit that would trip
-  a commit-trailer rule touches only documentation (markdown, reStructuredText,
-  plain text, or anything under a `docs/` directory) outside every spec's
-  declared `paths:` areas, the check shall flag it for a human decision and shall
-  NOT fail (Kira-prime, 2026-12-15).
+  a commit-trailer rule touches only files carrying a documentation extension
+  (`.md`, `.adoc`, `.txt`, `.rst`) outside every spec's declared `paths:` areas,
+  the check shall flag it for a human decision and shall NOT fail. A file under a
+  `docs/` directory WITHOUT a documentation extension (e.g. `docs/notes.js`) is
+  code, not documentation (Kira-prime, 2026-12-15; extension rule by Cyber,
+  2026-12-15).
 
 ## Conventions the pipeline must follow (agreed with Archie, 2026-12-15)
 

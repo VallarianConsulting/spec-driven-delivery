@@ -107,12 +107,16 @@ for (const line of nameLog.split('\n')) {
   else if (curSha && trimmed) filesBySha.get(curSha).push(trimmed);
 }
 
-// FR-015: traceability activates with the first spec. A commit made before the first
-// spec landed in the range's history predates activation and is exempt. The activation
-// point is the earliest commit that added a spec in the range; its ancestors predate it.
+// FR-015 (Cyber fix, 2026-12-15): traceability activates with the first spec that
+// lands IN THE RANGE. The activation point is the earliest commit in base..head that
+// added a spec file; commits in the range that are its ancestors predate activation.
+// The spec commit itself is not exempt, and when no commit in the range adds a spec
+// file, nothing is exempt under this rule. The range MUST come before `--`: git read
+// a revision placed after the pathspecs as yet another pathspec, which searched the
+// whole history instead of the range.
 let firstSpecSha = null;
 try {
-  firstSpecSha = git('log', '--diff-filter=A', '--format=%H', '--reverse', '--', 'specs/*/spec.md', range)
+  firstSpecSha = git('log', '--diff-filter=A', '--format=%H', '--reverse', range, '--', 'specs/*/spec.md')
     .split('\n').map((s) => s.trim()).filter(Boolean)[0] || null;
 } catch { firstSpecSha = null; }
 const preActivationShas = new Set();
@@ -123,8 +127,37 @@ if (firstSpecSha) {
   } catch { /* leave empty */ }
 }
 
+// FR-014 (Cyber fix, 2026-12-15): a merge is exempt ONLY when its tree equals the
+// tree `git merge-tree --write-tree` computes from its parents. A resolution-edited
+// merge, or a fake two-parent commit whose tree is not the merge result, is dirty:
+// it carries its own change and must carry a Task trailer or fail. merge-tree needs
+// git >= 2.38; on any error (including a conflicted merge, exit 1) the pair is not
+// a clean signal — fail closed, the merge is dirty. Octopus merges (>2 parents) are
+// checked pairwise: clean if the commit's tree equals ANY pairwise computed tree.
+const treeOf = (sha) => {
+  try { return git('rev-parse', `${sha}^{tree}`).trim(); } catch { return null; }
+};
+const computedMergeTrees = (parents) => {
+  const trees = [];
+  for (let i = 0; i < parents.length; i++) {
+    for (let j = i + 1; j < parents.length; j++) {
+      try {
+        const out = git('merge-tree', '--write-tree', parents[i], parents[j]);
+        const t = out.split('\n')[0].trim(); // exit 0: the tree oid is the first line
+        if (/^[0-9a-f]{40,64}$/.test(t)) trees.push(t);
+      } catch { /* conflict or unsupported git: not a clean signal */ }
+    }
+  }
+  return trees;
+};
+
 for (const c of commits) {
-  c.isMerge = c.parents.split(/\s+/).filter(Boolean).length > 1; // FR-014
+  const parents = c.parents.split(/\s+/).filter(Boolean);
+  c.isMerge = parents.length > 1; // FR-014
+  if (c.isMerge) {
+    const actual = treeOf(c.sha);
+    c.mergeClean = actual !== null && computedMergeTrees(parents).includes(actual);
+  }
   c.files = filesBySha.get(c.sha) || []; // FR-016
   c.preActivation = preActivationShas.has(c.sha); // FR-015
   delete c.parents;

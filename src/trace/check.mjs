@@ -82,9 +82,11 @@ export function parseAreas(specText) {
   return areas;
 }
 
-// FR-016: a file counts as documentation by extension or under a docs/ directory.
-const DOC_FILE_RE = /\.(md|rst|txt|adoc)$/i;
-const isDocFile = (f) => DOC_FILE_RE.test(f) || /(^|\/)docs\//.test(f);
+// FR-016 (Cyber fix, 2026-12-15): documentation is an EXTENSION (.md .adoc .txt .rst),
+// wherever it lives. A file under docs/ without a documentation extension
+// (docs/notes.js) is code, not documentation.
+const DOC_FILE_RE = /\.(md|adoc|txt|rst)$/i;
+const isDocFile = (f) => DOC_FILE_RE.test(f);
 // FR-016: a commit whose every changed file is documentation outside every spec's
 // declared paths is flagged for a human decision, not failed (Kira-prime 2026-12-15).
 const isDocsOnlyCommit = (c, allAreas) =>
@@ -95,7 +97,7 @@ const isDocsOnlyCommit = (c, allAreas) =>
  * @param {object} input
  * @param {Array<{specText: string, tasksText?: string, decisionsText?: string,
  *               areas?: string[], specFile?: string, name?: string}>} input.specs
- * @param {Array<{sha: string, taskTrailer: string|null, isMerge?: boolean, preActivation?: boolean, files?: string[]}>} input.commits
+ * @param {Array<{sha: string, taskTrailer: string|null, isMerge?: boolean, mergeClean?: boolean, preActivation?: boolean, files?: string[]}>} input.commits
  * @param {string[]} input.testTags          requirement ids carried by test tags
  * @param {string[]} input.changedFiles      repo-relative paths the PR touches
  * @returns {{ok: boolean, failures: Array<{rule: string, message: string}>,
@@ -191,13 +193,18 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
   }
 
   // -- commit trailers ---------------------------------------------------------------
-  // Three exemption rules (Kira-prime, 2026-12-15): a merge commit and a commit
-  // predating the trace system are exempt from the trailer rules outright; a commit
-  // that would trip a trailer rule but touches only documentation outside every
-  // spec's paths is flagged for a human decision, not failed.
+  // Three exemption rules (Kira-prime, 2026-12-15), with Cyber's review fixes
+  // (2026-12-15): a merge is exempt ONLY when its tree equals the tree
+  // `git merge-tree --write-tree` computes from its parents (mergeClean) — a
+  // resolution-edited merge or a fake two-parent commit carries its own change, so
+  // it needs a Task trailer or fails, and the docs downgrade does not swallow it.
+  // A commit predating the trace system is exempt. A commit that would trip a
+  // trailer rule but touches only documentation outside every spec's paths is
+  // flagged for a human decision, not failed.
   const allAreas = [...new Set(norm.flatMap((s) => s.areas))];
   for (const c of commits) {
-    if (c.isMerge) continue; // FR-014: a merge introduces no change of its own
+    const dirtyMerge = c.isMerge && c.mergeClean !== true;
+    if (c.isMerge && !dirtyMerge) continue; // FR-014: a clean merge introduces no change of its own
     if (c.preActivation) continue; // FR-015: predates the trace system
     // Which trailer rule (if any) would this commit trip?
     let trailerRule = null;
@@ -217,7 +224,8 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
     if (!trailerRule) continue; // the chain holds for this commit
     // FR-016: a commit that would trip a trailer rule but touches only documentation
     // outside every spec's paths is flagged for a human decision, not failed.
-    if (isDocsOnlyCommit(c, allAreas)) {
+    // A dirty merge is excluded from this downgrade: it needs a trailer or fails.
+    if (!dirtyMerge && isDocsOnlyCommit(c, allAreas)) {
       flags.push({ kind: 'docs', commit: c.sha, files: c.files });
       continue;
     }
