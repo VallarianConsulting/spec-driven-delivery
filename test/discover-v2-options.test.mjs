@@ -1,4 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { main } from '../src/discover/spec-cli.mjs';
 import { startSpec, findQuestion, ensureOptions, applyAnswer, FORCED_IDS } from '../src/discover/v2.mjs';
 import { renderQuestion, validateQuestionShape } from '../src/discover/answer-format.mjs';
 import { FakeModel, SYSTEM_PROMPTS } from '../src/discover/model.mjs';
@@ -129,5 +133,33 @@ describe('model-generated options', () => {
     }
     expect(model.calls.length).toBe(0);
     expect(findQuestion(s, 'f-env').options[0].text).not.toBe(good.options[0]);
+  });
+
+  async function cli(root, args, model) {
+    const out = [];
+    const code = await main(['--root', root, ...args], { cwd: root, env: {}, model, out: (x) => out.push(x), err: (x) => out.push(x) });
+    return { code, text: out.join('\n') };
+  }
+
+  // R: FR-682
+  it('spec start shows the first core question with the model options and saves them in state.json', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'opt-'));
+    const model = new FakeModel({ options: () => good });
+    const r = await cli(root, ['start', idea], model);
+    expect(r.text).toContain('Refund single line items with a reason code');
+    expect(r.text).not.toContain('generic options');
+    expect(r.text).toMatch(/B\) Refund single line items[\s\S]*Recommended because staff refund partial orders/);
+    const dir = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);
+    expect(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).optionsCache.fullScope.options[0].text).toBe(good.options[0]);
+    await cli(root, ['next'], model);
+    expect(model.calls.length).toBe(1);
+  });
+
+  // R: FR-684
+  it('spec start with no model labels the generic options', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'opt-'));
+    const r = await cli(root, ['start', idea], null);
+    expect(r.text).toContain('(generic options: no model configured)');
+    expect(r.text).toMatch(/Take it from the idea as written/);
   });
 });

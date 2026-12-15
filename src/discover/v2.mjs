@@ -145,9 +145,54 @@ function genericOptions(q, idea) {
   };
 }
 
+// FR-682: the core questions whose options a model writes for the idea. Forced questions keep fixed ones.
+export const OPTION_IDS = ['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'trigger', 'definitionOfWorking', 'constraints', 'outOfScope', 'surfaces'];
+const OPTION_MAX = 240;
+
+// Plain text only: no control or bidi characters, no angle brackets, one line.
+const plain = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+
+// Returns { options, recommended, reason } or null when the reply is not the exact shape.
+export function validateOptionsReply(r) {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.options) || r.options.length !== 3) return null;
+  const objs = r.options.map((o) => (o && typeof o === 'object' ? o : { text: o }));
+  const texts = objs.map((o) => (typeof o.text === 'string' ? plain(o.text) : ''));
+  if (texts.some((t) => !t || t.length > OPTION_MAX)) return null;
+  let rec = r.recommended;
+  if (rec === undefined || rec === null) {
+    const flagged = objs.map((o, i) => (o.recommended === true ? 'ABC'[i] : null)).filter(Boolean);
+    if (flagged.length !== 1) return null;
+    rec = flagged[0];
+  }
+  if (typeof rec !== 'string' || !['A', 'B', 'C'].includes(rec.trim().toUpperCase())) return null;
+  const reason = typeof r.reason === 'string' ? plain(r.reason) : '';
+  if (!reason || reason.length > OPTION_MAX) return null;
+  return { options: texts.map((text, i) => ({ key: 'ABC'[i], text })), recommended: rec.trim().toUpperCase(), reason };
+}
+
+// FR-682, FR-683: ask the model for idea-specific options for one question, once. Accepted options are
+// cached in state.optionsCache; anything else leaves the generic options in place and caches nothing.
+export async function ensureOptions(state, model, budget, qid) {
+  if (!model || !OPTION_IDS.includes(qid) || state.optionsCache?.[qid]) return { state, events: [] };
+  const q = findQuestion(state, qid);
+  if (!q) return { state, events: [] };
+  let m;
+  try {
+    m = await metered(state, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: state.answers }, budget);
+  } catch (e) {
+    if (e instanceof BudgetError) return { state, events: [{ type: 'budget', qid, message: e.message }] };
+    throw e;
+  }
+  if (m.err) return { state: m.state, events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
+  const v = validateOptionsReply(m.result);
+  if (!v) return { state: m.state, events: [{ type: 'options-invalid', qid, message: 'the model reply was not exactly three usable options with one recommended; generic options stay' }] };
+  return { state: { ...m.state, optionsCache: { ...(m.state.optionsCache || {}), [qid]: v } }, events: [{ type: 'options-generated', qid }] };
+}
+
 export function decorate(q, state) {
   if (q.options) return q;
-  const base = { ...q, ...genericOptions(q, state.idea || 'this idea') };
+  const cached = OPTION_IDS.includes(q.id) ? state.optionsCache?.[q.id] : null;
+  const base = { ...q, ...(cached || { ...genericOptions(q, state.idea || 'this idea'), generic: true }) };
   base.owner = base.owner || (HUMAN_CORE.has(q.id) || q.group === 'pack' ? 'human' : 'evidence');
   base.required = q.required ?? (REQUIRED_CORE.includes(q.id) || q.group === 'pack');
   return base;

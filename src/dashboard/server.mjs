@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { loadState, saveState as saveStateFile } from '../discover/store.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
-import { applyAnswer, autoAnswer, skipQuestion, nextItem, approvalBlockers, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
+import { applyAnswer, autoAnswer, ensureOptions, skipQuestion, nextItem, approvalBlockers, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
 import { draftArch, archView, stackRows } from './arch.mjs';
 import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
@@ -71,7 +71,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     const key = JSON.stringify([a.components.map((c) => [c.id, c.label]), a.edges]);
     if (!layoutCache.has(key)) { layoutCache.clear(); layoutCache.set(key, await layoutDiagram(a)); }
     a.layout = layoutCache.get(key);
-    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows: stackRows(dir, a), ephemeral: { version } });
+    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows: stackRows(dir, a), ephemeral: { version, hasModel: !!model } });
   }
 
   // After a human answer (or at start): let the evidence mode answer what it can prove.
@@ -79,6 +79,11 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     if (state.answerMode !== 'human' && model) {
       const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots: config.evidence_roots });
       state = r.state;
+    }
+    if (model) {
+      // FR-682: the next question gets idea-specific options, once, cached in state.
+      const item = nextItem(state);
+      if (item.kind === 'question') state = (await ensureOptions(state, model, budgetOf(config), item.q.id)).state;
     }
     return state;
   }
