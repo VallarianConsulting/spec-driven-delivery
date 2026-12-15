@@ -375,7 +375,7 @@ export const DEFAULT_BUDGET = { maxCalls: 60, maxCostUsd: 2.0, pricing: { in: 3,
 export class BudgetError extends Error {}
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
-async function metered(state, model, task, input, budget) {
+export async function metered(state, model, task, input, budget) {
   const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
   const u = state.usage || { calls: 0, usd: 0, maxCall: 0 };
   if (u.calls >= b.maxCalls) throw new BudgetError(`stopped before the next model call: max_model_calls (${b.maxCalls}) reached; a human takes over`);

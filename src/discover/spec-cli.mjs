@@ -10,13 +10,15 @@
 //   spec ambition run|add <text>|decide <n> <accepted|rejected> <why>
 //   spec compare  run|decide <n> <accepted|rejected> <why>
 //   spec allow-thin <term> --reason r --ticket T-###
-//   spec plan | spec dashboard      later stages: refuse loudly
+//   spec dashboard [--as <name>] [--no-open]   the live local dashboard (stage 3); answers as a human named by --as or config human_name
+//   spec plan                       later stage: refuses loudly
 //
 // Exit codes: 0 ok; 1 refused (approval, bad answer); 2 usage; 3 later-stage
 // verb; 4 a model step was skipped (no model configured).
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
 import {
   startSpec, nextItem, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
   RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
@@ -25,7 +27,7 @@ import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
 import { createSpecDir, latestSpecDir, loadState, saveState } from './store.mjs';
 
-const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer'];
+const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
 
 function parse(argv) {
   const pos = [];
@@ -38,7 +40,7 @@ function parse(argv) {
   return { pos, flags };
 }
 
-export async function main(argv, { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s) } = {}) {
+export async function main(argv, { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), onServer = null } = {}) {
   const { pos, flags } = parse(argv);
   const [verb, ...rest] = pos;
   const root = resolve(cwd, flags.root || '.');
@@ -194,9 +196,23 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         return 0;
       }
 
+      case 'dashboard': {
+        const dir = dirOf();
+        const { startDashboard } = await import('../dashboard/server.mjs');
+        const { model: m } = model();
+        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m });
+        if (onServer) onServer(d);
+        out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);
+        out(`Bound to 127.0.0.1 only; the token in the URL is required. Answering as ${flags.as || config().human_name || '(nobody: pass --as <name> or set human_name to answer)'}. Ctrl+C stops it.`);
+        if (!pos.includes('--no-open') && !argv.includes('--no-open')) {
+          const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+          try { spawn(opener, process.platform === 'win32' ? ['/c', 'start', '', d.url] : [d.url], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); } catch { /* no browser: the URL is printed */ }
+        }
+        return 0;
+      }
+
       case 'plan':
-      case 'dashboard':
-        err(`spec ${verb}: not available in stage 1 (${verb === 'plan' ? 'B6/B7 stack mapping' : 'the local dashboard'} is a later stage).`);
+        err('spec plan: not available in stage 1 (B6/B7 stack mapping is a later stage).');
         return 3;
 
       default:

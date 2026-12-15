@@ -1,0 +1,198 @@
+// Spec 006 stage 3 — the live dashboard server (FR-660..FR-676).
+// A local web server that can answer as a human is an attack surface, so:
+// loopback only, a random port, a random token on every API call, an Origin
+// and Host check on every request, paths pinned inside the repo, and the human
+// identity comes from the server (--as or config), never from the request.
+import http from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFileSync, realpathSync, existsSync, watch } from 'node:fs';
+import { join, resolve, sep, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { loadState, saveState } from '../discover/store.mjs';
+import { applyAnswer, autoAnswer, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
+import { draftArch, archView, stackRows } from './arch.mjs';
+import { layoutDiagram } from './layout.mjs';
+import { buildView } from './view.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PUBLIC = join(HERE, 'public');
+const require = createRequire(import.meta.url);
+const FONT_PKGS = { inter: '@fontsource/inter', 'jetbrains-mono': '@fontsource/jetbrains-mono' };
+const MAX_BODY = 64 * 1024;
+
+const same = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
+const inside = (root, p) => p === root || p.startsWith(root + sep);
+
+function budgetOf(config) {
+  return {
+    maxCalls: config.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
+    maxCostUsd: config.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd,
+    pricing: { in: config.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: config.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out },
+  };
+}
+
+export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = 0 } = {}) {
+  const realRoot = realpathSync(root);
+  const dir = realpathSync(specDir);
+  if (!inside(realRoot, dir)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
+  const human = as || config.human_name || null;
+  const token = randomBytes(24).toString('base64url');
+  const clients = new Set();
+  let skipped = [];
+  let archNote = null;
+  let version = 0;
+  let chain = Promise.resolve();
+  const serial = (fn) => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
+  const layoutCache = new Map();
+
+  const hostsOk = (p) => [`127.0.0.1:${p}`, `localhost:${p}`];
+  let boundPort = 0;
+  const originsOk = () => hostsOk(boundPort).map((h) => `http://${h}`);
+
+  async function view() {
+    const state = loadState(dir);
+    const a = archView(dir, { hasModel: !!model, note: archNote });
+    const key = JSON.stringify([a.components.map((c) => [c.id, c.label]), a.edges]);
+    if (!layoutCache.has(key)) { layoutCache.clear(); layoutCache.set(key, await layoutDiagram(a)); }
+    a.layout = layoutCache.get(key);
+    return buildView({ root: realRoot, dir, state, config, human, skipped, arch: a, rows: stackRows(dir, a), ephemeral: { version } });
+  }
+
+  // After a human answer (or at start): let the evidence mode answer what it can prove.
+  async function advance(state, dirName) {
+    if (state.answerMode !== 'human' && model) {
+      const r = await autoAnswer(state, model, budgetOf(config));
+      state = r.state;
+    }
+    return state;
+  }
+
+  async function postAnswer({ qid, input }) {
+    return serial(async () => {
+      let state = loadState(dir);
+      let after;
+      try {
+        after = applyAnswer(state, qid, input, { by: 'human' });
+      } catch (e) {
+        if (e instanceof RefusalError) saveState(dir, e.state);
+        throw Object.assign(e, { status: 400 });
+      }
+      after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: human }] };
+      skipped = skipped.filter((x) => x !== qid);
+      after = await advance(after);
+      const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
+      archNote = drafted.note;
+      saveState(dir, drafted.state);
+      return view();
+    });
+  }
+
+  async function postSkip({ qid }) {
+    return serial(async () => {
+      const state = loadState(dir);
+      if (qid in state.answers) throw Object.assign(new Error('that question is already answered'), { status: 400 });
+      skipped = [...skipped.filter((x) => x !== qid), qid];
+      return view();
+    });
+  }
+
+  function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
+    res.writeHead(status, {
+      'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      ...extra,
+    });
+    res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  }
+  const fail = (res, status, message) => send(res, status, { error: message });
+
+  async function readBody(req) {
+    let n = 0; const chunks = [];
+    for await (const c of req) { n += c.length; if (n > MAX_BODY) throw Object.assign(new Error('request too large'), { status: 413 }); chunks.push(c); }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('body is not JSON'), { status: 400 }); }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const method = req.method;
+      // 1. Host: blocks DNS rebinding.
+      if (!hostsOk(boundPort).includes(String(req.headers.host || '').toLowerCase())) return fail(res, 403, 'bad Host');
+      // 2. Origin: if present it must be this server; a state change must carry it.
+      const origin = req.headers.origin;
+      if (origin !== undefined && !originsOk().includes(origin)) return fail(res, 403, 'bad Origin');
+      if (method !== 'GET' && method !== 'HEAD' && origin === undefined) return fail(res, 403, 'missing Origin');
+      const p = url.pathname;
+
+      // Public, token-free: only the page script and the self-hosted fonts.
+      if (method === 'GET' && p === '/app.js') return send(res, 200, readFileSync(join(PUBLIC, 'app.js')), 'text/javascript; charset=utf-8');
+      const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
+      if (method === 'GET' && f) {
+        const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
+        const file = join(dirname(require.resolve(`${pkg}/package.json`)), 'files', f[1]);
+        if (!existsSync(file)) return fail(res, 404, 'no such font');
+        return send(res, 200, readFileSync(file), 'font/woff2', { 'cache-control': 'public, max-age=86400' });
+      }
+
+      // 3. Token on everything else (query form only for the page and the event stream, which the browser cannot send a header on).
+      const viaQuery = method === 'GET' && (p === '/' || p === '/api/events');
+      const given = req.headers['x-spec-token'] ?? (viaQuery ? url.searchParams.get('t') : null);
+      if (!given || !same(given, token)) return fail(res, 401, 'missing or wrong token');
+
+      if (method === 'GET' && p === '/') {
+        const html = readFileSync(join(PUBLIC, 'index.html'), 'utf8').replace('__TOKEN__', token);
+        return send(res, 200, html, 'text/html; charset=utf-8');
+      }
+      if (method === 'GET' && p === '/api/view') return send(res, 200, await view());
+      if (method === 'GET' && p === '/api/events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.write(`retry: 2000\n\nevent: hello\ndata: ${version}\n\n`);
+        clients.add(res);
+        req.on('close', () => clients.delete(res));
+        return undefined;
+      }
+      if (method === 'POST' && (p === '/api/answer' || p === '/api/skip')) {
+        if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+        const body = await readBody(req);
+        if (typeof body.qid !== 'string') return fail(res, 400, 'qid is required');
+        if (p === '/api/skip') return send(res, 200, await postSkip(body));
+        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (typeof body.input !== 'string') return fail(res, 400, 'input is required');
+        return send(res, 200, await postAnswer(body));
+      }
+      return fail(res, 404, 'not found');
+    } catch (e) {
+      return fail(res, e.status || 500, e.status ? e.message : 'server error');
+    }
+  });
+
+  await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', ok); });
+  boundPort = server.address().port;
+
+  // Live: watch the spec folder, push to every page. One timer, no polling.
+  let timer = null;
+  const watcher = watch(dir, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      version += 1;
+      for (const c of clients) c.write(`event: update\ndata: ${version}\n\n`);
+    }, 60);
+  });
+
+  if (model) {
+    try { await serial(async () => { const s = loadState(dir); const a = await advance(s); if (a !== s) saveState(dir, a); }); } catch { /* a model problem must not stop the dashboard */ }
+  }
+
+  const url = `http://127.0.0.1:${boundPort}/?t=${token}`;
+  return {
+    server, port: boundPort, token, url, dir,
+    async close() {
+      clearTimeout(timer);
+      watcher.close();
+      for (const c of clients) c.end();
+      server.closeAllConnections?.();
+      await new Promise((r) => server.close(r));
+    },
+  };
+}

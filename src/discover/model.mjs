@@ -35,6 +35,14 @@ const SYSTEM = {
   compare: 'Name the 2 or 3 best products in this idea\'s category and list what each does that the plan does not. Reply JSON {"products":[{"name":"...","gaps":["..."]}]}.',
 };
 
+// Stage 3 prompt: the dashboard's architecture diagram, redrawn after every answer.
+SYSTEM['arch-draft'] = [
+  'You draw the architecture of a software idea from its spec so far. The input holds the idea, the answers given so far and the previous diagram (if any).',
+  'Reply with ONE JSON object and nothing else: {"components":[{"id":"lowercase-dash-id","label":"short lowercase name","new":true}],"edges":[["from id","to id"]]}.',
+  'Rules: only components the answers actually call for; never invent a component the spec does not imply; keep the ids of the previous diagram stable; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
+].join('\n');
+export const SYSTEM_PROMPTS = SYSTEM;
+
 export const DEFAULT_TIMEOUT_MS = 60000;
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-fable-5-2';
 
