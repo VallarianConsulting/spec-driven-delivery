@@ -40,7 +40,7 @@ function parse(argv) {
 }
 
 export async function main(argv, opts = {}) {
-  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), notifyTransports = {}, notifier = null } = opts;
+  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), notifyTransports = {}, notifier = null, startMcp = null } = opts;
   const { pos, flags } = parse(argv);
   const [verb, ...rest] = pos;
   const root = resolve(cwd, flags.root || '.');
@@ -67,6 +67,13 @@ export async function main(argv, opts = {}) {
 
   try {
     switch (verb) {
+      case 'mcp': {
+        // stdio MCP connector exposing every verb as a tool (FR-643)
+        const start = startMcp || (async (o) => (await import('../connector/server.mjs')).startStdio(o));
+        await start({ cwd: root, env, notifyTransports, notifier });
+        return 0;
+      }
+
       case 'start': {
         const idea = rest.join(' ').trim();
         if (!idea) { err('usage: spec start "<idea>"'); return 2; }
@@ -206,7 +213,7 @@ export async function main(argv, opts = {}) {
         return 3;
 
       default:
-        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan|dashboard');
+        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan|dashboard|mcp');
         return 2;
     }
   } catch (e) {
