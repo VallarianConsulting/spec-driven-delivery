@@ -271,7 +271,8 @@ describe('VAL-1419 spec 005 — the trace dashboard generator', () => {
   it('FR-416: status filter markup exists; nothing is hidden with JS off', () => {
     const { html } = runGenerator({});
     expect(html).toMatch(/data-filter=/);
-    expect(html).toMatch(/data-status="proven"/);
+    // the default fixture has no CI record: FR-401 reads "not run", FR-402 untested
+    expect(html).toMatch(/data-status="notrun"/);
     expect(html).toMatch(/data-status="untested"/);
     // with JS off everything shows: no card carries an inline display:none
     const cards = html.match(/<article[^>]*data-status/g) || [];
@@ -448,5 +449,25 @@ describe('VAL-1419 — captured exit codes (FR-410, Kira-prime ruling 2026-12-15
     expect(ci.rc).toEqual({ collector: 1, vitest: 1 }); // captured, in the JSON
     expect(ci.conclusion).toBe('failure');
     expect(ci.tests).toEqual({ 'FR-401': 'failed' });
+  });
+});
+
+describe('VAL-1419 — the false-green fix (Kira-prime 2026-12-15)', () => {
+  it('a tagged FR with NO CI record must not render proven — it reads "tested, not run yet", amber, counted in the strip', () => {
+    const noCi = runGenerator({ ci: { recorded: false } });
+    expect(noCi.html).not.toContain('data-status="proven"'); // the false green is gone
+    expect(noCi.html).toMatch(/tested, not run yet/i);
+    // amber: the not-run light carries the warn class, with its text label
+    expect(noCi.html).toMatch(/td-lightwrap warn[^>]*><span class="td-light"[^>]*><\/span><span class="td-light-label">tested, not run yet/);
+    // it counts separately in the strip
+    expect(noCi.html).toMatch(/Not run yet/);
+    expect(noCi.html).toMatch(/data-filter="notrun"/);
+    // with no --ci argument at all, same honesty
+    const noCiArg = runGenerator({});
+    expect(noCiArg.html).not.toContain('data-status="proven"');
+    expect(noCiArg.html).toMatch(/tested, not run yet/i);
+    // with a recorded CI pass, it IS proven — the word means the test passed
+    const passed = runGenerator({ ci: { recorded: true, runId: '1', conclusion: 'success', tests: { 'FR-401': 'passed', 'FR-403': 'passed' } } });
+    expect(passed.html).toContain('data-status="proven"');
   });
 });

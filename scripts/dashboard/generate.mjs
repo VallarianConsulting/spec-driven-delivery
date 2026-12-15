@@ -18,7 +18,10 @@
 //   failing  — its proving test failed on the latest recorded CI run
 //   blocked  — it has a test but no commit carries its task (the chain breaks
 //              at the commit: nothing shows it was built)
-//   proven   — it has a test (with or without a CI record; the card says which)
+//   proven   — its test PASSED on a recorded CI run (Kira-prime false-green
+//              fix, 2026-12-15: the word means the run proves it)
+//   notrun   — it has a test and a commit, but no CI record has proven it
+//              ("tested, not run yet", amber; counted separately in the strip)
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -56,20 +59,25 @@ const shortSha = (sha) => String(sha).slice(0, 7);
 const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Status derivation — see the header comment. `ci` may be null / {recorded:false}.
+// "proven" means the test PASSED on a recorded CI run (Kira-prime false-green
+// fix, 2026-12-15): a tagged FR with commits but no CI record reads "tested,
+// not run yet" — amber — and counts separately in the strip.
 function statusOf(r, ci) {
   if (!r.testTag) return 'untested';
   if (ci && ci.recorded && ci.tests && ci.tests[r.id] === 'failed') return 'failing';
   if (!r.commits || r.commits.length === 0) return 'blocked';
-  return 'proven';
+  if (ci && ci.recorded && ci.tests && ci.tests[r.id] === 'passed') return 'proven';
+  return 'notrun';
 }
 
 function ciLine(r, ci) {
   if (ci && ci.recorded && ci.tests && ci.tests[r.id]) return `CI: ${ci.tests[r.id]}`;
+  if (ci && ci.recorded) return 'CI recorded — per-test outcome unavailable';
   return 'no CI run recorded'; // FR-405: degrade, never guess
 }
 
-const STATUS_LABEL = { proven: 'proven', untested: 'untested', failing: 'failing', blocked: 'blocked' };
-const STATUS_CLASS = { proven: 'ok', untested: 'warn', failing: 'bad', blocked: 'warn' };
+const STATUS_LABEL = { proven: 'proven', untested: 'untested', failing: 'failing', blocked: 'blocked', notrun: 'tested, not run yet' };
+const STATUS_CLASS = { proven: 'ok', untested: 'warn', failing: 'bad', blocked: 'warn', notrun: 'warn' };
 
 // The light markup (FR-407/FR-415): every light is aria-hidden and carries a text
 // label — never colour alone.
@@ -228,12 +236,15 @@ a{color:#7fb2ff}a:hover{color:#b3d1ff}
 <p class="td-bootstrap">No spec yet — the trace system has not activated. This page fills as specs land, and the daily run keeps it honest.</p>
 </section>`;
   } else {
-    // FR-402: the counts flow strip — four derived counts.
+    // FR-402: the counts flow strip — derived counts, including the separate
+    // "tested, not run yet" bucket (Kira-prime false-green fix, 2026-12-15).
+    const notrunCount = d.requirements.filter((r) => statusOf(r, ci) === 'notrun').length;
     const stages = [
       [d.counts.specs, 'Specs', 'specs in the repo'],
       [d.counts.requirements, 'Requirements', 'requirements in EARS'],
       [d.counts.tasks, 'Tasks', 'tasks in tasks.md'],
       [d.counts.tests, 'Tests', 'test tags (R: FR-###)'],
+      [notrunCount, 'Not run yet', 'tested, not proven by a CI run'],
     ];
     const stripHtml = stages
       .map(([count, label, sub], i) =>
@@ -283,8 +294,8 @@ a{color:#7fb2ff}a:hover{color:#b3d1ff}
 </article>`;
       })
       .join('\n');
-    const filters = ['all', 'proven', 'untested', 'failing', 'blocked']
-      .map((f) => `<button type="button" data-filter="${f}">${f === 'all' ? 'All' : f[0].toUpperCase() + f.slice(1)}</button>`)
+    const filters = ['all', 'proven', 'notrun', 'untested', 'failing', 'blocked']
+      .map((f) => `<button type="button" data-filter="${f}">${f === 'all' ? 'All' : f === 'notrun' ? 'Not run yet' : f[0].toUpperCase() + f.slice(1)}</button>`)
       .join('');
     body += `
 <section class="td-glass">
