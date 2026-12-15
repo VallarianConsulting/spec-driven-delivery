@@ -1,0 +1,26 @@
+name: trace
+
+# Every requirement FR-### needs a test tagged `R: FR-###`; every commit carries
+# a `Task: T-###` trailer. This fails the pull request when the chain breaks.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - name: trace check
+        # Runs the copy installed in this repo (a devDependency). A missing copy fails
+        # loudly here; CI never fetches the tool from the registry.
+        run: node node_modules/@vallarian/spec-driven-delivery/scripts/trace/collect.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"

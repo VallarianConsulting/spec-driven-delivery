@@ -211,7 +211,8 @@ describe("FR-616 — notification plug-ins", () => {
       });
       const r = await notifier.notify("question", questionPayload);
       expect(r).toMatchObject({ sent: 1, failed: 1 });
-      expect(f.logged.join("\n")).toMatch(/ECONNREFUSED/);
+      expect(f.logged.join("\n")).toMatch(/webhook.*failed/); // FR-655: never the error body
+      expect(f.logged.join("\n")).not.toMatch(/ECONNREFUSED/);
       expect(f.written.join("\n")).toContain("needs you");
     });
 

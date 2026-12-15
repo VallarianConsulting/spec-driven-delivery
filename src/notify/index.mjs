@@ -101,6 +101,7 @@ function buildOne(entry, transports) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(POST_TIMEOUT_MS),
     });
     if (res && res.ok === false) throw new Error(`HTTP ${res.status}`);
     return res;
@@ -217,6 +218,10 @@ function buildOne(entry, transports) {
 // buildPlugins(configList, transports?) — the wrapper is the contract: a plug-in
 // that throws is logged (via the injected log transport) and reported as
 // failed; it never throws out to the caller and never stops the next plug-in.
+const POST_TIMEOUT_MS = 10_000;
+// A failure log carries the HTTP status only: an error body or message can echo
+// the webhook URL (a secret) or the remote's reply.
+const safeReason = (e, type) => (type !== "webhook" && type !== "slack" ? (e?.message ?? String(e)) : /^HTTP \d{3}$/.test(String(e?.message)) ? e.message : e?.name === "TimeoutError" ? "timed out" : "delivery failed");
 export function buildPlugins(configList, transports = {}) {
   const log = transports.log ?? console;
   const list = Array.isArray(configList) ? configList : [];
@@ -229,7 +234,7 @@ export function buildPlugins(configList, transports = {}) {
           plugin.send(ctx); // sync throw or a rejected promise — both are caught below
           return true;
         } catch (e) {
-          log.error?.(`notify plug-in "${plugin.type}" failed: ${e?.message ?? e}`);
+          log.error?.(`notify plug-in "${plugin.type}" failed: ${safeReason(e, plugin.type)}`);
           return false;
         }
       },
@@ -241,7 +246,7 @@ export function buildPlugins(configList, transports = {}) {
           .then(
             () => true,
             (e) => {
-              log.error?.(`notify plug-in "${plugin.type}" failed: ${e?.message ?? e}`);
+              log.error?.(`notify plug-in "${plugin.type}" failed: ${safeReason(e, plugin.type)}`);
               return false;
             },
           ),
@@ -265,7 +270,7 @@ export function createNotifier({ plugins = [], log = console } = {}) {
         try {
           ok = await (typeof p.sendAsync === "function" ? p.sendAsync(ctx) : p.send(ctx));
         } catch (e) {
-          log.error?.(`notify plug-in "${p.type}" failed: ${e?.message ?? e}`);
+          log.error?.(`notify plug-in "${p.type}" failed: ${safeReason(e, p.type)}`);
           ok = false;
         }
         if (ok === false) errors.push(`plug-in "${p.type}" failed`);

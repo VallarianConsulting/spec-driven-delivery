@@ -15,7 +15,7 @@
 // Exit codes: 0 ok; 1 refused (approval, bad answer); 2 usage; 3 later-stage
 // verb; 4 a model step was skipped (no model configured).
 import { readFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   startSpec, nextItem, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
@@ -23,6 +23,8 @@ import {
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
+import { makeNotifier, emit } from './events.mjs';
+import { agentRefusal, logRefusal } from './identity.mjs';
 import { createSpecDir, latestSpecDir, loadState, saveState } from './store.mjs';
 
 const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer'];
@@ -32,14 +34,17 @@ function parse(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--') { pos.push(...argv.slice(i + 1)); break; } // everything after is a value, never a flag
     if (a.startsWith('--') && VALUE_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = argv[++i];
     else pos.push(a);
   }
   return { pos, flags };
 }
 
-export async function main(argv, { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s) } = {}) {
+export async function main(argv, opts = {}) {
+  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, notifyWaitMs = 3000 } = opts;
   const { pos, flags } = parse(argv);
+  if (forcedBy) flags.by = forcedBy; // identity set by the caller, outside argv, beats any --by in it
   const [verb, ...rest] = pos;
   const root = resolve(cwd, flags.root || '.');
   const dirOf = () => {
@@ -47,9 +52,16 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
     if (!d) throw Object.assign(new Error('no spec found: run `spec start "<idea>"` first'), { exit: 2 });
     return d;
   };
+  const actor = forcedBy ? 'agent' : (flags.by === 'agent' ? 'agent' : 'human');
   const config = () => {
     const f = join(root, 'spec.config.json');
     return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  };
+  const notifyAbout = (event, payload) => emit(makeNotifier({ root, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
+  const refuse = (dir, st, verb, reason) => {
+    saveState(dir, logRefusal(st, verb, actor, reason)); // the refusal is logged
+    err(`Refused: ${reason}`);
+    return 1;
   };
   const model = () => resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') });
   const configMode = () => config().answer_mode || null;
@@ -64,16 +76,23 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
 
   try {
     switch (verb) {
+      case 'mcp': {
+        // stdio MCP connector exposing every verb as a tool (FR-643)
+        const start = startMcp || (async (o) => (await import('../connector/server.mjs')).startStdio(o));
+        await start({ cwd: root, env, notifyTransports, notifier });
+        return 0;
+      }
+
       case 'start': {
         const idea = rest.join(' ').trim();
         if (!idea) { err('usage: spec start "<idea>"'); return 2; }
-        const answerMode = flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human';
+        const answerMode = forcedBy ? (configMode() || 'human') : (flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human');
         if (!['human', 'evidence', 'agent'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence or agent`); return 2; }
-        const packText = flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
+        const packText = !forcedBy && flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
         const { dir, name } = createSpecDir(root, idea);
         saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
         out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
-        return await main(['next', '--spec', dir], { cwd, env, out, err });
+        return await main(['next', '--spec', dir], opts);
       }
 
       case 'next': {
@@ -96,6 +115,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         if (item.kind === 'question') {
           out(`\n${renderQuestion(item.q)}\n`);
           out(`Answer with: spec answer ${item.q.id} <A|B|C|recommended|"free text">`);
+          await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
           return 0;
         }
         out('All required questions are answered.');
@@ -111,6 +131,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         const dir = dirOf();
         const [qid, ...text] = rest;
         if (!qid || !text.length) { err('usage: spec answer <id> <A|B|C|text>'); return 2; }
+        if (flags.by !== undefined && !['human', 'agent'].includes(flags.by)) { err(`unknown --by "${flags.by}": human or agent`); return 2; }
         const before = loadState(dir);
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
         let after;
@@ -145,14 +166,20 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
 
       case 'tier': {
         const dir = dirOf();
-        saveState(dir, setTier(loadState(dir), rest[0], flags.reason));
+        const st = loadState(dir);
+        const no = agentRefusal(st, 'tier', actor, { tier: rest[0] });
+        if (no) return refuse(dir, st, 'tier', no);
+        saveState(dir, setTier(st, rest[0], flags.reason, actor));
         out(`Tier set to ${rest[0]}.`);
         return 0;
       }
 
       case 'allow-thin': {
         const dir = dirOf();
-        saveState(dir, allowThin(loadState(dir), rest[0], flags.reason, flags.ticket, flags.answer || null));
+        const st = loadState(dir);
+        const no = agentRefusal(st, 'allow-thin', actor);
+        if (no) return refuse(dir, st, 'allow-thin', no);
+        saveState(dir, allowThin(st, rest[0], flags.reason, flags.ticket, flags.answer || null, actor));
         out(`Allowed "${rest[0]}" with reason and ticket ${flags.ticket}.`);
         return 0;
       }
@@ -171,9 +198,11 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
           out(`${verb} recorded: ${rec.items.map((it, i) => `\n  #${i + 1} ${it.text || `${it.product}: ${it.gap}`}`).join('')}\nDecide each: spec ${verb} decide <n> accepted|rejected "<reason>"`);
           return 0;
         }
-        if (sub === 'add' && verb === 'ambition') { saveState(dir, addAmbition(state, a.join(' '))); out('Added.'); return 0; }
+        if (sub === 'add' && verb === 'ambition') { saveState(dir, addAmbition(state, a.join(' '), actor)); out('Added.'); return 0; }
         if (sub === 'decide') {
-          saveState(dir, decideItem(state, verb, parseInt(a[0], 10), a[1], a.slice(2).join(' ')));
+          const no = agentRefusal(state, `${verb} decide`, actor);
+          if (no) return refuse(dir, state, `${verb} decide`, no);
+          saveState(dir, decideItem(state, verb, parseInt(a[0], 10), a[1], a.slice(2).join(' '), actor));
           out(`#${a[0]} ${a[1]}.`);
           return 0;
         }
@@ -187,10 +216,12 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         if (!r.approved) {
           err(`Approval refused (${r.blockers.length}):`);
           for (const b of r.blockers) err(`  - ${b}`);
+          await notifyAbout('approval-refused', { spec: basename(dir), blockers: r.blockers });
           return 1;
         }
         saveState(dir, r.state);
         out(`APPROVED by ${r.state.approvedBy} on ${r.state.approvedOn}. Handoff allowed.`);
+        await notifyAbout('spec-approved', { spec: basename(dir), by: r.state.approvedBy });
         return 0;
       }
 
@@ -200,7 +231,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         return 3;
 
       default:
-        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan|dashboard');
+        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan|dashboard|mcp');
         return 2;
     }
   } catch (e) {
