@@ -19,13 +19,13 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   startSpec, nextItem, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
-  runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
+  RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
 import { createSpecDir, latestSpecDir, loadState, saveState } from './store.mjs';
 
-const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket'];
+const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer'];
 
 function parse(argv) {
   const pos = [];
@@ -47,10 +47,19 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
     if (!d) throw Object.assign(new Error('no spec found: run `spec start "<idea>"` first'), { exit: 2 });
     return d;
   };
-  const model = () => resolveModel({ env, readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') });
-  const configMode = () => {
+  const config = () => {
     const f = join(root, 'spec.config.json');
-    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).answer_mode : null;
+    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+  };
+  const model = () => resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') });
+  const configMode = () => config().answer_mode || null;
+  const budget = () => {
+    const c = config();
+    return {
+      maxCalls: c.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
+      maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd,
+      pricing: { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out },
+    };
   };
 
   try {
@@ -72,11 +81,12 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         let state = loadState(dir);
         if (state.answerMode !== 'human') {
           const { model: m, note } = model();
-          const r = await autoAnswer(state, m);
+          const r = await autoAnswer(state, m, budget());
           state = r.state;
           for (const e of r.events) {
             if (e.type === 'agent-answered') out(`[agent] ${e.qid} answered by agent, because: ${e.evidence.join('; ')}`);
             else if (e.type === 'skipped') err(`!! [${e.qid}] evidence answering ${NO_MODEL_MESSAGE}; this question goes to a human`);
+            else if (e.type === 'budget') err(`!! model use stopped: ${e.message}`);
             else err(`[agent] ${e.qid}: ${e.type} (${e.message}); this question goes to a human`);
           }
           if (note && !r.events.length) err(`!! evidence answering ${note}`);
@@ -103,7 +113,13 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         if (!qid || !text.length) { err('usage: spec answer <id> <A|B|C|text>'); return 2; }
         const before = loadState(dir);
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
-        const after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence });
+        let after;
+        try {
+          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence });
+        } catch (e) {
+          if (e instanceof RefusalError) saveState(dir, e.state); // the refusal is logged (FR-604)
+          throw e;
+        }
         saveState(dir, after);
         out(`Recorded ${qid}: ${after.answers[qid]}`);
         const reopened = after.reopened.slice(before.reopened.length);
@@ -136,7 +152,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
 
       case 'allow-thin': {
         const dir = dirOf();
-        saveState(dir, allowThin(loadState(dir), rest[0], flags.reason, flags.ticket));
+        saveState(dir, allowThin(loadState(dir), rest[0], flags.reason, flags.ticket, flags.answer || null));
         out(`Allowed "${rest[0]}" with reason and ticket ${flags.ticket}.`);
         return 0;
       }
@@ -148,7 +164,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         let state = loadState(dir);
         if (sub === 'run') {
           const { model: m } = model();
-          state = await (verb === 'ambition' ? runAmbition : runCompare)(state, m);
+          state = await (verb === 'ambition' ? runAmbition : runCompare)(state, m, budget());
           saveState(dir, state);
           const rec = state[verb];
           if (rec.status !== 'recorded') { err(`!! ${verb} ${rec.note}: the gate stays closed until this runs or a human supplies it`); return 4; }
