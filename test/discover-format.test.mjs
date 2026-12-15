@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createInterview, answer, renderSpec, deriveRequirements, pathsFromContext } from '../src/discover/engine.mjs';
 
-// R: FR-020 — requirements are derived from the answers as EARS FR-### statements.
+// R: FR-110 — requirements are derived from the answers as EARS FR-### statements.
 describe('discovery agent — FR-### requirements in the locked format', () => {
-  // R: FR-020
+  // R: FR-110
   it('derives a stable EARS FR-### from the behavior answer', () => {
     let state = createInterview({ type: 'build' });
     state = answer(state, 'behavior', 'When the nightly run finishes, the system emails the report.');
@@ -13,7 +13,7 @@ describe('discovery agent — FR-### requirements in the locked format', () => {
     expect(frs[0].ears).toMatch(/When .+ the system /);
   });
 
-  // R: FR-021
+  // R: FR-111
   it('numbering is stable — a later answer adds, never renumbers', () => {
     let state = createInterview({ type: 'build' });
     state = answer(state, 'behavior', 'When the run finishes, the system emails the report.');
@@ -24,7 +24,7 @@ describe('discovery agent — FR-### requirements in the locked format', () => {
     expect(after).toEqual(['FR-001', 'FR-002']); // FR-001 unchanged, FR-002 added
   });
 
-  // R: FR-022
+  // R: FR-112
   it('the spec carries frontmatter paths: and a Requirements section', () => {
     let state = createInterview({ type: 'build', repoContext: 'src/report', paths: 'docs' });
     state = answer(state, 'behavior', 'When the run finishes, the system emails the report.');
@@ -34,7 +34,7 @@ describe('discovery agent — FR-### requirements in the locked format', () => {
     expect(spec).toContain('**FR-001**');
   });
 
-  // R: FR-023
+  // R: FR-113
   it('paths: comes from repoContext plus any area the PO names', () => {
     expect(pathsFromContext({ repoContext: 'src/report', paths: 'docs' })).toBe('src/report, docs');
     expect(pathsFromContext({ repoContext: null, paths: null })).toMatch(/not set/);

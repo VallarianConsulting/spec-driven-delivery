@@ -12,7 +12,7 @@ import {
   renderBugfixSpec,
 } from '../src/discover/engine.mjs';
 
-// R: FR-010 — a question pack (layer 2) changes the question set.
+// R: FR-105 — a question pack (layer 2) changes the question set.
 const SHOPIFY_PACK = [
   '# Shopify app question pack',
   '',
@@ -25,7 +25,7 @@ const SHOPIFY_PACK = [
 ].join('\n');
 
 describe('discovery agent — the three layers of questions', () => {
-  // R: FR-010
+  // R: FR-105
   it('a pack changes the question set', () => {
     const base = questionSet(null);
     const withPack = questionSet(packQuestions(SHOPIFY_PACK));
@@ -34,7 +34,7 @@ describe('discovery agent — the three layers of questions', () => {
     expect(withPack.some((q) => q.id === 'shopify-extensions')).toBe(true);
   });
 
-  // R: FR-011
+  // R: FR-106
   it('a context file causes a known question to be skipped', () => {
     const context = '# Project context\n\nThe system processes invoices nightly.\n\nanswered: behavior, who\n';
     expect(answeredFromContext(context)).toEqual(['behavior', 'who']);
@@ -43,7 +43,7 @@ describe('discovery agent — the three layers of questions', () => {
     expect(q1.id).toBe('goal'); // behavior and who are skipped by the context
   });
 
-  // R: FR-012
+  // R: FR-102
   it('a contradiction is flagged', () => {
     let state = createInterview({ type: 'build' });
     state = answer(state, 'fullScope', 'The report lists every reason, with no truncation.');
@@ -51,7 +51,7 @@ describe('discovery agent — the three layers of questions', () => {
     expect(state.contradictions.some((c) => c.concept === 'truncat')).toBe(true);
   });
 
-  // R: FR-013
+  // R: FR-107
   it('[NEEDS CLARIFICATION] markers block approval even when approved', () => {
     let state = createInterview({ type: 'build' });
     state = answer(state, 'behavior', 'When the trigger fires, the system does X [NEEDS CLARIFICATION: which trigger?].');
@@ -62,14 +62,14 @@ describe('discovery agent — the three layers of questions', () => {
     expect(gate.reason).toMatch(/BLOCKED|NEEDS CLARIFICATION/i);
   });
 
-  // R: FR-014
+  // R: FR-108
   it('the size gate routes a tiny request to the bugfix path', () => {
     expect(triageSize('The report email shows 0 documents.')).toEqual({ size: 'tiny', path: 'bugfix' });
     const large = Array.from({ length: 100 }, (_, i) => `word${i}`).join(' ');
     expect(triageSize(large).size).toBe('large');
   });
 
-  // R: FR-015
+  // R: FR-109
   it('the bugfix spec uses the current / expected / must-not-change shape', () => {
     const state = createInterview({ type: 'debug', requestText: 'The report email shows 0 documents.' });
     const filled = answer(answer(answer(state, 'currentBehaviour', 'The email shows 0.'), 'expectedBehaviour', 'The email shows the count.'), 'mustNotChange', 'Extraction is unchanged.');
