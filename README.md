@@ -166,6 +166,9 @@ Pages.
 Something wrong with the dashboard? Open an issue on this public repo — that is the
 bug-report path, and we answer within 2 business days.
 
+## Agent connector
+
+`spec mcp` serves the verbs as MCP tools. A person answers human questions in the CLI or the dashboard, never through the agent connector: `spec_answer` and `spec_approve` always act as the agent.
 ## The live spec dashboard
 
     npm run spec -- dashboard --as "<your name>"

@@ -512,10 +512,10 @@ export function effectiveTier(state) {
   return state.tier || estimateFloor(state).tier;
 }
 
-export function setTier(state, tier, reason = null) {
+export function setTier(state, tier, reason = null, by = 'human') {
   if (!TIERS.includes(tier)) throw new Error(`unknown tier "${tier}": use ${TIERS.join(', ')}`);
   const has = reason && String(reason).trim();
-  return { ...state, tier, tierReason: has ? String(reason).trim() : null, tierReasonFloor: has ? estimateFloor(state).tier : null, log: [...state.log, { ev: 'tier', tier, reason: reason || '' }] };
+  return { ...state, tier, tierReason: has ? String(reason).trim() : null, tierReasonFloor: has ? estimateFloor(state).tier : null, log: [...state.log, { ev: 'tier', tier, reason: reason || '', by }] };
 }
 
 // ---------------------------------------------------------------------------
@@ -539,9 +539,9 @@ export async function runAmbition(state, model, budget) {
   }
 }
 
-export function addAmbition(state, text) {
+export function addAmbition(state, text, by = 'human') {
   const cur = state.ambition?.source === 'human' ? state.ambition : { status: 'recorded', source: 'human', items: [] };
-  return { ...state, ambition: { ...cur, items: [...cur.items, { text: String(text), decision: null, why: null }] }, log: [...state.log, { ev: 'ambition-added', by: 'human' }] };
+  return { ...state, ambition: { ...cur, items: [...cur.items, { text: String(text), decision: null, why: null }] }, log: [...state.log, { ev: 'ambition-added', by }] };
 }
 
 export async function runCompare(state, model, budget) {
@@ -561,14 +561,14 @@ export async function runCompare(state, model, budget) {
   }
 }
 
-export function decideItem(state, step, n, decision, why) {
+export function decideItem(state, step, n, decision, why, by = 'human') {
   const rec = state[step];
   const item = rec?.items?.[n - 1];
   if (!item) throw new Error(`no such ${STEP_LABEL[step] || step} #${n}`);
   if (!['accepted', 'rejected'].includes(decision)) throw new Error('decision must be accepted or rejected');
   if (!String(why || '').trim()) throw new Error('a decision needs a written reason');
   const items = rec.items.map((it, i) => (i === n - 1 ? { ...it, decision, why: String(why).trim() } : it));
-  return { ...state, [step]: { ...rec, items }, log: [...state.log, { ev: 'decide', step, n, decision }] };
+  return { ...state, [step]: { ...rec, items }, log: [...state.log, { ev: 'decide', step, n, decision, by }] };
 }
 
 function stepBlockers(state) {
@@ -626,7 +626,7 @@ export function thinFindings(state) {
 
 const TICKET = /^(?:[A-Z][A-Z0-9]*-\d+|#\d+|https?:\/\/\S+)$/;
 
-export function allowThin(state, term, reason, ticket, qid = null) {
+export function allowThin(state, term, reason, ticket, qid = null, by = 'human') {
   const t = String(term).toLowerCase();
   if (!THIN_TERMS.includes(t)) throw new Error(`not a thin-spec word: ${term}`);
   if (!String(reason || '').trim()) throw new Error('allowing a thin word needs a written reason');
@@ -639,7 +639,7 @@ export function allowThin(state, term, reason, ticket, qid = null) {
     target = open[0];
   }
   if (!target || !open.includes(target)) throw new Error(`no uncovered answer carries "${t}"${qid ? ` in ${qid}` : ''}`);
-  return { ...state, thinAllow: { ...state.thinAllow, [`${t}@${target}`]: { term: t, qid: target, text: state.answers[target], reason: String(reason).trim(), ticket: String(ticket).trim() } }, log: [...state.log, { ev: 'allow-thin', term: t, qid: target, ticket }] };
+  return { ...state, thinAllow: { ...state.thinAllow, [`${t}@${target}`]: { term: t, qid: target, text: state.answers[target], reason: String(reason).trim(), ticket: String(ticket).trim() } }, log: [...state.log, { ev: 'allow-thin', term: t, qid: target, ticket, by }] };
 }
 
 // ---------------------------------------------------------------------------

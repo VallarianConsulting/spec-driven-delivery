@@ -190,4 +190,18 @@ describe('CLI', () => {
     const r = await req(server.port, { path: new URL(url).pathname + new URL(url).search });
     expect(r.status).toBe(200);
   });
+
+  // R: FR-663
+  it('an agent caller (forcedBy or --by agent) may not open the dashboard', async () => {
+    const repo = makeRepo();
+    const lines = [];
+    for (const extra of [{ forcedBy: 'agent' }, {}]) {
+      const argv = extra.forcedBy ? ['dashboard', '--no-open'] : ['dashboard', '--no-open', '--by', 'agent'];
+      let started = false;
+      const code = await main(argv, { cwd: repo.root, env: {}, out: (s) => lines.push(s), err: (s) => lines.push(s), onServer: () => { started = true; }, ...extra });
+      expect(code).toBe(1);
+      expect(started).toBe(false);
+    }
+    expect(lines.join('\n')).toMatch(/agent may not open the dashboard/);
+  });
 });

@@ -1,5 +1,5 @@
 {
-  "name": "spec-driven-delivery",
+  "name": "@vallarian/spec-driven-delivery",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,18 +11,33 @@
     "spec": "node src/discover/spec-cli.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.61.1",
-    "vitest": "^2.1.0"
+    "vitest": "^2.1.0",
+    "playwright": "^1.61.1"
   },
   "optionalDependencies": {
     "nodemailer": "^10.6.7"
   },
   "bin": {
-    "spec": "src/discover/spec-cli.mjs"
+    "spec": "src/discover/spec-cli.mjs",
+    "spec-kit": "kit/init.mjs",
+    "spec-driven-delivery": "kit/init.mjs",
+    "spec-trace": "scripts/trace/collect.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "elkjs": "^0.12.2"
-  }
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "elkjs": "^0.12.2",
+    "zod": "^4.6.7"
+  },
+  "exports": {
+    "./cli": "./src/discover/spec-cli.mjs",
+    "./connector": "./src/connector/server.mjs",
+    "./notify": "./src/notify/index.mjs"
+  },
+  "files": [
+    "src",
+    "kit",
+    "scripts/trace"
+  ]
 }
