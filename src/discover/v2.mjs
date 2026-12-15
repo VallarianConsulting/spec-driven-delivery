@@ -514,9 +514,10 @@ export async function metered(state, model, task, input, budget) {
     return { result, err };
   };
   let { result, err } = await once();
-  if (err && err.truncated && usage.calls < b.maxCalls && usage.usd + usage.maxCall <= b.maxCostUsd && usage.usd < b.maxCostUsd) {
-    // FR-702: a reply cut off at the token limit is retried once with double the limit, under the same caps.
-    ({ result, err } = await once({ maxTokens: err.limit * 2 }));
+  if (err && (err.truncated || err.timedOut) && usage.calls < b.maxCalls && usage.usd + usage.maxCall <= b.maxCostUsd && usage.usd < b.maxCostUsd) {
+    // FR-702: a reply cut off at the token limit is retried once with double the limit; FR-706: a timeout, once
+    // with 1.5 times the timeout. Both under the same caps.
+    ({ result, err } = await once(err.truncated ? { maxTokens: err.limit * 2 } : { timeoutMs: Math.round(err.timeoutMs * 1.5) }));
   }
   return { state: { ...state, usage }, result, err };
 }

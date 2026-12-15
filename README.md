@@ -164,6 +164,12 @@ off at the limit is retried once with double the limit under the same `max_model
 `max_cost_usd` caps; if it is cut off again the error reads "reply cut off at the token limit (task X)".
 In agent mode the state is saved after every answer, so a crash or a cap loses nothing.
 
+**Timeouts.** Each model task has its own default timeout: plan 300 s, stack-challenge 180 s,
+arch-draft 120 s, everything else 90 s. `model.timeout_ms` in `spec.config.json` overrides it: a
+number sets every task, an object sets some, for example `"timeout_ms": {"plan": 600000}`. A call
+that times out is retried once with 1.5 times the timeout, under the same caps; a second timeout
+reads "model timed out after Ns (task X)".
+
 **Evidence.** An agent answer must cite evidence, and a local path must exist to count. A path
 (relative to the repo root, or absolute) counts only if it exists inside the repo root or inside a
 directory listed in `evidence_roots`; an absolute path outside them, a `..` escape and a symlink
