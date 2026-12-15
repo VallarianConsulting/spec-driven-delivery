@@ -172,6 +172,8 @@ Layout, colors, fonts and motion are the design Eric approved on 2026-12-15 (moc
 - **FR-687**: When the engine writes a file in the spec folder, it shall write to a temporary file in the same folder and rename it over the target after fsync, so a failure part-way leaves the old file intact and no temporary file behind.
 - **FR-688**: The temporary file shall be created with a random name and O_CREAT, O_EXCL and O_NOFOLLOW, and the write shall repeat until every byte is written.
 - **FR-689**: When the target of a write is a symlink, the engine shall refuse before creating anything, as it did before the atomic write.
+- **FR-690**: Where answer_mode lets an agent answer a core question, the engine shall ask for the model options (FR-682) before the evidence-answer call, so the agent chooses from the tailored options, and a failed options call shall leave the generic ones.
+- **FR-691**: The README shall document `evidence_roots`, the `options` task with its generic-options label, and the rule that a bare file name must resolve to count as evidence.
 
 ## Proof of done (end to end, before any real project uses it)
 1. A recorded run: `spec start` on a realistic idea → questions in the 3+recommended+custom format → some answered by evidence with citations, some by a human through the dashboard → the spec visibly grows → the five expansion steps fire and are recorded → a stack is mapped and antagonized → plan, diagram, cost, build order and traced tasks produced → approval refused while anything is open, allowed after.

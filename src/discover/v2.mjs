@@ -476,12 +476,17 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots } =
   for (let guard = 0; guard < 500; guard++) {
     const item = nextItem(cur);
     if (item.kind !== 'question' || item.route !== 'agent') break;
-    const q = item.q;
+    let q = item.q;
     const decline = (type, why) => {
       events.push({ type, qid: q.id, message: why });
       cur = { ...cur, agentDeclined: [...(cur.agentDeclined || []), q.id], log: [...cur.log, { ev: type, qid: q.id, why }] };
     };
     if (!model) { decline('skipped', NO_MODEL_MESSAGE); continue; }
+    if (OPTION_IDS.includes(q.id)) {
+      // FR-690: the agent picks from the tailored options too; a failed options call leaves the generic ones.
+      cur = (await ensureOptions(cur, model, budget, q.id)).state;
+      q = findQuestion(cur, q.id) || q;
+    }
     let m;
     try {
       m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
