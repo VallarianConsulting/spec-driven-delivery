@@ -5,8 +5,8 @@ import { runFixture, checkApproval, createInterview, askNext, answer } from '../
 const loadFixture = (name) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
-// R-1: a scripted interview fixture produces a spec.
-describe('discovery agent — fixture to spec (R-1)', () => {
+// R: FR-101 — a scripted interview fixture produces a spec.
+describe('discovery agent — fixture to spec (FR-101)', () => {
   it('produces a behavior-framed spec with every Build-form section', () => {
     const result = runFixture(loadFixture('interview-complete.json'));
 
@@ -45,8 +45,8 @@ describe('discovery agent — fixture to spec (R-1)', () => {
   });
 });
 
-// R-2: contradictory answers are flagged, not silently resolved.
-describe('discovery agent — contradiction detection (R-2)', () => {
+// R: FR-102 — contradictory answers are flagged, not silently resolved.
+describe('discovery agent — contradiction detection (FR-102)', () => {
   it('flags a contradiction between two answers', () => {
     const result = runFixture(loadFixture('interview-contradiction.json'));
     expect(result.contradictions.length).toBeGreaterThan(0);
@@ -60,8 +60,8 @@ describe('discovery agent — contradiction detection (R-2)', () => {
   });
 });
 
-// R-3: handoff is refused without a human APPROVED marker.
-describe('discovery agent — human approval gate (R-3)', () => {
+// R: FR-103 — handoff is refused without a human APPROVED marker.
+describe('discovery agent — human approval gate (FR-103)', () => {
   it('refuses handoff when the spec is not approved', () => {
     const unapproved = runFixture(loadFixture('interview-complete.json')); // approved:false
     const gate = checkApproval(unapproved);
@@ -75,8 +75,8 @@ describe('discovery agent — human approval gate (R-3)', () => {
   });
 });
 
-// The interview itself runs one question at a time and follows up dynamically.
-describe('discovery agent — one question at a time (R-4)', () => {
+// R: FR-104 — the interview itself runs one question at a time and follows up dynamically.
+describe('discovery agent — one question at a time (FR-104)', () => {
   it('asks a single question per turn and advances on answer', () => {
     let state = createInterview({ type: 'build' });
     const q1 = askNext(state);

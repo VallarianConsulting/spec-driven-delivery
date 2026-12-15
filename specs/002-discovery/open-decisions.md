@@ -1,0 +1,5 @@
+# Open decisions: discovery agent
+
+- Q: FR ids are unique repo-wide in per-spec blocks (001 trace = FR-0xx, 002 discovery = FR-1xx, 003 issue/Jira sync = FR-2xx, 004 Claude pack = FR-3xx); task ids follow the same block (002 discovery = T-1xx). Owner: kira-prime. Status: decided — locked by Kira-prime 2026-12-15. Date: 2026-12-15
+- Q: FR-### requirements are derived from the discovery answers as EARS statements in the spec draft (no separate interview field); numbering is stable — never renumber, only add; paths: comes from repoContext plus any area the PO names. Owner: kira-prime. Status: decided — ratified by Kira-prime 2026-12-15. Date: 2026-12-15
+- Q: Earlier build commits on this lane carried "Task: T-002" before the per-spec T-block was set; spec 002 uses T-1xx going forward and the earlier trailers are noted for migration. Owner: archie. Status: decided — noted 2026-12-15, no rebase of pushed history. Date: 2026-12-15
