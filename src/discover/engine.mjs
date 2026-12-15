@@ -133,11 +133,48 @@ export function countNeedsClarification(state) {
   return Object.values(state.answers || {}).filter((v) => /\[NEEDS CLARIFICATION/i.test(String(v))).length;
 }
 
-export function createInterview({ type = 'build', idea = null, repoContext = null, packText = null, contextText = null, requestText = null } = {}) {
+// ---------------------------------------------------------------------------
+// Requirements — FR-### EARS statements derived from the answers. No separate
+// interview field: the answers already carry the behaviour. Each requirement
+// field maps to a STABLE FR-### (never renumbered; new fields only add), and
+// the PO reviews, edits, or rejects each one in the spec draft before approval.
+// ---------------------------------------------------------------------------
+const REQUIREMENT_FIELDS = [
+  { field: 'behavior', id: 'FR-001' },
+  { field: 'errors', id: 'FR-002' },
+];
+
+// Normalise an answer into an EARS statement. The interview already frames
+// behaviour as "When <trigger>, the system <response>"; EARS makes the state
+// and system explicit. Best-effort: an already behaviour-framed answer is kept,
+// anything else is wrapped into the EARS shape.
+function toEars(text) {
+  const t = String(text).trim();
+  if (/^\s*when\b/i.test(t)) return t;
+  return `While the system is running, when triggered, the system shall ${t.replace(/\.$/, '')}.`;
+}
+
+export function deriveRequirements(state) {
+  return REQUIREMENT_FIELDS
+    .filter(({ field }) => state.answers[field] && String(state.answers[field]).trim())
+    .map(({ field, id }) => ({ id, source: field, ears: toEars(state.answers[field]) }));
+}
+
+// frontmatter "paths:": the repo area from repoContext plus any area the PO
+// names. Shown at approval so it can be corrected.
+export function pathsFromContext(state) {
+  const parts = [];
+  if (state.repoContext && String(state.repoContext).trim()) parts.push(String(state.repoContext).trim());
+  if (state.paths && String(state.paths).trim()) parts.push(String(state.paths).trim());
+  return parts.length ? parts.join(', ') : '_(repo area not set — correct at approval)_';
+}
+
+export function createInterview({ type = 'build', idea = null, repoContext = null, packText = null, contextText = null, requestText = null, paths = null } = {}) {
   return {
     type,
     idea,
     repoContext,
+    paths,
     pack: packText ? packQuestions(packText) : [],
     contextAnswers: contextText ? answeredFromContext(contextText) : [],
     sizeTriage: requestText ? triageSize(requestText) : null,
@@ -230,10 +267,22 @@ function field(state, id) {
 // The spec, in the Build form, behavior-framed, every field present.
 export function renderSpec(state) {
   const L = [];
+  L.push('---');
+  L.push(`paths: ${pathsFromContext(state)}`);
+  L.push('---');
+  L.push('');
   L.push(`# ${state.idea || 'Feature specification'}`);
   L.push('');
   L.push(`Status: ${state.approved ? 'APPROVED' : 'DRAFT — handoff refused until a human writes the APPROVED marker.'}`);
   L.push(`Type: ${state.type}`);
+  L.push('');
+  // FR-### EARS requirements derived from the answers, for the PO to review,
+  // edit, or reject before approval. Numbering is stable: never renumber.
+  const frs = deriveRequirements(state);
+  L.push('## Requirements');
+  L.push(frs.length
+    ? frs.map((f) => `- **${f.id}**: ${f.ears}`).join('\n')
+    : '- _(none derived yet — answer the behavior question)_');
   L.push('');
   const section = (title, id) => {
     L.push(`## ${title}`);
@@ -334,6 +383,7 @@ export function runFixture(fixture) {
     type: fixture.type,
     idea: fixture.idea,
     repoContext: fixture.repoContext,
+    paths: fixture.paths || null,
     packText: fixture.packText || null,
     contextText: fixture.contextText || null,
     requestText: fixture.requestText || null,
