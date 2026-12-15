@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Install kit (spec 006 FR-644..646): `npx spec-driven-delivery` (or `spec-kit`) in a
+// Install kit (spec 006 FR-644..646): `init` in a
 // team's own repo. Writes plain files and assumes nothing else exists: no app,
 // no hosts, no keys. Existing files are kept unless --force.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -38,5 +38,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const r = init({ cwd: process.cwd(), force: args.includes('--force') });
   for (const f of r.written) console.log(`wrote ${f}`);
   for (const f of r.skipped) console.log(`kept  ${f} (exists; use --force to overwrite)`);
-  console.log('\nNext: npm i -D spec-driven-delivery, then `node scripts/spec.mjs start "<your idea>"`. See docs/spec-mcp.md and docs/spec-model.md.');
+  console.log('\nNext: npm i -D @vallarian/spec-driven-delivery (CI and scripts run only that installed copy), then `node scripts/spec.mjs start "<your idea>"`. See docs/spec-mcp.md and docs/spec-model.md.');
 }

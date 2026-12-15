@@ -1,6 +1,7 @@
 // R: FR-644
 // R: FR-645
 // R: FR-646
+// R: FR-650
 // The install kit, run from a temp dir. Assumes nothing of the vendor.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
@@ -66,5 +67,22 @@ describe('BYO model docs (FR-646)', () => {
     expect(t).toMatch(/SPEC_KEY_HOSTS/);
     expect(t).toMatch(/SPEC_[A-Z_]*KEY/);
     expect(t).toMatch(/any provider/i);
+  });
+});
+
+describe('the kit never fetches from the registry at run time (FR-650)', () => {
+  // R: FR-650
+  it('no rendered file has a bare `npx <name>` without --no-install, and the package is named by its scoped name', () => {
+    init({ cwd: dir });
+    for (const f of walk(dir)) {
+      const t = readFileSync(f, 'utf8');
+      for (const m of t.matchAll(/\bnpx\s+(\S+)/g)) {
+        expect(m[1], `${f}: bare npx ${m[1]}`).toBe('--no-install');
+      }
+      expect(t, f).not.toMatch(/(^|[^/\w-])spec-driven-delivery/m);
+    }
+    const trace = readFileSync(join(dir, '.github/workflows/trace.yml'), 'utf8');
+    expect(trace).toMatch(/node_modules\/@vallarian\/spec-driven-delivery\/scripts\/trace\/collect\.mjs/);
+    expect(readFileSync(join(dir, 'scripts/spec.mjs'), 'utf8')).toMatch(/@vallarian\/spec-driven-delivery\/cli/);
   });
 });
