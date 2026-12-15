@@ -1,0 +1,9 @@
+# Tasks: discovery v2, stage 1 (question engine and CLI)
+
+- [x] T-601 (FR-601, FR-602) question format and forced questions: src/discover/answer-format.mjs, src/discover/v2.mjs; test/discover-v2-questions.test.mjs, red first.
+- [x] T-602 (FR-603, FR-604, FR-605) answer modes, evidence citations, overrule reopening; test/discover-v2-modes.test.mjs, red first.
+- [x] T-603 (FR-606, FR-607) live spec, follow-ups, floor and tiers; test/discover-v2-live.test.mjs, red first.
+- [x] T-604 (FR-608, FR-609, FR-610, FR-611, FR-612) the five expansion steps and thin-spec gate; test/discover-v2-expansion.test.mjs, red first.
+- [x] T-605 (FR-613) aggregate approval gate; test/discover-v2-approval.test.mjs, red first.
+- [x] T-606 (FR-614, FR-615) model interface (fake + Anthropic) and the `spec` CLI incl. scripted end-to-end run; test/discover-v2-cli.test.mjs, test/discover-v2-model.test.mjs.
+- [x] T-607 (FR-616) notification plug-ins: src/notify/index.mjs (notify(event, payload), plug-in builder, config loader) + src/notify/smtp.mjs (dependency-free SMTP transport); config key `notify: [{type, ...}]` in spec.config.json; injected transports so tests touch no network; a failing plug-in logs and never blocks the others or the run; test/notify.test.mjs, red first.
