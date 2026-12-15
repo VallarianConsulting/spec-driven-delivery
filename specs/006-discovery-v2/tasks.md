@@ -10,8 +10,8 @@
 
 # Tasks: discovery v2, stage 2 (plan and stack antagonism)
 
-- [ ] T-610 (FR-620, FR-621, FR-622, FR-623) plan drafting, shape validation, cost and diagram: src/discover/plan.mjs; test/discover-v2-plan.test.mjs, red first.
-- [ ] T-611 (FR-624) plan files written under the spec folder: src/discover/plan-store.mjs; test/discover-v2-plan.test.mjs.
-- [ ] T-612 (FR-625, FR-626, FR-627, FR-628, FR-629) the stack challenge loop, quiescence, cap blocker, changed component re-entry, final form growth: src/discover/stack.mjs; test/discover-v2-stack.test.mjs, red first.
-- [ ] T-613 (FR-630, FR-631) budget caps on the loop, plan finality gate, stack in approval blockers and status: src/discover/v2.mjs; test/discover-v2-stack.test.mjs.
-- [ ] T-614 (FR-632, FR-633) `spec plan` and stack verbs, config, README and usage: src/discover/spec-cli.mjs, README.md; test/discover-v2-plan-cli.test.mjs, red first.
+- [x] T-610 (FR-620, FR-621, FR-622, FR-623) plan drafting, shape validation, cost and diagram: src/discover/plan.mjs; test/discover-v2-plan.test.mjs, red first.
+- [x] T-611 (FR-624) plan files written under the spec folder: src/discover/plan-store.mjs; test/discover-v2-plan.test.mjs.
+- [x] T-612 (FR-625, FR-626, FR-627, FR-628, FR-629) the stack challenge loop, quiescence, cap blocker, changed component re-entry, final form growth: src/discover/stack.mjs; test/discover-v2-stack.test.mjs, red first.
+- [x] T-613 (FR-630, FR-631) budget caps on the loop, plan finality gate, stack in approval blockers and status: src/discover/v2.mjs; test/discover-v2-stack.test.mjs.
+- [x] T-614 (FR-632, FR-633) `spec plan` and stack verbs, config, README and usage: src/discover/spec-cli.mjs, README.md; test/discover-v2-plan-cli.test.mjs, red first.
