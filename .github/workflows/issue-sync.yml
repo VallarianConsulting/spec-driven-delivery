@@ -1,0 +1,62 @@
+name: issue-sync
+
+# Spec 003 (issue sync). Two jobs, no dependencies to install (the CLI is plain Node):
+#   sync          on a push to main that touches a tasks.md: create/update one issue per task.
+#   close-merged  when a pull request closes AS MERGED: close the issues of the tasks named by
+#                 the PR's commit trailers (`Task: T-###`). A PR closed without merge does nothing.
+# Jira runs too when the repository variable JIRA_BASE_URL is set; the Jira credentials are
+# repository secrets (JIRA_EMAIL, JIRA_API_TOKEN) and the project key a variable (JIRA_PROJECT).
+# Pull requests from forks get a read-only token, so close-merged cannot close issues for them;
+# a maintainer re-runs it from the Actions tab or runs the CLI locally.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'specs/**/tasks.md'
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  sync:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node src/sync/cli.mjs sync --tracker github
+      - if: ${{ vars.JIRA_BASE_URL != '' }}
+        env:
+          JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+          JIRA_PROJECT: ${{ vars.JIRA_PROJECT }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node src/sync/cli.mjs sync --tracker jira
+
+  close-merged:
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node src/sync/cli.mjs close-merged --tracker github --pr ${{ github.event.pull_request.number }}
+      - if: ${{ vars.JIRA_BASE_URL != '' }}
+        env:
+          JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+          JIRA_PROJECT: ${{ vars.JIRA_PROJECT }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node src/sync/cli.mjs close-merged --tracker jira --pr ${{ github.event.pull_request.number }}
