@@ -31,26 +31,26 @@ export function renderQuestion(q) {
 }
 
 const textOf = (q, keys) => keys.map((k) => q.options.find((o) => o.key === k).text).join(' AND ');
-const COMBO = /^(?:D\s*[:.)-]?\s*)?([A-C](?:\s*(?:\+|,|&|\/|and)\s*[A-C])+)\s*\.?$/i;
+const COMBO = /^(?:D\s*:\s*)?([A-C](?:\s*(?:\+|,|&|\/|and)\s*[A-C])+)\s*\.?$/i;
 
 export function parseAnswer(q, input) {
   const raw = String(input ?? '').trim();
   if (!raw) throw new Error('empty answer: give an option letter, a combination, or free text');
   const build = (kind, keys, text) => ({ kind, keys, text, raw });
   if (/^(r|rec|recommended)$/i.test(raw)) return build('option', [q.recommended], textOf(q, [q.recommended]));
-  const single = raw.match(/^([A-C])$/i);
+  const single = raw.match(/^\(?([A-C])\)?\.?$/i);
   if (single) return build('option', [single[1].toUpperCase()], textOf(q, [single[1].toUpperCase()]));
-  if (/^(?:D\s*[:.)-]?\s*)?all of the above\.?$/i.test(raw)) return build('combo', [...KEYS], textOf(q, KEYS));
+  if (/^(?:D\s*:\s*)?all of the above\.?$/i.test(raw)) return build('combo', [...KEYS], textOf(q, KEYS));
   const combo = raw.match(COMBO);
   if (combo) {
     const keys = [...new Set(combo[1].toUpperCase().match(/[A-C]/g))];
     return build('combo', keys, textOf(q, keys));
   }
-  const noted = raw.match(/^([A-C])\s*[:.)-]\s*(\S[\s\S]*)$/i);
+  const noted = raw.match(/^([A-C]):\s+(\S[\s\S]*)$/i);
   if (noted) {
     const k = noted[1].toUpperCase();
     return build('option', [k], `${textOf(q, [k])}. ${noted[2].trim()}`);
   }
-  const custom = raw.match(/^D\s*[:.)-]\s*(\S[\s\S]*)$/i);
+  const custom = raw.match(/^D:\s+(\S[\s\S]*)$/i);
   return build('custom', [], custom ? custom[1].trim() : raw);
 }

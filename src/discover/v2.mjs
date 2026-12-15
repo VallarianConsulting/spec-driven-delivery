@@ -282,17 +282,47 @@ function dropAnswer(state, id) {
   return { ...state, answers, meta, askedOrder: state.askedOrder.filter((x) => x !== id) };
 }
 
-export class NoEvidenceError extends Error {
-  constructor(qid) {
-    super(`agent answer to ${qid} refused: it cites no evidence (an agent answer must say why)`);
-    this.code = 'NO_EVIDENCE';
+// A refusal carries the state with the refusal logged, so the caller can
+// persist it to question-log.md (FR-604): `err.state`.
+export class RefusalError extends Error {
+  constructor(message, code, state, qid, by) {
+    super(message);
+    this.code = code;
+    this.state = { ...state, log: [...state.log, { ev: 'refused', qid, by, why: message }] };
   }
+}
+export class NoEvidenceError extends RefusalError {
+  constructor(qid, state) {
+    super(`agent answer to ${qid} refused: it cites no evidence that looks like a path, URL, ticket id or commit sha`, 'NO_EVIDENCE', state, qid, 'agent');
+  }
+}
+export class OwnershipError extends RefusalError {
+  constructor(qid, state) {
+    super(`agent answer to ${qid} refused: it is a human-owned question and answer_mode is ${state.answerMode}`, 'HUMAN_OWNED', state, qid, 'agent');
+  }
+}
+
+// A citation: a URL, a ticket id, a #number, a commit sha (needs a digit), or
+// a path / file name. Bare words such as "n/a" or "trust me" are not evidence.
+const CITE = [
+  /^https?:\/\/\S+$/i,
+  /^[A-Z][A-Z0-9]+-\d+$/,
+  /^#\d+$/,
+  /^(?=[0-9a-f]*\d)[0-9a-f]{7,40}$/,
+  /^[\w.-]{2,}\/[\w./#:-]*$/,
+  /^[\w./-]*\w{2,}\.[A-Za-z][A-Za-z0-9]{1,5}(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/,
+];
+export function isCitation(e) {
+  return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;.]+$/g, (m) => (/^\.+$/.test(m) ? '' : m.replace(/[.]/g, '')))).some((t) => t && CITE.some((re) => re.test(t)));
 }
 
 export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } = {}) {
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
-  if (by === 'agent' && !(Array.isArray(evidence) && evidence.some((e) => String(e).trim()))) throw new NoEvidenceError(qid);
+  if (by === 'agent') {
+    if (state.answerMode !== 'agent' && q.owner === 'human') throw new OwnershipError(qid, state);
+    if (!(Array.isArray(evidence) && evidence.some(isCitation))) throw new NoEvidenceError(qid, state);
+  }
   const parsed = parseAnswer(q, input);
   if (q.group === 'probe' && parsed.kind === 'custom' && parsed.text.split(/\s+/).filter(Boolean).length < 4) {
     throw new Error(`probe answer must be substantive (a reason, not just "${parsed.text}"): say why in at least a sentence`);
@@ -338,7 +368,27 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } =
 
 // B3: drive agent-routed questions through the model until a human question is
 // next. An answer with no evidence is rejected and logged, never stored.
-export async function autoAnswer(state, model) {
+// Limits on model use (FR-615). Usage is kept in the state so the caps hold
+// across separate `spec next` runs. Cost is estimated from the token usage the
+// provider returns; the next call is estimated at the dearest call so far.
+export const DEFAULT_BUDGET = { maxCalls: 60, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
+export class BudgetError extends Error {}
+const round6 = (n) => Math.round(n * 1e6) / 1e6;
+
+async function metered(state, model, task, input, budget) {
+  const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
+  const u = state.usage || { calls: 0, usd: 0, maxCall: 0 };
+  if (u.calls >= b.maxCalls) throw new BudgetError(`stopped before the next model call: max_model_calls (${b.maxCalls}) reached; a human takes over`);
+  if (u.usd + u.maxCall > b.maxCostUsd || u.usd >= b.maxCostUsd) throw new BudgetError(`stopped before the next model call: it would pass max_cost_usd (${b.maxCostUsd}); spent about $${u.usd.toFixed(4)}; a human takes over`);
+  let result; let err = null;
+  try { result = await model.run(task, input); } catch (e) { err = e; }
+  const use = err ? null : model.lastUsage;
+  const cost = use ? ((use.input_tokens || 0) * (b.pricing?.in ?? 0) + (use.output_tokens || 0) * (b.pricing?.out ?? 0)) / 1e6 : 0;
+  const usage = { calls: u.calls + 1, usd: round6(u.usd + cost), maxCall: Math.max(u.maxCall, cost) };
+  return { state: { ...state, usage }, result, err };
+}
+
+export async function autoAnswer(state, model, budget) {
   const events = [];
   let cur = state;
   for (let guard = 0; guard < 500; guard++) {
@@ -350,14 +400,27 @@ export async function autoAnswer(state, model) {
       cur = { ...cur, agentDeclined: [...(cur.agentDeclined || []), q.id], log: [...cur.log, { ev: type, qid: q.id, why }] };
     };
     if (!model) { decline('skipped', NO_MODEL_MESSAGE); continue; }
-    let r;
+    let m;
     try {
-      r = await model.run('evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers });
-    } catch (e) { decline('agent-declined', `model error: ${e.message}`); continue; }
+      m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
+    } catch (e) {
+      if (e instanceof BudgetError) { decline('budget', e.message); break; }
+      throw e;
+    }
+    cur = m.state;
+    if (m.err) { decline('agent-declined', `model error: ${m.err.message}`); continue; }
+    const r = m.result;
     if (!r || !r.answerable) { decline('agent-declined', 'could not prove an answer from evidence'); continue; }
     const ev = (r.evidence || []).filter((e) => String(e).trim());
-    if (!ev.length) { decline('agent-rejected', 'answer cited no evidence'); continue; }
-    cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev });
+    if (!ev.some(isCitation)) { decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue; }
+    try {
+      cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev });
+    } catch (e) {
+      if (!(e instanceof RefusalError)) throw e;
+      cur = { ...e.state, agentDeclined: [...(e.state.agentDeclined || []), q.id] };
+      events.push({ type: 'agent-rejected', qid: q.id, message: e.message });
+      continue;
+    }
     events.push({ type: 'agent-answered', qid: q.id, evidence: ev });
   }
   return { state: cur, events };
@@ -398,8 +461,9 @@ export function renderV2(state) {
   };
   stepSection('Ambition pass', state.ambition, (it) => it.text);
   stepSection('Compared to the best', state.compare, (it) => `${it.product}: ${it.gap}`);
+  if (state.usage) L.push('', '## Model use', `- ${state.usage.calls} model call(s), about $${state.usage.usd.toFixed(4)} estimated from returned token usage`);
   const thin = Object.entries(state.thinAllow);
-  if (thin.length) L.push('', '## Thin-word allowances', ...thin.map(([t, v]) => `- "${t}": ${v.reason} (follow-up ${v.ticket})`));
+  if (thin.length) L.push('', '## Thin-word allowances', ...thin.map(([, v]) => `- "${v.term}" in ${v.qid}: ${v.reason} (follow-up ${v.ticket})`));
   const open = qs.filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));
   L.push('', '## Open questions', open.length ? open.map((q) => `- ${q.id}: ${q.prompt}`).join('\n') : '- None: every required question is answered.');
   return L.join('\n') + (tail ? '\n' + tail : '');
@@ -450,7 +514,8 @@ export function effectiveTier(state) {
 
 export function setTier(state, tier, reason = null) {
   if (!TIERS.includes(tier)) throw new Error(`unknown tier "${tier}": use ${TIERS.join(', ')}`);
-  return { ...state, tier, tierReason: reason && String(reason).trim() ? String(reason).trim() : null, log: [...state.log, { ev: 'tier', tier, reason: reason || '' }] };
+  const has = reason && String(reason).trim();
+  return { ...state, tier, tierReason: has ? String(reason).trim() : null, tierReasonFloor: has ? estimateFloor(state).tier : null, log: [...state.log, { ev: 'tier', tier, reason: reason || '' }] };
 }
 
 // ---------------------------------------------------------------------------
@@ -460,14 +525,15 @@ export function setTier(state, tier, reason = null) {
 // ---------------------------------------------------------------------------
 const STEP_LABEL = { ambition: 'ambition proposal', compare: 'compare gap' };
 
-export async function runAmbition(state, model) {
+export async function runAmbition(state, model, budget) {
   if (!model) {
     return { ...state, ambition: { status: 'skipped', note: NO_MODEL_MESSAGE, items: [] }, log: [...state.log, { ev: 'ambition-skipped', note: NO_MODEL_MESSAGE }] };
   }
   try {
-    const r = await model.run('ambition', { idea: state.idea, answers: state.answers });
-    const items = (r.proposals || []).map((text) => ({ text: String(text), decision: null, why: null }));
-    return { ...state, ambition: { status: 'recorded', source: 'model', items }, log: [...state.log, { ev: 'ambition-recorded', count: items.length }] };
+    const m = await metered(state, model, 'ambition', { idea: state.idea, answers: state.answers }, budget);
+    if (m.err) throw m.err;
+    const items = (m.result.proposals || []).map((text) => ({ text: String(text), decision: null, why: null }));
+    return { ...m.state, ambition: { status: 'recorded', source: 'model', items }, log: [...state.log, { ev: 'ambition-recorded', count: items.length }] };
   } catch (e) {
     return { ...state, ambition: { status: 'failed', note: e.message, items: [] }, log: [...state.log, { ev: 'ambition-failed', note: e.message }] };
   }
@@ -478,12 +544,15 @@ export function addAmbition(state, text) {
   return { ...state, ambition: { ...cur, items: [...cur.items, { text: String(text), decision: null, why: null }] }, log: [...state.log, { ev: 'ambition-added', by: 'human' }] };
 }
 
-export async function runCompare(state, model) {
+export async function runCompare(state, model, budget) {
   if (!model) {
     return { ...state, compare: { status: 'skipped', note: NO_MODEL_MESSAGE, products: [], items: [] }, log: [...state.log, { ev: 'compare-skipped', note: NO_MODEL_MESSAGE }] };
   }
   try {
-    const r = await model.run('compare', { idea: state.idea, answers: state.answers });
+    const m = await metered(state, model, 'compare', { idea: state.idea, answers: state.answers }, budget);
+    if (m.err) throw m.err;
+    const r = m.result;
+    state = m.state;
     const products = (r.products || []).map((p) => ({ name: String(p.name), gaps: (p.gaps || []).map(String) }));
     const items = products.flatMap((p) => p.gaps.map((gap) => ({ product: p.name, gap, decision: null, why: null })));
     return { ...state, compare: { status: 'recorded', products, items }, log: [...state.log, { ev: 'compare-recorded', products: products.length }] };
@@ -535,7 +604,9 @@ export function bodyWords(state) {
   return Object.values(state.answers).reduce((n, t) => n + wordCount(t), 0);
 }
 
-export function thinFindings(state) {
+// An allowance covers ONE answer (key `term@qid`) and only while that answer's
+// text is unchanged.
+function thinHits(state) {
   const found = {};
   for (const [qid, text] of Object.entries(state.answers)) {
     if (qid === 'v1slice') continue; // v1 is allowed to be named here: it is the explicit slice
@@ -543,17 +614,32 @@ export function thinFindings(state) {
       if (new RegExp(`\\b${term}\\b`, 'i').test(String(text))) (found[term] ||= []).push(qid);
     }
   }
-  return Object.entries(found)
-    .filter(([term]) => !state.thinAllow[term])
-    .map(([term, where]) => ({ term, where }));
+  return found;
+}
+const covered = (state, term, qid) => state.thinAllow[`${term}@${qid}`]?.text === state.answers[qid];
+
+export function thinFindings(state) {
+  return Object.entries(thinHits(state))
+    .map(([term, qids]) => ({ term, where: qids.filter((q) => !covered(state, term, q)) }))
+    .filter((f) => f.where.length);
 }
 
-export function allowThin(state, term, reason, ticket) {
+const TICKET = /^(?:[A-Z][A-Z0-9]*-\d+|#\d+|https?:\/\/\S+)$/;
+
+export function allowThin(state, term, reason, ticket, qid = null) {
   const t = String(term).toLowerCase();
   if (!THIN_TERMS.includes(t)) throw new Error(`not a thin-spec word: ${term}`);
   if (!String(reason || '').trim()) throw new Error('allowing a thin word needs a written reason');
   if (!String(ticket || '').trim()) throw new Error('allowing a thin word needs a follow-up ticket');
-  return { ...state, thinAllow: { ...state.thinAllow, [t]: { reason: String(reason).trim(), ticket: String(ticket).trim() } }, log: [...state.log, { ev: 'allow-thin', term: t, ticket }] };
+  if (!TICKET.test(String(ticket).trim())) throw new Error(`"${ticket}" is not a ticket id: use something like VAL-123, #123 or a URL`);
+  const open = (thinHits(state)[t] || []).filter((q) => !covered(state, t, q));
+  let target = qid;
+  if (!target) {
+    if (open.length > 1) throw new Error(`"${t}" is in several answers (${open.join(', ')}): one allowance covers one answer, so name it (--answer <id>)`);
+    target = open[0];
+  }
+  if (!target || !open.includes(target)) throw new Error(`no uncovered answer carries "${t}"${qid ? ` in ${qid}` : ''}`);
+  return { ...state, thinAllow: { ...state.thinAllow, [`${t}@${target}`]: { term: t, qid: target, text: state.answers[target], reason: String(reason).trim(), ticket: String(ticket).trim() } }, log: [...state.log, { ev: 'allow-thin', term: t, qid: target, ticket }] };
 }
 
 // ---------------------------------------------------------------------------
@@ -565,8 +651,15 @@ export function approvalBlockers(state) {
     if (q.required && !isAnswered(state, q.id) && !state.contextAnswers.includes(q.id)) blockers.push(`unanswered: ${q.id}`);
   }
   const floor = estimateFloor(state);
-  if (TIERS.indexOf(effectiveTier(state)) < TIERS.indexOf(floor.tier) && !state.tierReason) {
-    blockers.push(`tier ${effectiveTier(state)} is below the floor (${floor.tier}: ${floor.reasons.join(', ')}): a written reason is required`);
+  if (TIERS.indexOf(effectiveTier(state)) < TIERS.indexOf(floor.tier)) {
+    if (!state.tierReason) blockers.push(`tier ${effectiveTier(state)} is below the floor (${floor.tier}: ${floor.reasons.join(', ')}): a written reason is required`);
+    else if (TIERS.indexOf(state.tierReasonFloor ?? 'none') < TIERS.indexOf(floor.tier)) {
+      blockers.push(`tier ${effectiveTier(state)} is below the floor (${floor.tier}: ${floor.reasons.join(', ')}): the reason was written against floor ${state.tierReasonFloor ?? 'none'}; write a new one`);
+    }
+  }
+  for (const q of v2Questions(state)) {
+    const m = state.meta[q.id];
+    if (m?.by === 'agent' && q.owner === 'human' && state.answerMode !== 'agent') blockers.push(`${q.id} is a human-owned question answered by an agent: a human must answer it`);
   }
   blockers.push(...stepBlockers(state));
   for (const f of thinFindings(state)) blockers.push(`thin word "${f.term}" in ${f.where.join(', ')} needs a written reason and a follow-up ticket`);
@@ -583,6 +676,7 @@ export function approve(state, by, { date = new Date().toISOString().slice(0, 10
   const blockers = approvalBlockers(state);
   const who = String(by || '').trim();
   if (!who) blockers.unshift('approval needs the name of the human approving it');
+  else if (/^(agent|ai|claude|model|bot)$/i.test(who) && state.answerMode !== 'agent') blockers.unshift(`the agent may not approve unless answer_mode is agent (it is ${state.answerMode}): a named human approves`);
   if (blockers.length) return { approved: false, blockers, state };
   const next = { ...state, approved: true, approvedBy: who, approvedOn: date, log: [...state.log, { ev: 'approved', by: who, date }] };
   const gate = checkApproval(next);

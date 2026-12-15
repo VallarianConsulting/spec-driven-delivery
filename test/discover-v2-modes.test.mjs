@@ -53,9 +53,9 @@ describe('answer_mode routing (FR-603)', () => {
   it('an agent that cannot prove an answer leaves the question to a human, and says so', async () => {
     let s = startSpec({ idea, answerMode: 'evidence' });
     s = toHuman(s, ['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'f-done', 'f-money', 'f-eyes', 'f-failure', 'f-data']);
-    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['x'] });
-    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['x'] });
-    s = applyAnswer(s, 'f-adopt', 'B', { by: 'agent', evidence: ['x'] });
+    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['src/x.js:1'] });
+    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['src/x.js:1'] });
+    s = applyAnswer(s, 'f-adopt', 'B', { by: 'agent', evidence: ['src/x.js:1'] });
     const { state, events } = await autoAnswer(s, new FakeModel(script));
     expect(events.some((e) => e.type === 'agent-declined' && e.qid === 'f-deps')).toBe(true);
     expect(nextItem(state)).toMatchObject({ kind: 'question', route: 'human' });
@@ -93,9 +93,9 @@ describe('overrule reopens dependents (FR-605)', () => {
   // R: FR-605
   it('a human answer over an agent answer reopens the dependent answers', () => {
     let s = startSpec({ idea, answerMode: 'evidence' });
-    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['rg: 0 hits'] });
+    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['src/rg.txt:1'] });
     s = applyAnswer(s, 'f-adopt', 'B', { by: 'agent', evidence: ['package.json'] });
-    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['staging.yml'] });
+    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['ci/staging.yml'] });
     const after = applyAnswer(s, 'f-exists', 'C', { by: 'human' });
     expect(after.meta['f-exists']).toMatchObject({ by: 'human', overruled: true });
     expect(after.answers['f-adopt']).toBeUndefined();

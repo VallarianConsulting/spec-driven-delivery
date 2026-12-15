@@ -173,7 +173,7 @@ describe('thin-spec gate (FR-612)', () => {
     expect(blockers(s)).toMatch(/thin word "v1" in goal needs a written reason and a follow-up ticket/);
     expect(() => allowThin(s, 'v1', 'because the owner asked', '')).toThrow(/ticket/);
     expect(() => allowThin(s, 'v1', '', 'T-9')).toThrow(/reason/);
-    s = allowThin(s, 'v1', 'the org-wide rollout is staged by the owner', 'T-910');
+    s = allowThin(s, 'v1', 'the org-wide rollout is staged by the owner', 'T-910', 'goal');
     expect(blockers(s)).not.toMatch(/thin word/);
   });
 
