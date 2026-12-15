@@ -38,7 +38,8 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
 - **FR-004**: While the trace system is active, when a PR commit carries no
   `Task: T-###` trailer line, the check shall fail with `commit-without-task`;
   when the trailer names a task absent from every tasks.md, it shall fail with
-  `commit-task-unknown`.
+  `commit-task-unknown`; when the trailer names a task that maps to no
+  requirement, it shall fail with `commit-without-requirement`.
 - **FR-005**: While a task exists, when it maps to no FR-### on its own line,
   the check shall fail with `task-without-requirement`.
 - **FR-006**: While a requirement exists, when no test carries an
@@ -59,6 +60,10 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
 - **FR-012**: The check shall parse the locked id format: FR-### requirements,
   T-### tasks, `Task: T-###` trailers, `R: FR-###` test tags, frontmatter
   `paths:` areas.
+- **FR-013**: When the same FR id is defined in two specs, the check shall fail
+  with `duplicate-requirement`. Id blocks keep this from happening by
+  convention: FR ids are unique repo-wide, blocked per spec — spec 001 owns
+  FR-0xx, spec 002 owns FR-1xx (Kira-prime, 2026-12-15).
 
 ## Conventions the pipeline must follow (agreed with Archie, 2026-12-15)
 
@@ -68,3 +73,6 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
 - Spec areas are path prefixes in frontmatter `paths:`.
 - The APPROVED marker is a line whose value is APPROVED
   (`Status: APPROVED` or `APPROVED: <who> <date>`), never a mention in prose.
+- Id blocks: FR ids are unique repo-wide, blocked per spec — spec 001 owns
+  FR-0xx, spec 002 owns FR-1xx. `duplicate-requirement` (FR-013) is the guard
+  when the convention breaks.

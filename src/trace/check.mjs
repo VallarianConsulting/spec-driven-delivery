@@ -56,6 +56,14 @@ export function extractRequirements(specText) {
   return [...new Set(String(specText ?? '').match(REQUIREMENT_RE) || [])];
 }
 
+/** Requirement ids DEFINED by a spec: FR-### on a requirement-definition line
+ *  (`- **FR-001**: ...`, `FR-001: ...`), not mere mentions. Two specs defining
+ *  the same id is a duplicate-requirement failure (Kira-prime, 2026-12-15). */
+const DEFINITION_LINE_RE = /^\s*[-*]*\s*\*{0,2}(FR-\d+)\*{0,2}\s*:/gm;
+export function extractDefinitions(specText) {
+  return [...new Set([...String(specText ?? '').matchAll(DEFINITION_LINE_RE)].map((m) => m[1]))];
+}
+
 /** Declared areas from the spec's frontmatter "paths:" list. */
 export function parseAreas(specText) {
   const text = String(specText ?? '');
@@ -156,12 +164,33 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
     }
   }
 
+  // -- duplicate requirements: the same FR id DEFINED in two specs -------------------
+  // Id blocks keep this from happening by convention (spec 001 owns FR-0xx,
+  // spec 002 FR-1xx — Kira-prime 2026-12-15); this is the guard when the
+  // convention is broken.
+  const definitionsBy = new Map(); // FR -> [spec names defining it]
+  for (const s of norm) {
+    for (const d of extractDefinitions(s.specText)) {
+      if (!definitionsBy.has(d)) definitionsBy.set(d, []);
+      definitionsBy.get(d).push(s.name);
+    }
+  }
+  for (const [fr, names] of definitionsBy) {
+    if (names.length > 1) {
+      failures.push({ rule: 'duplicate-requirement', message: `${fr} is defined in ${names.length} specs: ${names.join(', ')}.` });
+    }
+  }
+
   // -- commit trailers ---------------------------------------------------------------
   for (const c of commits) {
     if (!c.taskTrailer) {
       failures.push({ rule: 'commit-without-task', message: `Commit ${c.sha} has no "Task: T-###" trailer.` });
     } else if (!allTasks.has(c.taskTrailer)) {
       failures.push({ rule: 'commit-task-unknown', message: `Commit ${c.sha} references ${c.taskTrailer}, which is not in any tasks.md.` });
+    } else if (allTasks.get(c.taskTrailer).requirements.length === 0) {
+      // Orphans in the other direction, at the commit: the trailer names a real
+      // task, but that task maps to no requirement — the commit traces to nothing.
+      failures.push({ rule: 'commit-without-requirement', message: `Commit ${c.sha} traces to ${c.taskTrailer}, which maps to no requirement.` });
     }
   }
 

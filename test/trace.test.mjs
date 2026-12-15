@@ -15,10 +15,11 @@ import { checkTraceability, parseTasks, extractRequirements } from '../src/trace
 // R: FR-001  — 'fails on an unapproved spec' + 'does NOT pass a DRAFT whose line merely mentions the word APPROVED'
 // R: FR-002  — 'fails on an open [NEEDS CLARIFICATION] marker'
 // R: FR-003  — 'fails on an open decision' + 'a decided decision does not block'
-// R: FR-004  — 'fails on a commit with no task trailer' + 'fails on a commit whose task does not exist'
+// R: FR-004  — 'fails on a commit with no task trailer' + 'fails on a commit whose task does not exist' + 'fails on a commit whose task maps to no requirement'
 // R: FR-005  — 'fails on a task with no requirement'
 // R: FR-006  — 'fails on a requirement with no test'
 // R: FR-007  — 'fails on a test tagged to a requirement no spec defines'
+// R: FR-013  — 'fails when the same FR id is defined in two specs'
 // R: FR-008  — the flag rule: 'flags a PR touching a spec'd area without touching the spec' + two no-flag controls
 // R: FR-009  — 'derives the report from the repo data, never typed'
 // R: FR-010  — 'checks every spec and covers tags across specs'
@@ -120,6 +121,14 @@ describe('VAL-1419 traceability — the chain, all failure classes', () => {
     expect(r.failures.some((f) => f.rule === 'commit-task-unknown')).toBe(true);
   });
 
+  it('fails on a commit whose task maps to no requirement', () => {
+    const r = run({
+      specs: [spec({ tasksText: '# Tasks\n\n- [ ] T-001 — storage work, no requirement named\n- [ ] T-002 (FR-002) traceability CI\n' })],
+      commits: [{ sha: 'a1', taskTrailer: 'T-001' }],
+    });
+    expect(r.failures.some((f) => f.rule === 'commit-without-requirement')).toBe(true);
+  });
+
   // -- class 4: task with no requirement -----------------------------------------
 
   it('fails on a task with no requirement', () => {
@@ -139,6 +148,21 @@ describe('VAL-1419 traceability — the chain, all failure classes', () => {
   it('fails on a test tagged to a requirement no spec defines', () => {
     const r = run({ testTags: ['FR-001', 'FR-002', 'FR-099'] });
     expect(r.failures.some((f) => f.rule === 'orphan-test')).toBe(true);
+  });
+
+  it('fails when the same FR id is defined in two specs', () => {
+    const spec2 = spec({
+      specText: goodSpec.replace('paths:\n  - src/demo/', 'paths:\n  - src/other/'), // same FR-001/FR-002
+      specFile: 'specs/002-x/spec.md',
+      name: 'specs/002-x/spec.md',
+    });
+    const r = checkTraceability({
+      specs: [spec(), spec2],
+      commits: [{ sha: 'a1', taskTrailer: 'T-001' }],
+      testTags: ['FR-001', 'FR-002'],
+      changedFiles: ['specs/001-demo/spec.md', 'specs/002-x/spec.md'],
+    });
+    expect(r.failures.some((f) => f.rule === 'duplicate-requirement')).toBe(true);
   });
 
   // -- the flag rule: a comment, never a fail --------------------------------------
