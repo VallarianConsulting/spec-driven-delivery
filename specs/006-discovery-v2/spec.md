@@ -93,6 +93,28 @@ Stage 1 covers B1-B5 and B8 plus the CLI verbs. The dashboard, the MCP connector
 - **FR-615**: While a model is needed, the engine shall call it only through a model interface with a deterministic fake for tests, use Anthropic via ANTHROPIC_API_KEY when present, and otherwise report "skipped: no model configured" loudly.
 - **FR-616**: When a spec run is configured with notification plug-ins under the `notify` key of spec.config.json, the notify interface shall deliver each of the question, spec-approved and approval-refused events through every configured plug-in (stdout, webhook, Slack incoming-webhook, email); a plug-in whose delivery fails shall be logged and shall neither block the other plug-ins nor the run; email host, user and password shall be read from the environment variables named in the config, never from values in it; and the default shall be no plug-ins. (Kira-prime, 2026-12-15.)
 
+### Stage 3 requirements (the live dashboard, `spec dashboard`)
+
+Layout, colors, fonts and motion are the design Eric approved on 2026-12-15 (mock Main and Converge); nothing here is a new design choice.
+
+- **FR-660**: When `spec dashboard` runs, the CLI shall start a local web server for the chosen spec, print the URL carrying its token, and exit 0 while the server runs, replacing the stage 1 refusal.
+- **FR-661**: While the dashboard server runs, it shall bind to 127.0.0.1 only on a random free port, generate a random token at start, and refuse every API call that lacks that token.
+- **FR-662**: While the dashboard server runs, it shall refuse a request whose Origin is not http://127.0.0.1:<port> or http://localhost:<port>, a state-changing request with no Origin, and a Host that is not 127.0.0.1:<port> or localhost:<port> (which blocks DNS rebinding).
+- **FR-663**: When an answer arrives from the dashboard, the server shall record it as by:'human' under a name taken from `--as` or config `human_name`, shall refuse it when no name is set, and shall ignore any `by` the request carries.
+- **FR-664**: When an answer is posted, the server shall apply it through the engine, rewrite state.json, spec.md and question-log.md, let the evidence mode answer what it can prove, and return the next question.
+- **FR-665**: While the dashboard is open, when a file in the spec folder changes, the server shall push an update to every connected page over server-sent events, without polling.
+- **FR-666**: When an answer lands and no stack.json exists, the server shall run the model task `arch-draft` on the spec so far, which returns {components:[{id,label,new?}], edges:[[from,to]]}, and cache it as arch.json with the newest component flagged new.
+- **FR-667**: While the arch-draft task runs, it shall go through the same max_model_calls and max_cost_usd budget as every other model task, and when the budget is spent it shall stop, keep the last arch.json and say why.
+- **FR-668**: While no model is configured, the diagram shall show the last arch.json if there is one, otherwise a plain "no model configured" panel, and shall never invent components.
+- **FR-669**: When stack.json exists, the diagram shall be drawn from stack.json (and plan.json connections), and every diagram shall be laid out by the adopted elkjs library.
+- **FR-670**: While the dashboard serves files, every path it reads shall resolve (realpath) inside the repo root, and it shall serve only its own page, its API and its self-hosted fonts.
+- **FR-671**: While the dashboard is open, it shall load nothing from the internet: Inter and JetBrains Mono are self-hosted from the @fontsource packages.
+- **FR-672**: The dashboard page shall use the approved tokens (background #0E1116, header #0B0E12, panel #151A21, border #262D37, card border #2F3743, text #E6EAF0, muted #8B95A3, body #B6BFCB, accent #6FD3AE, accent-light #9BE5C8, new-card #12251F, amber #E3A73B) with JetBrains Mono for labels and code and Inter for body, the recommended option bordered #6FD3AE, and the newest component lit with "+new" and a teal glow.
+- **FR-673**: The dashboard shall lay out a status bar over three columns at 1600px wide (question and answer log left, architecture and the running tech-stack table in the middle, spec.md right) and stack them at 390px.
+- **FR-674**: When an answer lands, the page shall run the convergence animation over about 1.5 seconds: points on a canvas converge from random positions into the diagram's cards with eased noise, cards fade in at 70 to 90 percent, and the new component pops in last with a scale and a teal glow.
+- **FR-675**: When spec text is added, the page shall decode it from glyphs into the real words, and sections still waiting on an answer shall be marked "waiting on you" in amber.
+- **FR-676**: When a person skips a question, the dashboard shall show the next unanswered question without recording an answer, and shall bring the skipped one back after the others.
+
 ## Proof of done (end to end, before any real project uses it)
 1. A recorded run: `spec start` on a realistic idea → questions in the 3+recommended+custom format → some answered by evidence with citations, some by a human through the dashboard → the spec visibly grows → the five expansion steps fire and are recorded → a stack is mapped and antagonized → plan, diagram, cost, build order and traced tasks produced → approval refused while anything is open, allowed after.
 2. The same run driven entirely through the CLI by an agent, and through the MCP connector.
