@@ -52,6 +52,7 @@ trace CI workflow. Existing files are kept unless you pass `--force`.
     Started specs/001-a-contact-form-for-a-flower (answer_mode=human). The spec is live at specs/001-a-contact-form-for-a-flower/spec.md and grows with every answer.
 
     [fullScope] Describe the final, complete form — including nice-to-haves. Not the minimum, not a "v1".
+      (generic options: no model configured)
       A) Take it from the idea as written: "a contact form for a flower shop so customers can ask about bouquets"
       B) Narrower than the idea: only the part the idea names explicitly
       C) Broader than the idea: include the adjacent needs the idea implies
@@ -68,6 +69,11 @@ Every question offers the same four shapes: take the idea as written, narrower, 
 or your own words (`recommended` follows the engine's own recommendation). Answer, and
 the spec records it:
 
+With no model configured, the engine labels the choices it generates itself — the
+`(generic options: no model configured)` line under a question tells you the choices are
+not tailored to your idea. With a model configured, the choices come from your idea and
+the label drops away.
+
     node scripts/spec.mjs answer fullScope C
 
     Recorded fullScope: Broader than the idea: include the adjacent needs the idea implies
@@ -78,6 +84,7 @@ you write anything the choices do not cover:
     node scripts/spec.mjs next
 
       [v1slice] Name v1 explicitly as a slice of the final form: which parts ship first, and which parts of the final form are left out of it?
+      (generic options: no model configured)
       A) Take it from the idea as written: "a contact form for a flower shop so customers can ask about bouquets"
          Recommended because staying with the idea as written is the least surprising starting point.
       B) Narrower than the idea: only the part the idea names explicitly
@@ -191,7 +198,48 @@ When `spec status` says nothing blocks approval, a named human approves:
 `answer_mode` is `agent`. Handoff is now allowed: the approved spec is the contract the
 build starts from.
 
-## 7. What comes next
+## 7. Watch it live: the dashboard
+
+`spec dashboard` opens a live local dashboard for the spec in your current directory —
+the same engine and the same records as the CLI, in a browser:
+
+    node scripts/spec.mjs dashboard --as "Eric"
+
+    Live dashboard for 001-a-contact-form-for-a-flower at http://127.0.0.1:37207/?t=<token>
+    Bound to 127.0.0.1 only; the token in the URL is required. Answering as Eric. Ctrl+C stops it.
+
+The token is random on every run — redacted here — and so is the port. Add `--no-open`
+to print the URL instead of opening a browser.
+
+What loads (no screenshot needed — it is one small page):
+
+- A single dark page titled **spec: live**, with self-hosted fonts and zero external
+  calls — everything is served from your machine.
+- The **spec header**: status (draft or approved, and by whom), the tier and its floor,
+  answered/total progress, model spend against your caps (`usd` against
+  `max_cost_usd`, `calls` against `max_model_calls`), and the human the dashboard
+  answers as.
+- The **next question** with its options — answer it from the browser, or skip it. The
+  answer goes through the same engine and lands in the same `specs/001-.../` files the
+  CLI writes.
+- The **answer log**: every answer so far, who gave it (human or agent), the choice,
+  and the evidence behind agent answers.
+- The **approval blockers** once the questions run out — the same list `spec status`
+  prints.
+- The **parsed spec** with its word count against the tier's minimum, the **architecture
+  diagram** (drawn after the first answer, and only with a model configured), and the
+  **stack rows** once a plan exists.
+- **Live without polling**: the page subscribes to Server-Sent Events and repaints when
+  the spec folder changes — answer in the CLI and watch it appear in the browser.
+
+The security model in one breath: it binds to `127.0.0.1` only, on a random port, with a
+random token per run. The token in the URL opens the page once and is then swapped for
+an `HttpOnly` `SameSite=Strict` cookie; every API call requires the token (header or
+cookie), and an `Origin` header, when present, must be this server — state changes must
+carry it. An agent may not open the dashboard: only a person at the CLI, answering as
+the human named by `--as` (or `human_name` in `spec.config.json`).
+
+## 8. What comes next
 
 - **Plan the build**: `node scripts/spec.mjs plan` turns the approved spec into
   `plan.md`, `plan.json`, `stack.json` and a diagram, then runs the stack challenge.
@@ -210,6 +258,6 @@ build starts from.
 
 ---
 
-*This walkthrough was run on 2026-12-15 against `main` (commit `2470c0f`). All terminal
-output above is verbatim from that run; the only edits are the `...` lines marking
-repeated decisions.*
+*This walkthrough was run on 2026-12-15 against `main` (commit `e25b69e`, after #100).
+All terminal output above is verbatim from that run; the only edits are the `...` lines
+marking repeated decisions and the redacted dashboard token.*
