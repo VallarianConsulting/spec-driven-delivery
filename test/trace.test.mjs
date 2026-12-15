@@ -257,3 +257,4 @@ describe('VAL-1419 traceability — the chain, all failure classes', () => {
     expect(flagged.flags.length).toBe(1);
   });
 });
+// R: FR-013  — duplicate-requirement proof
