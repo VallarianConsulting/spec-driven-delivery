@@ -111,6 +111,9 @@ export async function draftPlan(state, model, { budget } = {}) {
     const blockers = approvalBlockers(state);
     throw new PlanRefusal(`spec is not APPROVED: ${blockers.length} blocker(s) stand between it and a plan`, { blockers, state: { ...state, log: [...state.log, { ev: 'plan-refused', why: 'not approved' }] } });
   }
+  if (!deriveRequirements(state).length) {
+    throw new PlanRefusal('no requirements derived from the spec: there is nothing to trace tasks to, so there is nothing to plan', { state: { ...state, log: [...state.log, { ev: 'plan-refused', why: 'no requirements' }] } });
+  }
   if (!model) {
     return { state: { ...state, log: [...state.log, { ev: 'plan-skipped', note: NO_MODEL_MESSAGE }] }, skipped: NO_MODEL_MESSAGE };
   }
@@ -135,7 +138,10 @@ export async function draftPlan(state, model, { budget } = {}) {
 
 // ---- rendering ------------------------------------------------------------
 const nodeId = (id) => id.replace(/-/g, '_');
-const clean = (s) => String(s).replace(/["\n]/g, "'").replace(/\|/g, '/');
+// Model text is data: nothing from it may open a node, close a label, start a line or add a directive.
+const clean = (s) => String(s).replace(/[\r\n]+/g, ' ').replace(/[<>\[\]{}"`|;#%\\]/g, ' ').replace(/\s+/g, ' ').trim();
+// And in markdown: one line, every markup character escaped, so a model cannot forge a heading, a status line, HTML or a link.
+const md = (s) => String(s).replace(/[\r\n]+/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\\`*_{}\[\]#|!~]/g, (m) => `\\${m}`).replace(/\s+/g, ' ').trim();
 
 export function renderDiagram(plan) {
   const L = ['flowchart LR'];
@@ -147,24 +153,24 @@ export function renderDiagram(plan) {
 export function renderPlanMd(state) {
   const plan = state.plan;
   const usd = (n) => `$${n.toFixed(2)}`;
-  const L = [`# Plan: ${state.idea}`, '', `Status: ${plan.status === 'final' ? 'FINAL' : 'DRAFT'} (the stack must be challenged to quiescence before a plan is final)`, '', '## Components'];
+  const L = [`# Plan: ${md(state.idea)}`, '', `Status: ${plan.status === 'final' ? 'FINAL' : 'DRAFT'} (the stack must be challenged to quiescence before a plan is final)`, '', '## Components'];
   for (const c of plan.components) {
-    L.push('', `### ${c.name} (${c.id})`, `- Tool or service: ${c.tool}`, `- Why: ${c.reason}`, `- Alternatives considered: ${c.alternatives.join(', ')}`, `- Monthly cost: ${usd(c.monthlyCostUsd)} (${c.costBasis})`);
+    L.push('', `### ${md(c.name)} (${c.id})`, `- Tool or service: ${md(c.tool)}`, `- Why: ${md(c.reason)}`, `- Alternatives considered: ${c.alternatives.map(md).join(', ')}`, `- Monthly cost: ${usd(c.monthlyCostUsd)} (${md(c.costBasis)})`);
   }
   L.push('', '## Monthly running cost', '', '| Component | Monthly (USD) | Basis |', '|---|---|---|');
-  for (const c of plan.components) L.push(`| ${c.name} | ${usd(c.monthlyCostUsd)} | ${c.costBasis} |`);
-  L.push('', `Total: ${usd(plan.totalMonthlyUsd)} per month`, '', 'Assumptions:', ...plan.assumptions.map((a) => `- ${a}`));
+  for (const c of plan.components) L.push(`| ${md(c.name)} | ${usd(c.monthlyCostUsd)} | ${md(c.costBasis)} |`);
+  L.push('', `Total: ${usd(plan.totalMonthlyUsd)} per month`, '', 'Assumptions:', ...plan.assumptions.map((a) => `- ${md(a)}`));
   L.push('', '## Build order', ...plan.buildOrder.map((id, i) => `${i + 1}. ${id}`));
   L.push('', '## Tasks');
-  for (const t of plan.tasks) L.push('', `- ${t.id} (${t.fr.join(', ')}) ${t.title}${t.component ? ` [${t.component}]` : ''}`, `  - Test: ${t.test}`);
+  for (const t of plan.tasks) L.push('', `- ${t.id} (${t.fr.join(', ')}) ${md(t.title)}${t.component ? ` \\[${t.component}\\]` : ''}`, `  - Test: ${md(t.test)}`);
   L.push('', '## Diagram', '', '```mermaid', renderDiagram(plan).trimEnd(), '```');
   const s = state.stack;
   if (s) {
     L.push('', '## Stack challenge', `- rounds: ${s.rounds.length}${s.quiescent ? ' (quiescent)' : ' (NOT quiescent)'}`);
-    if (s.blocker) L.push(`- BLOCKER (${s.blocker.kind}): ${s.blocker.message}`);
-    for (const c of s.changes) L.push(`- changed ${c.component}: ${c.from} to ${c.to} (round ${c.round})`);
-    for (const g of s.growth) L.push(`- final form grew (${g.component}): ${g.text}`);
-    for (const q of s.questions) L.push(`- new spec question ${q.id} (${q.component}): ${q.prompt}`);
+    if (s.blocker) L.push(`- BLOCKER (${s.blocker.kind}): ${md(s.blocker.message)}`);
+    for (const c of s.changes) L.push(`- changed ${c.component}: ${md(c.from)} to ${md(c.to)} (round ${c.round})`);
+    for (const g of s.growth) L.push(`- final form grew (${g.component}): ${md(g.text)}`);
+    for (const q of s.questions) L.push(`- new spec question ${q.id} (${q.component}): ${md(q.prompt)}`);
   }
   return L.join('\n') + '\n';
 }

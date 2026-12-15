@@ -71,10 +71,35 @@ export const DEFAULT_ANTHROPIC_MODEL = 'claude-fable-5-2';
 const REASONS = { 400: 'bad request', 401: 'unauthorized', 403: 'forbidden', 404: 'not found', 408: 'request timeout', 413: 'request too large', 429: 'rate limited' };
 const httpError = (who, status) => new Error(`${who} request failed: HTTP ${status} (${REASONS[status] || (status >= 500 ? 'server error' : 'error')})`);
 
+// Reads the model's JSON reply. A real model writes prose and fences around it, and may show a
+// draft before the final answer, so: the LAST fenced json block when any exists, else the last
+// balanced-brace object that parses. Fails closed: nothing found, or the chosen block not
+// parseable, is an error, never a guess from an earlier block.
+function balancedObjects(text) {
+  const out = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '{') continue;
+    let depth = 0; let inStr = false; let esc = false;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) { out.push(text.slice(i, j + 1)); i = j; break; }
+    }
+  }
+  return out;
+}
 function parseJsonReply(who, text) {
-  const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) throw new Error(`${who} reply had no JSON object`);
-  try { return JSON.parse(m[0]); } catch { throw new Error(`${who} reply was not valid JSON`); }
+  text = String(text);
+  const fenced = [...text.matchAll(/```(?:json)?[ \t]*\r?\n([\s\S]*?)```/gi)].map((m) => m[1].trim()).filter((b) => b.startsWith('{'));
+  if (fenced.length) {
+    try { return JSON.parse(fenced[fenced.length - 1]); } catch { throw new Error(`${who} reply was not valid JSON`); }
+  }
+  const parsed = [];
+  for (const cand of balancedObjects(text)) { try { parsed.push(JSON.parse(cand)); } catch { /* prose braces */ } }
+  if (!parsed.length) throw new Error(`${who} reply had no JSON object`);
+  return parsed[parsed.length - 1];
 }
 
 export class AnthropicModel {

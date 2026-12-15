@@ -31,7 +31,16 @@ import { runStack, stackStatus, planIsFinal, resolveStackBlocker, DEFAULT_MAX_ST
 import { writePlanFiles } from './plan-store.mjs';
 import { makeNotifier, emit } from './events.mjs';
 import { agentRefusal, logRefusal } from './identity.mjs';
-import { createSpecDir, latestSpecDir, loadState, saveState } from './store.mjs';
+import { createSpecDir, latestSpecDir, loadState, saveState as saveStateFile } from './store.mjs';
+
+// Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
+// FINAL while the plan is not final (an answer withdrew the approval, say).
+function saveState(dir, state) {
+  const next = state.plan ? { ...state, plan: { ...state.plan, status: planIsFinal(state) ? 'final' : 'draft' } } : state;
+  saveStateFile(dir, next);
+  writePlanFiles(dir, next);
+  return next;
+}
 
 const BOOL_FLAGS = ['redraft'];
 const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer'];

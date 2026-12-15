@@ -65,9 +65,9 @@ describe('model text cannot forge structure (FR-624)', () => {
     const lines = d.trimEnd().split('\n');
     expect(lines).toHaveLength(1 + 4 + 3);
     expect(d).not.toContain('<img');
-    expect(d).not.toMatch(/click /);
-    for (const l of lines.slice(1, 5)) expect(l.replace('<br/>', '')).not.toMatch(/[<>]|\](?!")/);
-    for (const l of lines.slice(1, 5)) expect(l.match(/\[/g)).toHaveLength(1);
+    const node = /^  \w+\["[^"\[\]<>]*(<br\/>[^"\[\]<>]*)?"\]$/;
+    const edge = /^  \w+ -->(\|[^|\[\]<>]*\|)? \w+$/;
+    for (const l of lines.slice(1)) expect(node.test(l) || edge.test(l), l).toBe(true);
   });
 });
 
