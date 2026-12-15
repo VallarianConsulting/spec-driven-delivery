@@ -15,6 +15,8 @@ import {
   renderSpec,
   QUESTION_BANK,
 } from './engine.mjs';
+import { readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseAnswer } from './answer-format.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 
@@ -321,16 +323,42 @@ const CITE = [
   /^[\w.-]{2,}\/[\w./#:-]*$/,
   /^[\w./-]*\w{2,}\.[A-Za-z][A-Za-z0-9]{1,5}(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/,
 ];
-export function isCitation(e) {
-  return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;.]+$/g, (m) => (/^\.+$/.test(m) ? '' : m.replace(/[.]/g, '')))).some((t) => t && CITE.some((re) => re.test(t)));
+// A bare rule or doc file name (no slash) is only a citation when the file exists: under the
+// repo root, or under a directory the config lists in `evidence_roots` (FR-685, FR-686).
+const BARE_DOC = /^([A-Za-z0-9][\w.-]*\.(?:md|mjs|json))(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/i;
+const SKIP_DIRS = new Set(['node_modules', '.git']);
+function findFile(dir, name, depth, budget) {
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+  for (const d of entries) {
+    if (--budget.n < 0) return false;
+    if (d.name === name && d.isFile()) return true;
+  }
+  if (depth <= 0) return false;
+  for (const d of entries) if (d.isDirectory() && !SKIP_DIRS.has(d.name) && findFile(join(dir, d.name), name, depth - 1, budget)) return true;
+  return false;
+}
+function bareFileExists(name, { root = process.cwd(), evidenceRoots = [] } = {}) {
+  const budget = { n: 50000 };
+  const dirs = [resolve(root), ...(Array.isArray(evidenceRoots) ? evidenceRoots : []).filter((d) => typeof d === 'string' && d).map((d) => resolve(root, d))];
+  return dirs.some((d) => findFile(d, name, 8, budget));
 }
 
-export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } = {}) {
+export function isCitation(e, opts = {}) {
+  return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;.]+$/g, (m) => (/^\.+$/.test(m) ? '' : m.replace(/[.]/g, '')))).some((t) => {
+    if (!t) return false;
+    const bare = BARE_DOC.exec(t.replace(/^[("'`]+|[)"'`,;]+$/g, ''));
+    if (bare) return bareFileExists(bare[1], opts);
+    return CITE.some((re) => re.test(t));
+  });
+}
+
+export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots } = {}) {
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
   if (by === 'agent') {
     if (state.answerMode !== 'agent' && q.owner === 'human') throw new OwnershipError(qid, state);
-    if (!(Array.isArray(evidence) && evidence.some(isCitation))) throw new NoEvidenceError(qid, state);
+    if (!(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
   }
   const parsed = parseAnswer(q, input);
   if (q.group === 'probe' && parsed.kind === 'custom' && parsed.text.split(/\s+/).filter(Boolean).length < 4) {
@@ -397,7 +425,7 @@ export async function metered(state, model, task, input, budget) {
   return { state: { ...state, usage }, result, err };
 }
 
-export async function autoAnswer(state, model, budget) {
+export async function autoAnswer(state, model, budget, { root, evidenceRoots } = {}) {
   const events = [];
   let cur = state;
   for (let guard = 0; guard < 500; guard++) {
@@ -421,9 +449,9 @@ export async function autoAnswer(state, model, budget) {
     const r = m.result;
     if (!r || !r.answerable) { decline('agent-declined', 'could not prove an answer from evidence'); continue; }
     const ev = (r.evidence || []).filter((e) => String(e).trim());
-    if (!ev.some(isCitation)) { decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue; }
+    if (!ev.some((x) => isCitation(x, { root, evidenceRoots }))) { decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue; }
     try {
-      cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev });
+      cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev, root, evidenceRoots });
     } catch (e) {
       if (!(e instanceof RefusalError)) throw e;
       cur = { ...e.state, agentDeclined: [...(e.state.agentDeclined || []), q.id] };

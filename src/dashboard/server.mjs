@@ -77,7 +77,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   // After a human answer (or at start): let the evidence mode answer what it can prove.
   async function advance(state, dirName) {
     if (state.answerMode !== 'human' && model) {
-      const r = await autoAnswer(state, model, budgetOf(config));
+      const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots: config.evidence_roots });
       state = r.state;
     }
     return state;

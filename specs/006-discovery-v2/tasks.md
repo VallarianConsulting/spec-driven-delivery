@@ -60,5 +60,5 @@
 
 - [x] T-670 (FR-682..689) spec and tasks for the three dogfood fixes: specs/006-discovery-v2.
 - [ ] T-671 (FR-682, FR-683, FR-684) concrete model-generated options, cached, validated, labelled generic fallback: src/discover/v2.mjs, model.mjs, answer-format.mjs, spec-cli.mjs, src/dashboard/server.mjs; test/discover-v2-options.test.mjs, red first.
-- [ ] T-672 (FR-685, FR-686) bare-filename evidence resolves under the repo root or evidence_roots: src/discover/v2.mjs, spec-cli.mjs; test/discover-v2-evidence-roots.test.mjs, red first.
+- [x] T-672 (FR-685, FR-686) bare-filename evidence resolves under the repo root or evidence_roots: src/discover/v2.mjs, spec-cli.mjs; test/discover-v2-evidence-roots.test.mjs, red first.
 - [x] T-673 (FR-687, FR-688, FR-689) atomic safe-write: src/discover/safe-write.mjs; test/safe-write-atomic.test.mjs, red first.
