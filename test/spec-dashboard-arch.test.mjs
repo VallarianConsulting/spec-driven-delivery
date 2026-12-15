@@ -38,7 +38,7 @@ describe('arch-draft', () => {
     const a1 = JSON.parse(readFileSync(join(dir, 'arch.json'), 'utf8'));
     expect(a1.components.map((c) => c.id)).toEqual(['intake', 'queue']);
     expect(model.calls.filter((c) => c.task === 'arch-draft')).toHaveLength(1);
-    expect(model.calls[0].input.answers.fullScope).toBeTruthy();
+    expect(model.calls.find((c) => c.task === 'arch-draft').input.answers.fullScope).toBeTruthy();
     const v2 = await answer(d, 'v1slice', 'A');
     const a2 = JSON.parse(readFileSync(join(dir, 'arch.json'), 'utf8'));
     expect(a2.components.filter((c) => c.new).map((c) => c.id)).toEqual(['voice']);
@@ -59,15 +59,15 @@ describe('arch-draft', () => {
 
   // R: FR-667
   it('counts arch-draft against max_model_calls and stops, keeping the last diagram and saying why', async () => {
-    const model = new FakeModel({ 'arch-draft': ARCH1 });
-    const { d, dir } = await dash({ model, config: { max_model_calls: 1 } });
+    const model = new FakeModel({ 'arch-draft': ARCH1, options: () => null });
+    const { d, dir } = await dash({ model, config: { max_model_calls: 3 } });
     await answer(d, 'fullScope', 'C');
-    expect(model.calls).toHaveLength(1);
+    expect(model.calls.filter((c) => c.task === 'arch-draft')).toHaveLength(1);
     const v = await answer(d, 'v1slice', 'A');
-    expect(model.calls).toHaveLength(1);
+    expect(model.calls.filter((c) => c.task === 'arch-draft')).toHaveLength(1);
     expect(v.arch.note).toMatch(/max_model_calls/);
     expect(v.arch.components).toHaveLength(2);
-    expect(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).usage.calls).toBe(1);
+    expect(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).usage.calls).toBe(3);
   });
 
   // R: FR-667
