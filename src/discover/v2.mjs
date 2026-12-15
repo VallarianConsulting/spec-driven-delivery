@@ -375,7 +375,7 @@ export const DEFAULT_BUDGET = { maxCalls: 60, maxCostUsd: 2.0, pricing: { in: 3,
 export class BudgetError extends Error {}
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
-async function metered(state, model, task, input, budget) {
+export async function metered(state, model, task, input, budget) {
   const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
   const u = state.usage || { calls: 0, usd: 0, maxCall: 0 };
   if (u.calls >= b.maxCalls) throw new BudgetError(`stopped before the next model call: max_model_calls (${b.maxCalls}) reached; a human takes over`);
@@ -662,6 +662,7 @@ export function approvalBlockers(state) {
     if (m?.by === 'agent' && q.owner === 'human' && state.answerMode !== 'agent') blockers.push(`${q.id} is a human-owned question answered by an agent: a human must answer it`);
   }
   blockers.push(...stepBlockers(state));
+  if (state.stack?.blocker) blockers.push(`stack challenge: ${state.stack.blocker.message}`);
   for (const f of thinFindings(state)) blockers.push(`thin word "${f.term}" in ${f.where.join(', ')} needs a written reason and a follow-up ticket`);
   const tier = effectiveTier(state);
   if (bodyWords(state) < MIN_WORDS[tier]) blockers.push(`spec body is ${bodyWords(state)} words; tier ${tier} needs at least ${MIN_WORDS[tier]}`);
