@@ -6,6 +6,8 @@ built on GitHub Spec Kit v1.5.0. The point is that nothing lands on vibes: every
 requirement traces to an approved spec, every task to a requirement, every commit to a
 task, every test to a requirement, and a human approves before anything merges.
 
+**Hire us:** [Spec-Driven Delivery on Upwork](https://www.upwork.com/services/product/2132896149163184358)
+
 ## The loop
 
 ```
