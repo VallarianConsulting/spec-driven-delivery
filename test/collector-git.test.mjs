@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 //              a spec added OUTSIDE the range exempts nothing)
 // R: FR-016  — 'docs means a documentation extension: docs/notes.js is code and fails;
 //              README.md is documentation and is flagged, not failed'
+// R: FR-017  — 'the collector JSON carries the derived dashboard block: approval
+//              facts, requirement EARS with tasks/commits/test tags, and counts'
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const COLLECTOR = join(REPO_ROOT, 'scripts', 'trace', 'collect.mjs');
@@ -237,5 +239,44 @@ describe('VAL-1419 T-004 — collector git logic on fixture repos (FR-014, FR-01
     expect(result.flags.some((f) => f.kind === 'docs' && f.commit === readme),
       `README-only commit must be a docs flag, got: ${JSON.stringify(result.flags)}`).toBe(true);
     expect(result.failures.filter((f) => f.message.includes(readme))).toEqual([]);
+  });
+});
+
+describe('VAL-1419 T-005 — the collector dashboard block (FR-017, spec 005)', () => {
+  it('FR-017: --json-out carries the derived dashboard block — approval facts, EARS, links, counts', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'trace-fixture-'));
+    git(dir, 'init', '--initial-branch=main', '-q');
+    write(dir, 'README.md', '# fixture\n');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'base, no spec yet');
+    write(dir, 'specs/001-fixture/spec.md', [
+      '---', 'paths:', '  - src/demo/', '---',
+      '# Fixture spec', '', 'Status: APPROVED', 'APPROVED: Kira-prime 2026-12-15', '',
+      '## Requirements', '- **FR-001**: the fixture system does fixture things',
+    ].join('\n'));
+    write(dir, 'specs/001-fixture/tasks.md', TASKS);
+    write(dir, 'test/fixture.test.mjs', TEST_TAG);
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'spec lands\n\nTask: T-001');
+    write(dir, 'src/demo/x.mjs', 'export const x = 1;\n');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'feat: demo work\n\nTask: T-001');
+    const base = shaOf(dir, 'HEAD~2');
+
+    const result = collect(dir, base, 'HEAD');
+    const d = result.dashboard;
+    expect(d, 'dashboard block missing').toBeTruthy();
+    expect(d.counts).toEqual({ specs: 1, requirements: 1, tasks: 1, tests: 1 });
+    expect(d.specs[0]).toMatchObject({ name: 'specs/001-fixture/spec.md', approved: true, approver: 'Kira-prime', approvedAt: '2026-12-15', openQuestions: 0 });
+    const req = d.requirements[0];
+    expect(req.id).toBe('FR-001');
+    expect(req.ears).toContain('the fixture system does fixture things');
+    expect(req.tasks).toContain('T-001');
+    expect(req.testTag).toBe(true);
+    const subject = req.commits.map((c) => c.subject).join(' ');
+    expect(subject).toContain('spec lands');
+    expect(req.commits[0].sha).toMatch(/^[0-9a-f]{40}$/);
+    // data minimisation happens at render: the JSON may carry the full sha, the
+    // page shows the short one (FR-417 tested in test/dashboard.test.mjs)
   });
 });
