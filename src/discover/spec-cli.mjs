@@ -287,8 +287,10 @@ export async function main(argv, opts = {}) {
         }
         if (sub === 'resolve') {
           if (!flags.by || !flags.reason) { err('usage: spec stack resolve --by <name> --reason <text>'); return 2; }
+          const no = agentRefusal(state, 'stack resolve', actor);
+          if (no) return refuse(dir, state, 'stack resolve', no);
           let next;
-          try { next = resolveStackBlocker(state, flags.reason, flags.by); } catch (e) { if (e instanceof RefusalError) saveState(dir, e.state); throw e; }
+          try { next = resolveStackBlocker(state, flags.reason, flags.by, { actor }); } catch (e) { if (e instanceof RefusalError) saveState(dir, e.state); throw e; }
           saveState(dir, next);
           writePlanFiles(dir, next);
           out(`Stack blocker resolved by ${flags.by}. ${stackStatus(next)}`);

@@ -6,6 +6,7 @@
 import { metered, BudgetError, RefusalError } from './v2.mjs';
 import { componentProblems, normalizeComponent, totalCost } from './plan.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
+import { agentRefusal } from './identity.mjs';
 
 export const DEFAULT_MAX_STACK_ROUNDS = 5;
 
@@ -74,15 +75,14 @@ export function stackStatus(state) {
   return `stack: quiescent after ${plural(s.rounds.length, 'round')} over ${plural(n, 'component')}; ${final ? 'plan FINAL' : `plan draft (${why.join('; ')})`}`;
 }
 
-export function resolveStackBlocker(state, reason, by) {
+export function resolveStackBlocker(state, reason, by, { actor = 'human' } = {}) {
   if (!has(reason)) throw new Error('resolving a stack blocker needs a written reason');
   if (!has(by)) throw new Error('resolving a stack blocker needs the name of the human (--by)');
   const s = state.stack;
   if (!s || !s.blocker) throw new Error('there is no stack blocker to resolve');
-  // An agent may propose; outside agent mode only a named human resolves (same rule as approve).
-  if (/^(agent|ai|claude|model|bot)$/i.test(by.trim()) && state.answerMode !== 'agent') {
-    throw new RefusalError(`the agent may not resolve a stack blocker unless answer_mode is agent (it is ${state.answerMode}): a named human resolves it`, 'AGENT_RESOLVE', state, 'stack-blocker', 'agent');
-  }
+  // An agent may propose; who may resolve is the one rule in identity.mjs.
+  const no = agentRefusal(state, 'stack resolve', actor);
+  if (no) throw new RefusalError(no, 'AGENT_RESOLVE', state, 'stack-blocker', actor);
   const rec = { kind: s.blocker.kind, message: s.blocker.message, by: by.trim(), reason: reason.trim() };
   const next = { ...state, stack: { ...s, blocker: null, humanResolved: true, confirmNeeded: false, resolved: [...s.resolved, rec] }, log: [...state.log, { ev: 'stack-blocker-resolved', kind: rec.kind, by: rec.by }] };
   return refreshStatus(next);
