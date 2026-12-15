@@ -15,7 +15,7 @@ import { createSpecDir, latestSpecDir } from '../src/discover/store.mjs';
 import { main } from '../src/discover/spec-cli.mjs';
 
 const idea = 'Add a refund button to the shop admin so staff can refund an order';
-const GOOD = ['src/a.js:1'];
+const GOOD = ['https://example.com/e/a'];
 
 describe('ownership is enforced on the answer, not only the route (FR-603, FR-604)', () => {
   // R: FR-603
@@ -48,7 +48,7 @@ describe('ownership is enforced on the answer, not only the route (FR-603, FR-60
     for (const bad of ['n/a', 'x', 'trust me', 'none', 'decade ago', 'e.g.']) {
       expect(() => applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: [bad] }), bad).toThrow(/evidence/i);
     }
-    for (const good of ['src/a.js:1', 'https://example.com/p', 'VAL-123', '#42', 'commit a1b2c3d', 'package.json', 'rg refund src/ returned 0 hits']) {
+    for (const good of ['https://example.com/e/a', 'https://example.com/p', 'VAL-123', '#42', 'commit a1b2c3d', 'package.json', 'https://example.com/e/rg returned 0 hits']) {
       expect(isCitation(good), good).toBe(true);
       expect(applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['n/a', good] }).meta['f-env'].by).toBe('agent');
     }
@@ -89,7 +89,7 @@ describe('ownership refusals reach question-log.md through the CLI (FR-604)', ()
   // R: FR-604
   it('a refused agent answer exits 1 and is written to the log', async () => {
     await run(['start', idea, '--mode', 'evidence']);
-    const r = await run(['answer', 'f-money', 'A', '--by', 'agent', '--evidence', 'src/a.js:1']);
+    const r = await run(['answer', 'f-money', 'A', '--by', 'agent', '--evidence', 'https://example.com/e/a']);
     expect(r.code).toBe(1);
     expect(r.text).toMatch(/human-owned/);
     const dir = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);

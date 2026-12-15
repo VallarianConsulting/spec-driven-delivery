@@ -12,10 +12,10 @@ export const SCRIPT = {
     { name: 'Stripe dashboard', gaps: ['partial refund by amount', 'dispute handling'] },
   ] },
   'evidence-answer': {
-    'f-env': { answerable: true, choice: 'A', evidence: ['.github/workflows/deploy.yml:12 deploys staging first'] },
-    'f-exists': { answerable: true, choice: 'A', evidence: ['rg refund src/ returned 0 hits', 'merged PR search "refund": none'] },
-    'f-adopt': { answerable: true, choice: 'B', evidence: ['app/package.json:14 stripe already a dependency'] },
-    'f-deps': { answerable: true, choice: 'A', evidence: ['src/payments/client.js:40 returns a typed unavailable error'] },
+    'f-env': { answerable: true, choice: 'A', evidence: ['https://example.com/e/deploy deploys staging first'] },
+    'f-exists': { answerable: true, choice: 'A', evidence: ['https://example.com/e/rg returned 0 hits', 'merged PR search "refund": none'] },
+    'f-adopt': { answerable: true, choice: 'B', evidence: ['https://example.com/e/pkg stripe already a dependency'] },
+    'f-deps': { answerable: true, choice: 'A', evidence: ['https://example.com/e/client returns a typed unavailable error'] },
   },
 };
 

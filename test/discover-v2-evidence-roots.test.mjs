@@ -10,9 +10,13 @@ function repo() {
   const root = mkdtempSync(join(tmpdir(), 'ev-'));
   mkdirSync(join(root, 'docs'));
   writeFileSync(join(root, 'docs', 'in-repo-rule.md'), 'x');
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src', 'a.js'), 'x');
   mkdirSync(join(root, 'node_modules'));
   writeFileSync(join(root, 'node_modules', 'hidden.md'), 'x');
-  const rules = mkdtempSync(join(tmpdir(), 'rules-'));
+  // inside the repo (FR-692) but under node_modules, which the plain root search skips
+  const rules = join(root, 'node_modules', 'vendored-rules');
+  mkdirSync(rules);
   writeFileSync(join(rules, NAME), 'rule');
   return { root, rules };
 }
@@ -55,7 +59,7 @@ describe('bare-filename evidence', () => {
   // R: FR-685
   it('paths with a slash and other citations are unchanged', () => {
     const { root } = repo();
-    for (const good of ['src/a.js:1', 'https://example.com/p', 'VAL-123', '#42', 'commit a1b2c3d', 'docs/missing.md']) expect(isCitation(good, { root }), good).toBe(true);
+    for (const good of ['src/a.js:1', 'https://example.com/p', 'VAL-123', '#42', 'commit a1b2c3d', 'docs/in-repo-rule.md']) expect(isCitation(good, { root }), good).toBe(true);
   });
 
   // R: FR-686
