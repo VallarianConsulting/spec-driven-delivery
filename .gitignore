@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets / machine-local state
+.env
+*.local
+
+# OS / logs
+.DS_Store
+*.log
