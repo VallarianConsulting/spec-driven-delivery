@@ -49,9 +49,9 @@ describe("FR-616 — notification plug-ins", () => {
   let env;
   beforeEach(() => {
     env = { ...process.env };
-    process.env.NOTIFY_SMTP_HOST = "smtp.test.internal";
-    process.env.NOTIFY_SMTP_USER = "notify-user";
-    process.env.NOTIFY_SMTP_PASS = "notify-pass";
+    process.env.SPEC_NOTIFY_SMTP_HOST = "smtp.test.internal";
+    process.env.SPEC_NOTIFY_SMTP_USER = "notify-user";
+    process.env.SPEC_NOTIFY_SMTP_PASS = "notify-pass";
   });
   afterEach(() => {
     process.env = env;
@@ -136,9 +136,9 @@ describe("FR-616 — notification plug-ins", () => {
         type: "email",
         to: "ops@test.internal",
         from: "spec-runner@test.internal",
-        hostEnv: "NOTIFY_SMTP_HOST",
-        userEnv: "NOTIFY_SMTP_USER",
-        passEnv: "NOTIFY_SMTP_PASS",
+        hostEnv: "SPEC_NOTIFY_SMTP_HOST",
+        userEnv: "SPEC_NOTIFY_SMTP_USER",
+        passEnv: "SPEC_NOTIFY_SMTP_PASS",
       };
       const notifier = createNotifier({ plugins: buildPlugins([config], f.transports) });
       const r = await notifier.notify("approval-refused", {
@@ -230,9 +230,9 @@ describe("FR-616 — notification plug-ins", () => {
               type: "email",
               to: "ops@test.internal",
               from: "spec-runner@test.internal",
-              hostEnv: "NOTIFY_SMTP_HOST",
-              userEnv: "NOTIFY_SMTP_USER",
-              passEnv: "NOTIFY_SMTP_PASS",
+              hostEnv: "SPEC_NOTIFY_SMTP_HOST",
+              userEnv: "SPEC_NOTIFY_SMTP_USER",
+              passEnv: "SPEC_NOTIFY_SMTP_PASS",
             },
             { type: "stdout" },
           ],
@@ -246,7 +246,7 @@ describe("FR-616 — notification plug-ins", () => {
     });
 
     it("a missing env variable fails that plug-in only", async () => {
-      delete process.env.NOTIFY_SMTP_PASS;
+      delete process.env.SPEC_NOTIFY_SMTP_PASS;
       const f = fakeTransports();
       const notifier = createNotifier({
         plugins: buildPlugins(
@@ -255,9 +255,9 @@ describe("FR-616 — notification plug-ins", () => {
               type: "email",
               to: "ops@test.internal",
               from: "spec-runner@test.internal",
-              hostEnv: "NOTIFY_SMTP_HOST",
-              userEnv: "NOTIFY_SMTP_USER",
-              passEnv: "NOTIFY_SMTP_PASS",
+              hostEnv: "SPEC_NOTIFY_SMTP_HOST",
+              userEnv: "SPEC_NOTIFY_SMTP_USER",
+              passEnv: "SPEC_NOTIFY_SMTP_PASS",
             },
             { type: "stdout" },
           ],
@@ -266,7 +266,7 @@ describe("FR-616 — notification plug-ins", () => {
       });
       const r = await notifier.notify("question", questionPayload);
       expect(r).toMatchObject({ sent: 1, failed: 1 });
-      expect(f.logged.join("\n")).toMatch(/NOTIFY_SMTP_PASS/);
+      expect(f.logged.join("\n")).toMatch(/SPEC_NOTIFY_SMTP_PASS/);
       expect(f.written.join("\n")).toContain("needs you");
     });
 
@@ -293,9 +293,9 @@ describe("FR-616 — notification plug-ins", () => {
       type: "email",
       to: "ops@test.internal",
       from: "spec-runner@test.internal",
-      hostEnv: "NOTIFY_SMTP_HOST",
-      userEnv: "NOTIFY_SMTP_USER",
-      passEnv: "NOTIFY_SMTP_PASS",
+      hostEnv: "SPEC_NOTIFY_SMTP_HOST",
+      userEnv: "SPEC_NOTIFY_SMTP_USER",
+      passEnv: "SPEC_NOTIFY_SMTP_PASS",
     };
 
     it("loads nodemailer through a dynamic import when installed", async () => {
@@ -360,6 +360,91 @@ describe("FR-616 — notification plug-ins", () => {
       expect(r).toMatchObject({ sent: 1, failed: 1 });
       expect(f.logged.join("\n")).toMatch(/install nodemailer/i);
       expect(f.written.join("\n")).toContain("needs you");
+    });
+
+    it("a non-SPEC_ env name is refused: logged, skipped, others run, never throws", async () => {
+      // spec.config.json lives in the repo, so a PR can edit it — a config
+      // could otherwise name AWS_SECRET_ACCESS_KEY as passEnv. Only
+      // /^SPEC_[A-Z0-9_]+$/ env names are allowed (the #56 rule).
+      const f = fakeTransports();
+      const mailed = [];
+      const transports = {
+        stdout: f.transports.stdout,
+        fetch: f.transports.fetch,
+        log: f.transports.log,
+        sendMail: async (options) => {
+          mailed.push(options);
+        },
+      };
+      const notifier = createNotifier({
+        plugins: buildPlugins(
+          [
+            {
+              type: "email",
+              to: "ops@test.internal",
+              from: "spec-runner@test.internal",
+              hostEnv: "AWS_SECRET_ACCESS_KEY", // no SPEC_ prefix — refused
+              userEnv: "SPEC_NOTIFY_SMTP_USER",
+              passEnv: "SPEC_NOTIFY_SMTP_PASS",
+            },
+            { type: "stdout" },
+          ],
+          transports,
+        ),
+      });
+      const r = await notifier.notify("question", questionPayload);
+      expect(r).toMatchObject({ sent: 1, failed: 1 });
+      expect(mailed).toHaveLength(0); // refused BEFORE any send
+      expect(f.logged.join("\n")).toMatch(/SPEC_[A-Z0-9_]+/);
+      expect(f.written.join("\n")).toContain("needs you");
+    });
+
+    it("every one of hostEnv, userEnv, passEnv and portEnv is checked", async () => {
+      for (const field of ["hostEnv", "userEnv", "passEnv", "portEnv"]) {
+        const f = fakeTransports();
+        const mailed = [];
+        const transports = {
+          stdout: f.transports.stdout,
+          fetch: f.transports.fetch,
+          log: f.transports.log,
+          sendMail: async (options) => {
+            mailed.push(options);
+          },
+        };
+        const cfg = {
+          type: "email",
+          to: "ops@test.internal",
+          from: "spec-runner@test.internal",
+          hostEnv: "SPEC_NOTIFY_SMTP_HOST",
+          userEnv: "SPEC_NOTIFY_SMTP_USER",
+          passEnv: "SPEC_NOTIFY_SMTP_PASS",
+          [field]: "lowercase-and-dashes", // invalid in whichever field it sits
+        };
+        const notifier = createNotifier({ plugins: buildPlugins([cfg], transports) });
+        const r = await notifier.notify("question", questionPayload);
+        expect(r, `${field} should be refused`).toMatchObject({ sent: 0, failed: 1 });
+        expect(mailed, `${field} should refuse before sending`).toHaveLength(0);
+        expect(f.logged.join("\n"), `${field} should log the rule`).toMatch(/SPEC_[A-Z0-9_]+/);
+      }
+    });
+
+    it("a valid SPEC_ name passes the check", async () => {
+      const f = fakeTransports();
+      const mailed = [];
+      const transports = {
+        stdout: f.transports.stdout,
+        fetch: f.transports.fetch,
+        log: f.transports.log,
+        sendMail: async (options) => {
+          mailed.push(options);
+        },
+      };
+      const cfg = { ...emailConfig, portEnv: "SPEC_NOTIFY_SMTP_PORT" };
+      const notifier = createNotifier({ plugins: buildPlugins([cfg], transports) });
+      const r = await notifier.notify("question", questionPayload);
+      expect(r).toMatchObject({ sent: 1, failed: 0 });
+      expect(mailed).toHaveLength(1);
+      expect(mailed[0].port).toBe(587); // SPEC_NOTIFY_SMTP_PORT unset -> the default
     });
   });
 

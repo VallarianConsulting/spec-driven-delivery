@@ -139,15 +139,30 @@ function buildOne(entry, transports) {
       return {
         type,
         send: async ({ message }) => {
+          // spec.config.json lives in the repo, so a PR can edit it: a config
+          // could otherwise name AWS_SECRET_ACCESS_KEY as passEnv and ship
+          // that secret to the SMTP host. Only SPEC_-prefixed env names are
+          // allowed — the same rule #56 gave model.mjs (Kira-prime, 2026-12-15).
+          const ENV_NAME_RE = /^SPEC_[A-Z0-9_]+$/;
           const envName = (name) => {
             const key = entry[name];
             if (!key) throw new Error(`email: config lacks "${name}"`);
+            if (!ENV_NAME_RE.test(key)) {
+              throw new Error(
+                `email: ${name} "${key}" must match /^SPEC_[A-Z0-9_]+$/ (e.g. SPEC_NOTIFY_SMTP_HOST) — spec.config.json is repo-editable, so only SPEC_-prefixed env names are allowed`,
+              );
+            }
             const value = process.env[key];
             if (value == null || value === "") {
               throw new Error(`email: environment variable ${key} (from ${name}) is not set`);
             }
             return value;
           };
+          if (entry.portEnv != null && !ENV_NAME_RE.test(String(entry.portEnv))) {
+            throw new Error(
+              `email: portEnv "${entry.portEnv}" must match /^SPEC_[A-Z0-9_]+$/ (e.g. SPEC_NOTIFY_SMTP_PORT) — spec.config.json is repo-editable, so only SPEC_-prefixed env names are allowed`,
+            );
+          }
           const options = {
             host: envName("hostEnv"),
             port: entry.portEnv ? Number(process.env[entry.portEnv] || 587) : 587,
