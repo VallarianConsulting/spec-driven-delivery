@@ -34,6 +34,10 @@ const TASK_RE = /\bT-\d+\b/;
 const APPROVED_RE = /^\s*(?:Status:\s*)?APPROVED\b/m;
 const CLARIFICATION_RE = /\[NEEDS CLARIFICATION/;
 const OPEN_DECISION_RE = /status:?\s*(open|pending|blocked|unresolved)\b/i;
+// A spec may DESCRIBE the marker (`` `[NEEDS CLARIFICATION: ...]` `` in a
+// backtick code span) without carrying an open one. Code spans and fenced
+// blocks are stripped before the marker check; a real marker is prose.
+const stripCode = (t) => String(t).replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
 
 /** Task lines: id + the requirement ids carried on the same line. */
 export function parseTasks(tasksText) {
@@ -121,7 +125,7 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
     if (!APPROVED_RE.test(s.specText)) {
       failures.push({ rule: 'unapproved-spec', message: `${s.name}: spec carries no APPROVED marker.` });
     }
-    if (CLARIFICATION_RE.test(s.specText)) {
+    if (CLARIFICATION_RE.test(stripCode(s.specText))) {
       failures.push({ rule: 'open-clarification', message: `${s.name}: an open [NEEDS CLARIFICATION] marker blocks approval.` });
     }
     for (const line of s.decisionsText.split('\n')) {
