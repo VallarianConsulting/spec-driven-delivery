@@ -386,12 +386,64 @@ export function renderV2(state) {
 }
 
 // ---------------------------------------------------------------------------
+// B4 — the size floor. Tiers: none (one-line fix), paragraph, full (pages).
+// The estimate only sets a FLOOR; going up is free, going below needs a reason.
+// ---------------------------------------------------------------------------
+export const TIERS = ['none', 'paragraph', 'full'];
+const MONEY_IDEA = /\b(pay|payment|payments|paying|billing|price|prices|pricing|charge|charges|invoice|refund|refunds|checkout|stripe|subscription|spend)\b/i;
+const IRREVERSIBLE = /irreversib|cannot be undone|can't be undone|no undo|permanent/i;
+
+export function estimateFloor(state) {
+  const reasons = [];
+  let score = 0;
+  const add = (n, why) => { score += n; reasons.push(`${why} (+${n})`); };
+  const a = (id) => state.answers[id];
+  const keys = (id) => state.meta[id]?.keys || [];
+  const custom = (id) => a(id) !== undefined && keys(id).length === 0;
+
+  if (MONEY_IDEA.test(state.idea || '')) add(3, 'the idea touches money');
+  else if (keys('f-money').includes('C') || (custom('f-money') && !/^no\b/i.test(a('f-money')))) add(3, 'it moves money');
+  else if (keys('f-money').includes('B')) add(1, 'it displays money');
+
+  if (keys('f-data').includes('C') || (custom('f-data') && !/^no\b/i.test(a('f-data')))) add(2, 'secret or regulated data');
+  else if (keys('f-data').includes('B')) add(1, 'personal data');
+
+  if (keys('f-eyes').includes('C')) add(2, 'customer-visible');
+  else if (keys('f-eyes').includes('B') || (custom('f-eyes') && !/^nobody|^no\b/i.test(a('f-eyes')))) add(1, 'user-visible');
+
+  if (keys('f-failure').includes('C') || (custom('f-failure') && IRREVERSIBLE.test(a('f-failure')))) add(2, 'hard to undo');
+
+  for (const id of ['f-env', 'surfaces']) {
+    if (custom(id) || (id === 'surfaces' && a(id))) {
+      const n = String(a(id)).split(/,|;|\band\b/i).map((x) => x.trim()).filter(Boolean).length;
+      if (n >= 3) { add(2, `touches ${n} systems`); break; }
+    }
+  }
+  const words = String(state.idea || '').trim().split(/\s+/).filter(Boolean).length;
+  const tier = score >= 2 ? 'full' : score === 1 ? 'paragraph' : words <= 12 ? 'none' : 'paragraph';
+  return { tier, score, reasons };
+}
+
+export function effectiveTier(state) {
+  return state.tier || estimateFloor(state).tier;
+}
+
+export function setTier(state, tier, reason = null) {
+  if (!TIERS.includes(tier)) throw new Error(`unknown tier "${tier}": use ${TIERS.join(', ')}`);
+  return { ...state, tier, tierReason: reason && String(reason).trim() ? String(reason).trim() : null, log: [...state.log, { ev: 'tier', tier, reason: reason || '' }] };
+}
+
+// ---------------------------------------------------------------------------
 // Approval blockers (grown per gate below)
 // ---------------------------------------------------------------------------
 export function approvalBlockers(state) {
   const blockers = [];
   for (const q of v2Questions(state)) {
     if (q.required && !isAnswered(state, q.id) && !state.contextAnswers.includes(q.id)) blockers.push(`unanswered: ${q.id}`);
+  }
+  const floor = estimateFloor(state);
+  if (TIERS.indexOf(effectiveTier(state)) < TIERS.indexOf(floor.tier) && !state.tierReason) {
+    blockers.push(`tier ${effectiveTier(state)} is below the floor (${floor.tier}: ${floor.reasons.join(', ')}): a written reason is required`);
   }
   const nc = countNeedsClarification(state);
   if (nc) blockers.push(`${nc} [NEEDS CLARIFICATION] marker(s) remain`);
