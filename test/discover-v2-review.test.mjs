@@ -259,7 +259,7 @@ describe('bring your own model (FR-615)', () => {
   // R: FR-615
   it('config selects the openai-compatible provider; the key comes from the env var the config names', async () => {
     const calls = [];
-    const { model } = resolveModel({ env: { SPEC_CLUSTER_KEY: 'sk-secret' }, config: cfg, fetch: okFetch(calls) });
+    const { model } = resolveModel({ env: { SPEC_CLUSTER_KEY: 'sk-secret', SPEC_KEY_HOSTS: 'models.example.com' }, config: cfg, fetch: okFetch(calls) });
     expect(model).toBeInstanceOf(OpenAICompatibleModel);
     const out = await model.run('ambition', { idea: 'x' });
     expect(out.proposals).toHaveLength(5);
