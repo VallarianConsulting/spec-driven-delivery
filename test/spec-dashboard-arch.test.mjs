@@ -129,3 +129,26 @@ describe('stack.json and layout', () => {
     expect(empty.nodes).toEqual([]);
   });
 });
+
+describe('external services', () => {
+  const EXT = { components: [{ id: 'intake', label: 'order intake' }, { id: 'voice-api', label: 'voice api', new: true, external: true }], edges: [['intake', 'voice-api']] };
+
+  // R: FR-666
+  it('the arch-draft prompt asks for the optional external flag, and arch.json keeps it', async () => {
+    expect(SYSTEM_PROMPTS['arch-draft']).toMatch(/external/);
+    const { d, dir } = await dash({ model: new FakeModel({ 'arch-draft': EXT }) });
+    const v = await answer(d, 'fullScope', 'C');
+    expect(JSON.parse(readFileSync(join(dir, 'arch.json'), 'utf8')).components.find((c) => c.id === 'voice-api').external).toBe(true);
+    expect(v.arch.components.find((c) => c.id === 'intake').external).toBe(false);
+    expect(v.arch.layout.nodes.find((n) => n.id === 'voice-api').w).toBe(128);
+    expect(v.arch.layout.nodes.find((n) => n.id === 'intake').w).toBe(200);
+  });
+
+  // R: FR-669
+  it('maps external from stack.json components', async () => {
+    const { d, dir } = await dash();
+    writeFileSync(join(dir, 'stack.json'), JSON.stringify({ components: [{ id: 'a', name: 'API', tool: 'x', reason: 'y' }, { id: 'v', name: 'Voice', tool: 'ElevenLabs', reason: 'z', external: true }], challenge: null }));
+    const v = await view(d);
+    expect(v.arch.components.map((c) => c.external)).toEqual([false, true]);
+  });
+});

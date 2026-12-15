@@ -22,7 +22,7 @@ export function validateArch(r) {
   const comps = [];
   for (const c of r.components) {
     if (!c || typeof c.id !== 'string' || !ID.test(c.id) || typeof c.label !== 'string' || !c.label.trim() || comps.some((x) => x.id === c.id)) return null;
-    comps.push({ id: c.id, label: c.label.trim().slice(0, 60), new: c.new === true });
+    comps.push({ id: c.id, label: c.label.trim().slice(0, 60), new: c.new === true, external: c.external === true });
   }
   const ids = new Set(comps.map((c) => c.id));
   const edges = [];
@@ -55,7 +55,7 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const components = ok.components.map((c) => {
     const isNew = prevIds.size ? !prevIds.has(c.id) : c.new;
     if (!prevIds.has(c.id)) added[c.id] = qid;
-    return { id: c.id, label: c.label, new: isNew, addedBy: added[c.id] || null };
+    return { id: c.id, label: c.label, new: isNew, external: c.external === true, addedBy: added[c.id] || null };
   });
   const arch = { components, edges: ok.edges, addedBy: added, updatedBy: qid, updatedAt: new Date().toISOString() };
   writeFileSync(join(dir, 'arch.json'), JSON.stringify(arch, null, 2) + '\n');
@@ -67,14 +67,14 @@ export function archView(dir, { hasModel, note = null }) {
   const stack = readJson(join(dir, 'stack.json'));
   if (stack && Array.isArray(stack.components) && stack.components.length) {
     const plan = readJson(join(dir, 'plan.json')) || {};
-    const components = stack.components.map((c) => ({ id: c.id, label: c.name || c.id, new: false }));
+    const components = stack.components.map((c) => ({ id: c.id, label: c.name || c.id, new: false, external: c.external === true }));
     const ids = new Set(components.map((c) => c.id));
     const edges = (plan.connections || []).filter((c) => ids.has(c.from) && ids.has(c.to)).map((c) => [c.from, c.to]);
     return { source: 'stack', status: 'ok', components, edges, note: null };
   }
   const a = readArch(dir);
   if (a) {
-    return { source: hasModel ? 'model' : 'cache', status: 'ok', components: a.components.map((c) => ({ id: c.id, label: c.label, new: !!c.new, addedBy: c.addedBy || null })), edges: a.edges || [], note: note || (hasModel ? null : NO_MODEL_MESSAGE) };
+    return { source: hasModel ? 'model' : 'cache', status: 'ok', components: a.components.map((c) => ({ id: c.id, label: c.label, new: !!c.new, external: c.external === true, addedBy: c.addedBy || null })), edges: a.edges || [], note: note || (hasModel ? null : NO_MODEL_MESSAGE) };
   }
   if (!hasModel) return { source: 'none', status: 'no-model', components: [], edges: [], note: NO_MODEL_MESSAGE };
   return { source: 'none', status: 'empty', components: [], edges: [], note: note || 'the diagram is drawn after the first answer' };

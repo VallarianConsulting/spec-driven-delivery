@@ -63,8 +63,8 @@ SYSTEM['stack-challenge'] = [
 // Stage 3 prompt: the dashboard's architecture diagram, redrawn after every answer.
 SYSTEM['arch-draft'] = [
   'You draw the architecture of a software idea from its spec so far. The input holds the idea, the answers given so far and the previous diagram (if any).',
-  'Reply with ONE JSON object and nothing else: {"components":[{"id":"lowercase-dash-id","label":"short lowercase name","new":true}],"edges":[["from id","to id"]]}.',
-  'Rules: only components the answers actually call for; never invent a component the spec does not imply; keep the ids of the previous diagram stable; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
+  'Reply with ONE JSON object and nothing else: {"components":[{"id":"lowercase-dash-id","label":"short lowercase name","new":true,"external":true}],"edges":[["from id","to id"]]}.',
+  'Rules: only components the answers actually call for; never invent a component the spec does not imply; keep the ids of the previous diagram stable; set "external":true only on an outside service the system calls but does not build (a voice API, a copy bot), and leave it out otherwise; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
 ].join('\n');
 
 const MAX_TOKENS = { plan: 6000, 'stack-challenge': 3000 };
