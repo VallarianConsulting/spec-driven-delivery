@@ -76,3 +76,5 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
 - Id blocks: FR ids are unique repo-wide, blocked per spec — spec 001 owns
   FR-0xx, spec 002 owns FR-1xx. `duplicate-requirement` (FR-013) is the guard
   when the convention breaks.
+
+Note: [NEEDS CLARIFICATION: fixture proof] — this line proves the gate red.
