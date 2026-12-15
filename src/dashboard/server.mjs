@@ -153,15 +153,21 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
 
       // 3. Token on everything else: the header, or the same-origin cookie the page load sets. A token in the
       //    query is accepted only to open the page once, which then swaps it for the cookie.
-      const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith('spec_token='))?.slice(11);
-      const viaQuery = method === 'GET' && p === '/';
-      const given = req.headers['x-spec-token'] ?? cookie ?? (viaQuery ? url.searchParams.get('t') : null);
-      const fromQuery = req.headers['x-spec-token'] === undefined && cookie === undefined && viaQuery;
-      if (!given || !same(given, token)) return fail(res, 401, 'missing or wrong token');
+      //    Cookies are not scoped by port, so another localhost service (or a second dashboard) sees this one and can
+      //    set it: the name carries the port and only that name is read, and a value that does not match is simply
+      //    not a credential (it never shadows a valid query token). The __Host- prefix would be the stricter fix, but
+      //    it requires Secure, which plain-http loopback cannot use.
+      const cookieName = `spec_token_${boundPort}`;
+      const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
+      const viaQuery = method === 'GET' && p === '/' ? url.searchParams.get('t') : null;
+      const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
+      const okCookie = cookie !== undefined && same(cookie, token);
+      const okQuery = viaQuery !== null && same(viaQuery, token);
+      if (!okHeader && !okCookie && !okQuery) return fail(res, 401, 'missing or wrong token');
 
       if (method === 'GET' && p === '/') {
         const html = readFileSync(join(PUBLIC, 'index.html'), 'utf8');
-        return send(res, 200, html, 'text/html; charset=utf-8', fromQuery || cookie === undefined ? { 'set-cookie': `spec_token=${token}; Path=/; HttpOnly; SameSite=Strict` } : {});
+        return send(res, 200, html, 'text/html; charset=utf-8', okQuery && !okCookie ? { 'set-cookie': `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict` } : {});
       }
       if (method === 'GET' && p === '/api/view') return send(res, 200, await view());
       if (method === 'GET' && p === '/api/events') {

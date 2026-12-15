@@ -121,14 +121,33 @@ describe('token cookie', () => {
   // R: FR-681
   it('the cookie alone authenticates the page, the API and the event stream; a query token does not open the stream', async () => {
     const { d } = await dash();
-    const cookie = `spec_token=${d.token}`;
+    const cookie = `spec_token_${d.port}=${d.token}`;
     expect((await req(d.port, { path: '/', headers: { cookie } })).status).toBe(200);
     expect((await req(d.port, { path: '/api/view', headers: { cookie } })).status).toBe(200);
     expect((await events(d, { cookie })).statusCode).toBe(200);
-    expect((await req(d.port, { path: '/api/view', headers: { cookie: 'spec_token=wrong' } })).status).toBe(401);
+    expect((await req(d.port, { path: '/api/view', headers: { cookie: `spec_token_${d.port}=wrong` } })).status).toBe(401);
     expect((await req(d.port, { path: `/api/events?t=${d.token}` })).status).toBe(401);
     expect((await req(d.port, { path: `/api/view?t=${d.token}` })).status).toBe(401);
     const post = await req(d.port, { method: 'POST', path: '/api/skip', headers: { cookie, 'content-type': 'application/json' }, body: { qid: 'fullScope' } });
     expect(post.status).toBe(403); // a cookie never lets a state change skip the Origin check
+  });
+
+  // R: FR-681
+  it('the cookie is named for the port; a wrong value or another port\'s name is no credential and never shadows a query token', async () => {
+    const { d } = await dash();
+    const d2 = (await dash()).d;
+    const c = [].concat((await req(d.port, { path: `/?t=${d.token}` })).headers['set-cookie']).join(';');
+    expect(c).toContain(`spec_token_${d.port}=`);
+    expect((await req(d.port, { path: '/api/view', headers: { cookie: `spec_token_${d.port}=${'x'.repeat(d.token.length)}` } })).status).toBe(401);
+    expect((await req(d.port, { path: '/api/view', headers: { cookie: `spec_token_${d2.port}=${d.token}` } })).status).toBe(401);
+    expect((await req(d.port, { path: '/api/view', headers: { cookie: `spec_token=${d.token}` } })).status).toBe(401);
+    // a bad cookie does not block a valid query token on the page load, and the good cookie replaces it
+    const r = await req(d.port, { path: `/?t=${d.token}`, headers: { cookie: `spec_token_${d.port}=bad` } });
+    expect(r.status).toBe(200);
+    expect([].concat(r.headers['set-cookie']).join(';')).toContain(d.token);
+    // two dashboards do not accept each other's tokens, by header, cookie or query
+    expect((await req(d2.port, { path: '/api/view', headers: { 'x-spec-token': d.token } })).status).toBe(401);
+    expect((await req(d2.port, { path: '/api/view', headers: { cookie: `spec_token_${d2.port}=${d.token}` } })).status).toBe(401);
+    expect((await req(d2.port, { path: `/?t=${d.token}` })).status).toBe(401);
   });
 });
