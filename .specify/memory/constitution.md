@@ -14,11 +14,13 @@ thing. A suppression stays only where its comment names the specific reason. The
 suite runs green in CI on every pull request.
 
 ### II. Spec Traceability (NON-NEGOTIABLE)
-Nothing lands without a chain: requirement id (R-#) in an approved spec → task id (T-#)
-in tasks.md → commit trailer (`Task: T-#`) → a test tagged with the R-#. CI fails a pull
-request whose commits or tasks do not map to an approved spec; fails if the spec lacks the
-approval marker; fails on a task with no requirement; and fails on a requirement with no
-test. Each failure mode is proven red with a fixture pull request, then proven green.
+Nothing lands without a chain: requirement id (FR-###) in an approved spec → task id (T-###)
+in tasks.md → commit trailer (`Task: T-###`) → a test tagged `R: FR-###`. Requirements are
+EARS statements derived from the discovery answers, FR numbering is stable (never renumber,
+only add), and the spec declares its area in frontmatter `paths:`. CI fails a pull request
+whose commits or tasks do not map to an approved spec; fails if the spec lacks the approval
+marker; fails on a task with no requirement; and fails on a requirement with no test. Each
+failure mode is proven red with a fixture pull request, then proven green.
 
 ### III. Human Approval Gates (NON-NEGOTIABLE)
 No work proceeds on an unapproved spec. The discovery agent interviews the product owner
