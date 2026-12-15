@@ -1,6 +1,6 @@
 # Tasks: discovery agent (VAL-1419, Principle III)
 
-- [ ] T-101 (FR-101, FR-102, FR-103, FR-104) discovery engine — src/discover/engine.mjs + test/discover.test.mjs, test-first (red proven on the missing-module import, then green)
-- [ ] T-102 (FR-105, FR-106) three-layer question design — question packs (src/discover/packs/) + project-context skip, test/discover-layers.test.mjs
-- [ ] T-103 (FR-107, FR-108, FR-109) approval block + size gate + bugfix path — [NEEDS CLARIFICATION] blocks approval, tiny routes to bugfix, test/discover-layers.test.mjs
-- [ ] T-104 (FR-110, FR-111, FR-112, FR-113) locked id format emission — FR-### EARS derivation, stable numbering, frontmatter paths:, test/discover-format.test.mjs
+- [ ] T-101 (FR-101, FR-102, FR-103, FR-104, FR-105, FR-106, FR-107, FR-108, FR-109, FR-110, FR-111, FR-112, FR-113) discovery engine — src/discover/engine.mjs + test/discover.test.mjs, test-first (red proven on the missing-module import, then green). FR-105..113 folded in 2026-12-15 per Kira-prime's T-402 ruling pattern — see T-102..T-104 below.
+- [x] T-102 (FR-105, FR-106) MERGED INTO T-101 — three-layer question design. The work landed in the pilot commits (a48374d) before the Task-trailer convention existed; the trace-visible landing of spec 002 is T-101's trailered commits (e11415d approval, 1054dc7 retag of test/discover-layers.test.mjs). Kira-prime ruling 2026-12-15: tasks can change, approved FRs cannot — fold into the task whose commits carry the landing, never rewrite commits.
+- [x] T-103 (FR-107, FR-108, FR-109) MERGED INTO T-101 — approval block + size gate + bugfix path. Same reason as T-102: built in a48374d/f73f2e2 pre-trailer; T-101's trailered commits are the trace-visible landing.
+- [x] T-104 (FR-110, FR-111, FR-112, FR-113) MERGED INTO T-101 — locked id format emission. Same reason as T-102: built pre-trailer; the retag of test/discover-format.test.mjs (1054dc7, Task: T-101) is in the landing.

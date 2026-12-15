@@ -17,7 +17,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkTraceability } from '../../src/trace/check.mjs';
+import { checkTraceability, parseTasks } from '../../src/trace/check.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, dflt = null) => {
@@ -65,6 +65,7 @@ const isTestFile = (rel) =>
 const SKIP = new Set(['.git', 'node_modules', '.specify', 'fixtures', 'dist', 'build', '__pycache__']);
 
 const testTags = [];
+const testsByFr = new Map(); // FR id -> test file paths carrying its tag (spec 005 FR-017)
 const walk = (dir) => {
   for (const entry of readdirSync(dir)) {
     if (SKIP.has(entry)) continue;
@@ -73,7 +74,10 @@ const walk = (dir) => {
     if (statSync(abs).isDirectory()) { walk(abs); continue; }
     if (!isTestFile(rel)) continue;
     const text = readFileSync(abs, 'utf8');
-    for (const m of text.matchAll(/\bR:\s*(FR-\d+)\b/g)) testTags.push(m[1]);
+    for (const m of text.matchAll(/\bR:\s*(FR-\d+)\b/g)) {
+      testTags.push(m[1]);
+      testsByFr.set(m[1], [...(testsByFr.get(m[1]) || []), rel]);
+    }
   }
 };
 walk(repo);
@@ -92,7 +96,7 @@ for (const rec of log.split('\x00')) {
   const [sha, parents, ...rest] = rec.split('\x1f');
   const msg = rest.join('\x1f');
   const t = msg.match(TRAILER_RE);
-  commits.push({ sha: sha.trim(), parents: (parents || '').trim(), taskTrailer: t ? t[1] : null });
+  commits.push({ sha: sha.trim(), parents: (parents || '').trim(), subject: msg.split('\n')[0].trim(), taskTrailer: t ? t[1] : null });
 }
 
 // Source 2: the paths each commit touched — a 40-hex line is a sha header and the
@@ -170,6 +174,81 @@ try {
 
 // -- run ---------------------------------------------------------------------------------
 const result = checkTraceability({ specs, commits, testTags, changedFiles });
+
+// -- FR-017 (spec 005): the derived dashboard block ----------------------------------------
+// Everything the trace dashboard renders, derived here from the same repo data the check
+// consumes — specs with their approval facts, requirements with EARS text and their
+// tasks/commits/tests, and the counts. Nothing hand-typed. The issue-sync mapping is read
+// read-only from .sync/issues.json when it exists (no link when absent, never a guess).
+const APPROVED_LINE_RE = /APPROVED:\s*([^\n]+?)\s*(\d{4}-\d{2}-\d{2})/;
+const DEFINITION_LINE_RE = /^\s*[-*]*\s*\*{0,2}(FR-\d+)\*{0,2}\s*:\s*(.+)$/gm;
+const OPEN_DECISION_COUNT_RE = /status:?\s*(open|pending|blocked|unresolved)\b/gi;
+
+const issueMap = new Map();
+const issueMapFile = join(repo, '.sync', 'issues.json');
+if (existsSync(issueMapFile)) {
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(readFileSync(issueMapFile, 'utf8')))) issueMap.set(k, v);
+  } catch { /* malformed mapping: no links, never a crash */ }
+}
+
+const dashSpecs = [];
+const dashTasks = [];
+const dashReqs = [];
+const seenFr = new Set();
+for (const s of specs) {
+  const specText = String(s.specText || '');
+  const approved = /^\s*(?:Status:\s*)?APPROVED\b/m.test(specText);
+  let approver = null;
+  let approverRole = null;
+  let approvedAt = null;
+  const al = specText.match(APPROVED_LINE_RE);
+  if (al) {
+    approver = al[1].replace(/\s*\([^)]*\)\s*$/, '').trim() || null;
+    const role = al[1].match(/\(([^)]+)\)/);
+    approverRole = role ? role[1].trim() : null;
+    approvedAt = al[2];
+  }
+  dashSpecs.push({
+    name: s.name,
+    approved,
+    approver,
+    approverRole,
+    approvedAt,
+    openQuestions: (String(s.decisionsText || '').match(OPEN_DECISION_COUNT_RE) || []).length,
+  });
+  for (const t of parseTasks(s.tasksText)) dashTasks.push({ id: t.id, requirements: t.requirements, specName: s.name });
+  for (const m of specText.matchAll(DEFINITION_LINE_RE)) {
+    const [, id, ears] = m;
+    if (seenFr.has(id)) continue;
+    seenFr.add(id);
+    const frTasks = dashTasks.filter((t) => t.specName === s.name && t.requirements.includes(id)).map((t) => t.id);
+    dashReqs.push({
+      id,
+      ears: ears.trim(),
+      specName: s.name,
+      tasks: frTasks,
+      commits: commits
+        .filter((c) => c.taskTrailer && frTasks.includes(c.taskTrailer))
+        .map((c) => ({ sha: c.sha, subject: c.subject })),
+      testTag: testTags.includes(id),
+      tests: testsByFr.get(id) || [],
+      issues: issueMap.has(id) ? [issueMap.get(id)] : [],
+    });
+  }
+}
+result.dashboard = {
+  counts: {
+    specs: dashSpecs.length,
+    requirements: dashReqs.length,
+    tasks: dashTasks.length,
+    tests: new Set(testTags).size,
+  },
+  specs: dashSpecs,
+  tasks: dashTasks,
+  testTags: [...new Set(testTags)],
+  requirements: dashReqs,
+};
 
 const reportOut = opt('report-out');
 const jsonOut = opt('json-out');

@@ -85,6 +85,12 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
   `docs/` directory WITHOUT a documentation extension (e.g. `docs/notes.js`) is
   code, not documentation (Kira-prime, 2026-12-15; extension rule by Cyber,
   2026-12-15).
+- **FR-017**: While the trace system is active, when the collector writes its
+  `--json-out`, it shall include a derived dashboard block — per-spec approval
+  facts (approver line, date, open-question count), each requirement's EARS text
+  with its tasks, commits and test tags, and the counts of specs, requirements,
+  tasks and tests — all derived from the same repo data the check consumes,
+  nothing hand-typed (spec 005, Kira-prime, 2026-12-15).
 
 ## Conventions the pipeline must follow (agreed with Archie, 2026-12-15)
 

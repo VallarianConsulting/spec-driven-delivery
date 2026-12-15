@@ -111,6 +111,16 @@ until a human writes the APPROVED marker. Approval also stays blocked while any
 - A live Claude Code session. The hook, subagents, and skills are unit-tested; driving the
   whole pack in a real session is part of the pilot.
 
+## Known limits
+
+- **A spec added mid-PR exempts that PR's earlier commits (FR-015).** The trace
+  gate's pre-activation exemption keys on the first commit in the PR's range that
+  added a spec file: that PR's earlier commits are exempt from the `Task: T-###`
+  trailer rule. This is by design — the gate cannot demand trailers retroactively
+  for work done before any spec existed — and it is reviewer-visible: the rule is
+  stated in spec 001 (FR-015) and proven by fixture-repo tests, so a reviewer can
+  see exactly what the gate exempts and why.
+
 ## Layout
 
 - `src/discover/` — the discovery engine: interview state machine, size gate, question
@@ -119,6 +129,8 @@ until a human writes the APPROVED marker. Approval also stays blocked while any
 - `src/sync/` — the issue sync: tasks and pull requests to GitHub Issues, and a Jira Cloud
   adapter, with its CLI.
 - `src/trace/` and `scripts/trace/` — the traceability collector and checker.
+- `scripts/dashboard/` and `.github/workflows/dashboard.yml` — the trace dashboard:
+  generator, CI-result fetcher, one-command installer, and the workflow that refreshes it.
 - `.github/workflows/trace.yml` — the traceability CI gate.
 - `specs/` — approved specs (001 traceability, 002 discovery, 003 issue sync, 004 Claude
   pack), each with its tasks and open decisions.
@@ -127,3 +139,27 @@ until a human writes the APPROVED marker. Approval also stays blocked while any
   `/speckit-*` skills, `discover`, and `trace-check`), and `settings.json`.
 - `.specify/` — Spec Kit artifacts, including `memory/constitution.md`.
 - `test/` — the discovery, traceability, issue-sync, and Claude-pack suites.
+## The trace dashboard
+
+A live status page for the delivery chain: every approved spec, every requirement in EARS
+with its task, commit, and proving test — plus the gate log showing the blocked runs and
+why. Every value is generated from the collector's JSON, nothing hand-typed; it is
+reduced-motion safe, WCAG AA, and carries no runtime dependencies.
+
+Install it into a repo with one command:
+
+    node scripts/dashboard/install.mjs
+
+That writes `.github/workflows/dashboard.yml` and `docs/dashboard/README.md`, and lists
+both. The workflow regenerates the page on every merge to main, daily regardless, and on
+demand — it never commits to main. The copy under `docs/dashboard/` is a snapshot with its
+own "as of" date, refreshed in normal PRs (see that README).
+
+Buyer settings: `--approver-display role` shows the approver's role label instead of their
+handle; set the repository variable `PAGES_ENABLED=true` to publish the page to GitHub
+Pages.
+
+### Support
+
+Something wrong with the dashboard? Open an issue on this public repo — that is the
+bug-report path, and we answer within 2 business days.
