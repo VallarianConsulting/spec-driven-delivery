@@ -103,5 +103,5 @@ Stage 1 covers B1-B5 and B8 plus the CLI verbs. The dashboard, the MCP connector
 Picking the first Vallarian package to build through it (happens after proof of done, per Eric). Hosted/multi-tenant SaaS version.
 
 ## Decisions (closed 2026-12-15, Kira-prime)
-- Models: the lead agent and the ambition agent both default to `claude-sonnet-5-5`, overridable per run with `SPEC_MODEL`. Cost cap per spec run is a config setting (`max_cost_usd`, default 2.00); a run that would pass it stops and asks a human. The cap is built in stage 2.
+- Models: the suggested default is Fable (`claude-fable-5-2`, overridable per run with `SPEC_MODEL`); any provider works through config (`model.provider`: `anthropic` or `openai-compatible` with `model.base_url`, `model.name` and `model.api_key_env`); Vallarian internal runs use our own cluster. Cost cap per spec run is a config setting (`max_cost_usd`, default 2.00) beside `max_model_calls` (default 60); a run that would pass either stops and asks a human.
 - Dashboard state: plain files under specs/NNN-slug/ only (diffable, no extra service); the dashboard reads them.
