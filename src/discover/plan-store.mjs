@@ -13,3 +13,4 @@ export function writePlanFiles(dir, state) {
   writeFileSync(join(dir, 'diagram.mmd'), renderDiagram(state.plan));
   return true;
 }
+// plan.md is rewritten from state on every write, so it never drifts from state.json.
