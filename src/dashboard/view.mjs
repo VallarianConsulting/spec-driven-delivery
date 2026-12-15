@@ -19,7 +19,7 @@ export function pickQuestion(state) {
     options: q.options.map((o) => ({ key: o.key, text: o.text })),
     recommended: q.recommended, reason: String(q.reason || '').replace(/^because\s+/i, ''),
     index: all.filter((x) => x.id in state.answers).length + 1, total: all.length,
-    skipped: skipped.includes(q.id),
+    skipped: skipped.includes(q.id), generic: !!q.generic,
   };
 }
 

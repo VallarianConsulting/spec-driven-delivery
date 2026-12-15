@@ -67,7 +67,14 @@ SYSTEM['arch-draft'] = [
   'Rules: only components the answers actually call for; never invent a component the spec does not imply; keep the ids of the previous diagram stable; set "external":true only on an outside service the system calls but does not build (a voice API, a copy bot), and leave it out otherwise; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
 ].join('\n');
 
-const MAX_TOKENS = { plan: 6000, 'stack-challenge': 3000 };
+// Concrete options for one scoping question (FR-682). The engine validates the reply (FR-683).
+SYSTEM.options = [
+  'You write the answer choices for ONE scoping question about a specific software idea. The input holds the idea, the question and the answers given so far.',
+  'Reply with ONE JSON object and nothing else: {"options":["...","...","..."],"recommended":"A|B|C","reason":"one line"}.',
+  'Rules: exactly three options (A, B, C in order), each a concrete answer to THIS question for THIS idea, naming real things from the idea, never generic filler such as "as written", "narrower" or "broader"; the three must differ in substance, not wording; each at most 240 characters, plain text; "recommended" is the one letter you would pick; "reason" is one line, at most 240 characters, saying why that one fits this idea.',
+].join('\n');
+
+const MAX_TOKENS = { plan: 6000, 'stack-challenge': 3000, options: 800 };
 export const SYSTEM_PROMPTS = SYSTEM;
 
 export const DEFAULT_TIMEOUT_MS = 60000;

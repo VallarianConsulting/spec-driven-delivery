@@ -86,6 +86,7 @@
       sec.append(
         el('div', `font-family: ${MONO}; font-size: 12px; color: #E3A73B; letter-spacing: 0.04em`, { 'data-needs-you': true }, `NEEDS YOU · ${q.id} · ${q.index}/${q.total}`),
         el('h1', 'margin: 0; font-size: 19px; line-height: 1.35; font-weight: 600', null, q.prompt),
+        ...(q.generic ? [el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, { 'data-generic': true }, v.hasModel === false ? '(generic options: no model configured)' : '(generic options)')] : []),
         ...q.options.map((o) => optionButton(q, o)));
       const input = el('input', `font-family: ${MONO}; font-size: 13px; padding: 11px 12px; border-radius: 8px; border: 1px solid #262D37; background: #0B0E12; color: #E6EAF0; min-height: 44px; box-sizing: border-box`, { id: 'custom', type: 'text', placeholder: 'answer…', autocomplete: 'off' });
       input.value = ui.custom;

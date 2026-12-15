@@ -14,7 +14,7 @@ export const SCRIPT = {
   'evidence-answer': {
     'f-env': { answerable: true, choice: 'A', evidence: ['.github/workflows/deploy.yml:12 deploys staging first'] },
     'f-exists': { answerable: true, choice: 'A', evidence: ['rg refund src/ returned 0 hits', 'merged PR search "refund": none'] },
-    'f-adopt': { answerable: true, choice: 'B', evidence: ['package.json:14 stripe already a dependency'] },
+    'f-adopt': { answerable: true, choice: 'B', evidence: ['app/package.json:14 stripe already a dependency'] },
     'f-deps': { answerable: true, choice: 'A', evidence: ['src/payments/client.js:40 returns a typed unavailable error'] },
   },
 };

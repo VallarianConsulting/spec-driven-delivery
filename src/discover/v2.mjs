@@ -15,6 +15,8 @@ import {
   renderSpec,
   QUESTION_BANK,
 } from './engine.mjs';
+import { readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseAnswer } from './answer-format.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 
@@ -143,9 +145,54 @@ function genericOptions(q, idea) {
   };
 }
 
+// FR-682: the core questions whose options a model writes for the idea. Forced questions keep fixed ones.
+export const OPTION_IDS = ['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'trigger', 'definitionOfWorking', 'constraints', 'outOfScope', 'surfaces'];
+const OPTION_MAX = 240;
+
+// Plain text only: no control or bidi characters, no angle brackets, one line.
+const plain = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+
+// Returns { options, recommended, reason } or null when the reply is not the exact shape.
+export function validateOptionsReply(r) {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.options) || r.options.length !== 3) return null;
+  const objs = r.options.map((o) => (o && typeof o === 'object' ? o : { text: o }));
+  const texts = objs.map((o) => (typeof o.text === 'string' ? plain(o.text) : ''));
+  if (texts.some((t) => !t || t.length > OPTION_MAX)) return null;
+  let rec = r.recommended;
+  if (rec === undefined || rec === null) {
+    const flagged = objs.map((o, i) => (o.recommended === true ? 'ABC'[i] : null)).filter(Boolean);
+    if (flagged.length !== 1) return null;
+    rec = flagged[0];
+  }
+  if (typeof rec !== 'string' || !['A', 'B', 'C'].includes(rec.trim().toUpperCase())) return null;
+  const reason = typeof r.reason === 'string' ? plain(r.reason) : '';
+  if (!reason || reason.length > OPTION_MAX) return null;
+  return { options: texts.map((text, i) => ({ key: 'ABC'[i], text })), recommended: rec.trim().toUpperCase(), reason };
+}
+
+// FR-682, FR-683: ask the model for idea-specific options for one question, once. Accepted options are
+// cached in state.optionsCache; anything else leaves the generic options in place and caches nothing.
+export async function ensureOptions(state, model, budget, qid) {
+  if (!model || !OPTION_IDS.includes(qid) || state.optionsCache?.[qid]) return { state, events: [] };
+  const q = findQuestion(state, qid);
+  if (!q) return { state, events: [] };
+  let m;
+  try {
+    m = await metered(state, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: state.answers }, budget);
+  } catch (e) {
+    if (e instanceof BudgetError) return { state, events: [{ type: 'budget', qid, message: e.message }] };
+    throw e;
+  }
+  if (m.err) return { state: m.state, events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
+  const v = validateOptionsReply(m.result);
+  if (!v) return { state: m.state, events: [{ type: 'options-invalid', qid, message: 'the model reply was not exactly three usable options with one recommended; generic options stay' }] };
+  return { state: { ...m.state, optionsCache: { ...(m.state.optionsCache || {}), [qid]: v } }, events: [{ type: 'options-generated', qid }] };
+}
+
 export function decorate(q, state) {
   if (q.options) return q;
-  const base = { ...q, ...genericOptions(q, state.idea || 'this idea') };
+  const cached = OPTION_IDS.includes(q.id) ? state.optionsCache?.[q.id] : null;
+  const base = { ...q, ...(cached || { ...genericOptions(q, state.idea || 'this idea'), generic: true }) };
   base.owner = base.owner || (HUMAN_CORE.has(q.id) || q.group === 'pack' ? 'human' : 'evidence');
   base.required = q.required ?? (REQUIRED_CORE.includes(q.id) || q.group === 'pack');
   return base;
@@ -321,16 +368,42 @@ const CITE = [
   /^[\w.-]{2,}\/[\w./#:-]*$/,
   /^[\w./-]*\w{2,}\.[A-Za-z][A-Za-z0-9]{1,5}(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/,
 ];
-export function isCitation(e) {
-  return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;.]+$/g, (m) => (/^\.+$/.test(m) ? '' : m.replace(/[.]/g, '')))).some((t) => t && CITE.some((re) => re.test(t)));
+// A bare rule or doc file name (no slash) is only a citation when the file exists: under the
+// repo root, or under a directory the config lists in `evidence_roots` (FR-685, FR-686).
+const BARE_DOC = /^([A-Za-z0-9][\w.-]*\.(?:md|mjs|json))(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/i;
+const SKIP_DIRS = new Set(['node_modules', '.git']);
+function findFile(dir, name, depth, budget) {
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+  for (const d of entries) {
+    if (--budget.n < 0) return false;
+    if (d.name === name && d.isFile()) return true;
+  }
+  if (depth <= 0) return false;
+  for (const d of entries) if (d.isDirectory() && !SKIP_DIRS.has(d.name) && findFile(join(dir, d.name), name, depth - 1, budget)) return true;
+  return false;
+}
+function bareFileExists(name, { root = process.cwd(), evidenceRoots = [] } = {}) {
+  const budget = { n: 50000 };
+  const dirs = [resolve(root), ...(Array.isArray(evidenceRoots) ? evidenceRoots : []).filter((d) => typeof d === 'string' && d).map((d) => resolve(root, d))];
+  return dirs.some((d) => findFile(d, name, 8, budget));
 }
 
-export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } = {}) {
+export function isCitation(e, opts = {}) {
+  return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;.]+$/g, (m) => (/^\.+$/.test(m) ? '' : m.replace(/[.]/g, '')))).some((t) => {
+    if (!t) return false;
+    const bare = BARE_DOC.exec(t.replace(/^[("'`]+|[)"'`,;]+$/g, ''));
+    if (bare) return bareFileExists(bare[1], opts);
+    return CITE.some((re) => re.test(t));
+  });
+}
+
+export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots } = {}) {
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
   if (by === 'agent') {
     if (state.answerMode !== 'agent' && q.owner === 'human') throw new OwnershipError(qid, state);
-    if (!(Array.isArray(evidence) && evidence.some(isCitation))) throw new NoEvidenceError(qid, state);
+    if (!(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
   }
   const parsed = parseAnswer(q, input);
   if (q.group === 'probe' && parsed.kind === 'custom' && parsed.text.split(/\s+/).filter(Boolean).length < 4) {
@@ -397,18 +470,23 @@ export async function metered(state, model, task, input, budget) {
   return { state: { ...state, usage }, result, err };
 }
 
-export async function autoAnswer(state, model, budget) {
+export async function autoAnswer(state, model, budget, { root, evidenceRoots } = {}) {
   const events = [];
   let cur = state;
   for (let guard = 0; guard < 500; guard++) {
     const item = nextItem(cur);
     if (item.kind !== 'question' || item.route !== 'agent') break;
-    const q = item.q;
+    let q = item.q;
     const decline = (type, why) => {
       events.push({ type, qid: q.id, message: why });
       cur = { ...cur, agentDeclined: [...(cur.agentDeclined || []), q.id], log: [...cur.log, { ev: type, qid: q.id, why }] };
     };
     if (!model) { decline('skipped', NO_MODEL_MESSAGE); continue; }
+    if (OPTION_IDS.includes(q.id)) {
+      // FR-690: the agent picks from the tailored options too; a failed options call leaves the generic ones.
+      cur = (await ensureOptions(cur, model, budget, q.id)).state;
+      q = findQuestion(cur, q.id) || q;
+    }
     let m;
     try {
       m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
@@ -421,9 +499,9 @@ export async function autoAnswer(state, model, budget) {
     const r = m.result;
     if (!r || !r.answerable) { decline('agent-declined', 'could not prove an answer from evidence'); continue; }
     const ev = (r.evidence || []).filter((e) => String(e).trim());
-    if (!ev.some(isCitation)) { decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue; }
+    if (!ev.some((x) => isCitation(x, { root, evidenceRoots }))) { decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue; }
     try {
-      cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev });
+      cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev, root, evidenceRoots });
     } catch (e) {
       if (!(e instanceof RefusalError)) throw e;
       cur = { ...e.state, agentDeclined: [...(e.state.agentDeclined || []), q.id] };

@@ -22,7 +22,7 @@ import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
-  startSpec, nextItem, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
+  startSpec, nextItem, ensureOptions, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
   RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
@@ -139,7 +139,7 @@ export async function main(argv, opts = {}) {
         let state = loadState(dir);
         if (state.answerMode !== 'human') {
           const { model: m, note } = model();
-          const r = await autoAnswer(state, m, budget());
+          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: config().evidence_roots });
           state = r.state;
           for (const e of r.events) {
             if (e.type === 'agent-answered') out(`[agent] ${e.qid} answered by agent, because: ${e.evidence.join('; ')}`);
@@ -150,9 +150,21 @@ export async function main(argv, opts = {}) {
           if (note && !r.events.length) err(`!! evidence answering ${note}`);
           saveState(dir, state);
         }
-        const item = nextItem(state);
+        let item = nextItem(state);
+        let noModel = true;
         if (item.kind === 'question') {
-          out(`\n${renderQuestion(item.q)}\n`);
+          let m = null;
+          try { m = model().model; } catch (e) { err(`!! options: ${e.message}`); }
+          noModel = !m;
+          if (m && OPTION_IDS.includes(item.q.id)) {
+            // FR-682: idea-specific options from the model, once per question, cached in state.
+            const r = await ensureOptions(state, m, budget(), item.q.id);
+            for (const e of r.events) if (e.type !== 'options-generated') err(`!! [${e.qid}] ${e.type}: ${e.message}; the generic options stay`);
+            if (r.state !== state) { state = r.state; saveState(dir, state); item = nextItem(state); }
+          }
+        }
+        if (item.kind === 'question') {
+          out(`\n${renderQuestion(item.q, { noModel })}\n`);
           out(`Answer with: spec answer ${item.q.id} <A|B|C|recommended|"free text">`);
           await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
           return 0;
@@ -175,7 +187,7 @@ export async function main(argv, opts = {}) {
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
         let after;
         try {
-          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence });
+          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: config().evidence_roots });
         } catch (e) {
           if (e instanceof RefusalError) saveState(dir, e.state); // the refusal is logged (FR-604)
           throw e;

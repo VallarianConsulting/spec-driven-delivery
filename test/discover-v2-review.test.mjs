@@ -228,7 +228,7 @@ describe('model limits (FR-615)', () => {
     const s0 = startSpec({ idea, answerMode: 'agent' });
     // $3/Mtok in, $15/Mtok out: 10000 in + 1000 out = $0.045 a call
     const r = await autoAnswer(s0, m, { maxCalls: 60, maxCostUsd: 0.05, pricing: { in: 3, out: 15 } });
-    expect(m.calls.length).toBe(1);
+    expect(m.calls.filter((c) => c.task === 'evidence-answer').length).toBe(1);
     expect(r.state.usage.usd).toBeCloseTo(0.045, 5);
     expect(r.events.find((e) => e.type === 'budget').message).toMatch(/max_cost_usd/);
   });

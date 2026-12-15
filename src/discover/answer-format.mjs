@@ -18,8 +18,12 @@ export function validateQuestionShape(q) {
   return problems;
 }
 
-export function renderQuestion(q) {
+// `noModel` (true or false) says whether a model is configured; a question that fell back to the
+// generic options is labelled so the person knows the choices are not tailored to the idea (FR-684).
+export function renderQuestion(q, { noModel } = {}) {
   const L = [`[${q.id}] ${q.prompt}`];
+  if (q.generic && noModel === true) L.push('  (generic options: no model configured)');
+  else if (q.generic && noModel === false) L.push('  (generic options: the model gave no usable options)');
   for (const o of q.options) {
     const rec = o.key === q.recommended
       ? `\n     Recommended because ${String(q.reason).replace(/^because\s+/i, '').replace(/\.$/, '')}.`

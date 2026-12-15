@@ -56,3 +56,12 @@
 - [ ] T-659 (FR-679) skip needs the human name and logs it: src/dashboard/server.mjs, src/discover/v2.mjs; test/spec-dashboard-nits.test.mjs, red first.
 - [ ] T-660 (FR-680) one safe-write helper that refuses a symlink, used at every spec-folder write: src/discover/safe-write.mjs, store.mjs, plan-store.mjs, src/dashboard/arch.mjs; test/spec-dashboard-nits.test.mjs, red first.
 - [ ] T-661 (FR-681) README "Who is acting": README.md.
+
+## Dogfood fixes (2026-12-15)
+
+- [x] T-670 (FR-682..689) spec and tasks for the three dogfood fixes: specs/006-discovery-v2.
+- [x] T-671 (FR-682, FR-683, FR-684) concrete model-generated options, cached, validated, labelled generic fallback: src/discover/v2.mjs, model.mjs, answer-format.mjs, spec-cli.mjs, src/dashboard/server.mjs; test/discover-v2-options.test.mjs, red first.
+- [x] T-672 (FR-685, FR-686) bare-filename evidence resolves under the repo root or evidence_roots: src/discover/v2.mjs, spec-cli.mjs; test/discover-v2-evidence-roots.test.mjs, red first.
+- [x] T-673 (FR-687, FR-688, FR-689) atomic safe-write: src/discover/safe-write.mjs; test/safe-write-atomic.test.mjs, red first.
+- [x] T-674 (FR-690) agent and evidence mode choose against the tailored options: src/discover/v2.mjs; test/discover-v2-options-agent.test.mjs, red first.
+- [x] T-675 (FR-691) README: evidence_roots, options task and label, bare-filename rule: README.md.
