@@ -7,3 +7,11 @@
 - [x] T-605 (FR-613) aggregate approval gate; test/discover-v2-approval.test.mjs, red first.
 - [x] T-606 (FR-614, FR-615) model interface (fake + Anthropic) and the `spec` CLI incl. scripted end-to-end run; test/discover-v2-cli.test.mjs, test/discover-v2-model.test.mjs.
 - [x] T-607 (FR-616) notification plug-ins: src/notify/index.mjs (notify(event, payload), plug-in builder, config loader); email rides on nodemailer as an OPTIONAL dependency loaded by dynamic import — when absent the plug-in logs "install nodemailer to enable email" and is skipped while the others run; config key `notify: [{type, ...}]` in spec.config.json; injected transports so tests touch no network; a failing plug-in logs and never blocks the others or the run; test/notify.test.mjs, red first.
+
+# Tasks: discovery v2, stage 2 (plan and stack antagonism)
+
+- [ ] T-610 (FR-620, FR-621, FR-622, FR-623) plan drafting, shape validation, cost and diagram: src/discover/plan.mjs; test/discover-v2-plan.test.mjs, red first.
+- [ ] T-611 (FR-624) plan files written under the spec folder: src/discover/plan-store.mjs; test/discover-v2-plan.test.mjs.
+- [ ] T-612 (FR-625, FR-626, FR-627, FR-628, FR-629) the stack challenge loop, quiescence, cap blocker, changed component re-entry, final form growth: src/discover/stack.mjs; test/discover-v2-stack.test.mjs, red first.
+- [ ] T-613 (FR-630, FR-631) budget caps on the loop, plan finality gate, stack in approval blockers and status: src/discover/v2.mjs; test/discover-v2-stack.test.mjs.
+- [ ] T-614 (FR-632, FR-633) `spec plan` and stack verbs, config, README and usage: src/discover/spec-cli.mjs, README.md; test/discover-v2-plan-cli.test.mjs, red first.
