@@ -1,0 +1,276 @@
+// Discovery v2 (spec 006), stage 1 — the question engine upgrades. This module
+// EXTENDS src/discover/engine.mjs (spec 002): it reuses createInterview, answer
+// (follow-up rules, contradictions), questionSet (core bank + packs),
+// deriveRequirements, countNeedsClarification and renderSpec, and layers on the
+// v2 behaviour: B1 format, B2 forced questions, B3 answer modes, B4 live spec
+// and floor, B5 five expansion steps, B8 approval. Pure: no I/O (store.mjs and
+// the CLI do the I/O; model.mjs is the only door to a language model).
+import {
+  createInterview,
+  answer as engineAnswer,
+  questionSet,
+  deriveRequirements,
+  countNeedsClarification,
+  renderSpec,
+  QUESTION_BANK,
+} from './engine.mjs';
+import { parseAnswer } from './answer-format.mjs';
+
+// ---------------------------------------------------------------------------
+// B2 — the nine forced questions. `owner` decides who may answer in `evidence`
+// mode: goals, money, user-visible and risk questions are always human.
+// `opens` on an option spawns a follow-up (B4: new ground -> new question).
+// ---------------------------------------------------------------------------
+const opt = (key, text, extra = {}) => ({ key, text, ...extra });
+
+export const FORCED = [
+  {
+    id: 'f-done', owner: 'human',
+    prompt: 'What does "done" look like, and what exact command or observation proves it (including the OFF state)?',
+    options: [
+      opt('A', 'A command whose output proves it works, and a second command that proves the off state'),
+      opt('B', 'An observation by eye in the real UI, captured as a screenshot, on and off'),
+      opt('C', 'An automated end-to-end test in CI that covers both the on and the off state'),
+    ],
+    recommended: 'A', reason: 'a runnable command is repeatable by anyone and cannot be argued with',
+  },
+  {
+    id: 'f-env', owner: 'evidence',
+    prompt: 'Which environment(s), store(s) and account(s) does it touch, and does it go to staging first?',
+    options: [
+      opt('A', 'Staging only first, promoted to production by a human after checking'),
+      opt('B', 'Production only, because no staging exists for this system'),
+      opt('C', 'Local and development only; it touches no shared environment or account'),
+    ],
+    recommended: 'A', reason: 'staging first costs little and catches the mistakes that are expensive in production',
+  },
+  {
+    id: 'f-exists', owner: 'evidence',
+    prompt: 'Does it already exist, fully or partly (repo, tickets, merged PRs)? Is the request stale?',
+    options: [
+      opt('A', 'It does not exist: the repo, tickets and merged PRs were searched and nothing matches'),
+      opt('B', 'It partly exists: extend the existing work instead of duplicating it', { opens: { id: 'exists-delta', prompt: 'Which existing work does this extend, and what exactly is missing from it?' } }),
+      opt('C', 'It fully exists or the request is stale: stop and report instead of building'),
+    ],
+    recommended: 'A', reason: 'a search that finds nothing is the cheapest proof that building is not duplication',
+  },
+  {
+    id: 'f-money', owner: 'human',
+    prompt: 'Does it touch money, prices, billing or spend?',
+    options: [
+      opt('A', 'No: it touches no money, prices, billing or spend'),
+      opt('B', 'It reads or displays prices or spend only, and changes nothing', { opens: { id: 'money-detail', prompt: 'Which money figures does it show, from which source, and who may see them?' } }),
+      opt('C', 'It moves, charges or changes money, prices or billing', { opens: { id: 'money-detail', prompt: 'What are the amounts and limits, who approves a money-moving action, and what is the kill switch?' } }),
+    ],
+    recommended: 'A', reason: 'the safest assumption to confirm is that no money moves; any other answer widens the spec',
+  },
+  {
+    id: 'f-eyes', owner: 'human',
+    prompt: 'Who must see it before it ships (UI the owner must eyeball, outward-facing text)?',
+    options: [
+      opt('A', 'Nobody: it is internal, not user-visible, and carries no outward-facing text'),
+      opt('B', 'The owner must eyeball the UI and any outward text before it ships'),
+      opt('C', 'Customers will see it, so the owner and a second reviewer sign off first'),
+    ],
+    recommended: 'B', reason: 'the owner eyeballing user-visible output is the cheapest quality gate there is',
+  },
+  {
+    id: 'f-failure', owner: 'human',
+    prompt: 'What happens on failure, and how is it undone?',
+    options: [
+      opt('A', 'It fails loudly with an alert, and undo is reverting the commit and redeploying'),
+      opt('B', 'It fails safe by doing nothing and retrying, and undo is a documented rollback command'),
+      opt('C', 'A partial failure is possible, so undo needs a compensating action', { opens: { id: 'undo-detail', prompt: 'What is left half-done after a partial failure, and exactly what compensating action restores it?' } }),
+    ],
+    recommended: 'B', reason: 'failing safe with a one-command rollback limits the damage of the failure nobody predicted',
+  },
+  {
+    id: 'f-data', owner: 'human',
+    prompt: 'What data does it touch (personal, secret, regulated) and where does that data go?',
+    options: [
+      opt('A', 'No personal, secret or regulated data'),
+      opt('B', 'Personal data that stays inside our own systems', { opens: { id: 'data-detail', prompt: 'Which personal fields, where are they stored, how long are they kept, and who can read them?' } }),
+      opt('C', 'Secrets or regulated data, or data that leaves our systems', { opens: { id: 'data-detail', prompt: 'Which secrets or regulated fields, where do they go, under what agreement, and how are they protected and deleted?' } }),
+    ],
+    recommended: 'A', reason: 'confirming no sensitive data is touched removes a whole branch of the spec',
+  },
+  {
+    id: 'f-adopt', owner: 'evidence',
+    prompt: 'What existing tool or library covers it (build versus adopt)?',
+    options: [
+      opt('A', 'An existing library or tool covers it fully, so adopt it'),
+      opt('B', 'An existing tool covers the core, and we write only the glue around it'),
+      opt('C', 'Nothing existing fits, so build it, and record why the existing tools fail'),
+    ],
+    recommended: 'B', reason: 'adopting the core and writing only the glue keeps the maintenance burden smallest',
+  },
+  {
+    id: 'f-deps', owner: 'evidence',
+    prompt: 'What breaks if a dependency goes down?',
+    options: [
+      opt('A', 'It degrades gracefully: the core keeps working and the dependent feature reports unavailable'),
+      opt('B', 'It stops with a clear error and loses no data'),
+      opt('C', 'It queues the work and replays it when the dependency returns'),
+    ],
+    recommended: 'A', reason: 'graceful degradation keeps users working during an outage you do not control',
+  },
+];
+export const FORCED_IDS = FORCED.map((q) => q.id);
+
+// Required core questions (the rest of the engine bank is asked, but optional).
+const REQUIRED_CORE = ['fullScope', 'v1slice', 'goal', 'behavior', 'who'];
+const HUMAN_CORE = new Set(['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'priority', 'outOfScope']);
+
+const V1SLICE = {
+  id: 'v1slice', group: 'core',
+  prompt: 'Name v1 explicitly as a slice of the final form: which parts ship first, and which parts of the final form are left out of it?',
+};
+
+// Questions that have no hand-written options get three generic concrete ones
+// anchored on the idea, so the B1 format holds for every question.
+function genericOptions(q, idea) {
+  const broad = q.id === 'fullScope';
+  return {
+    options: [
+      opt('A', `Take it from the idea as written: "${idea}"`),
+      opt('B', 'Narrower than the idea: only the part the idea names explicitly'),
+      opt('C', 'Broader than the idea: include the adjacent needs the idea implies'),
+    ],
+    recommended: broad ? 'C' : 'A',
+    reason: broad ? 'the final form should be the ambitious one; the slice that ships first is chosen separately' : 'staying with the idea as written is the least surprising starting point',
+  };
+}
+
+export function decorate(q, state) {
+  if (q.options) return q;
+  const base = { ...q, ...genericOptions(q, state.idea || 'this idea') };
+  base.owner = base.owner || (HUMAN_CORE.has(q.id) || q.group === 'pack' ? 'human' : 'evidence');
+  base.required = q.required ?? (REQUIRED_CORE.includes(q.id) || q.group === 'pack');
+  return base;
+}
+
+// ---------------------------------------------------------------------------
+// B5.3 — "what about" probes, one per requirement per dimension.
+// ---------------------------------------------------------------------------
+export const PROBE_DIMS = {
+  failure: { owner: 'human', ask: 'What if it fails?', o: ['It surfaces the error to the user and logs it', 'It retries safely and alerts after the retries are spent', 'It stops the whole flow and asks a human to decide'], r: 'B', why: 'retry then alert avoids both silent failure and alert spam' },
+  undo: { owner: 'human', ask: 'How is it undone?', o: ['Revert the change in version control and redeploy', 'A documented command restores the previous state', 'It cannot be undone, so it needs a confirmation step first'], r: 'B', why: 'a rehearsed command beats a heroic manual fix' },
+  scale: { owner: 'evidence', ask: 'What if there is ten times the volume?', o: ['Nothing changes: the volume stays small by design', 'It slows down gracefully and a limit is documented', 'It needs batching or queuing before that volume'], r: 'B', why: 'a documented limit turns a surprise into a decision' },
+  'many-users': { owner: 'evidence', ask: 'What if many users do it at once?', o: ['Only one user ever does this, so it does not apply', 'Concurrent use is safe because each action is independent', 'Concurrent use needs locking or ordering rules'], r: 'B', why: 'independence is the simplest property to test' },
+  phone: { owner: 'evidence', ask: 'What about on a phone?', o: ['It is not used on a phone and stays desktop only', 'It works on a phone with the same layout, reflowed', 'It needs its own phone layout and touch targets'], r: 'B', why: 'a reflowed layout covers most phone use at small cost' },
+  cost: { owner: 'human', ask: 'What does it cost to run, and what if the price triples?', o: ['It adds no running cost', 'It adds a small known monthly cost with a budget alert', 'It adds cost that scales with use, so a cap is needed'], r: 'B', why: 'a known cost with an alert prevents bill shock' },
+  security: { owner: 'human', ask: 'What are the security holes and who may use it?', o: ['Only authenticated staff may use it, nothing else is exposed', 'Role-based access with every action written to an audit log', 'It is exposed to the public, so it needs rate limits and review'], r: 'B', why: 'roles plus an audit log make misuse visible' },
+  observability: { owner: 'evidence', ask: 'How would we know it is broken?', o: ['Errors are written to the existing log', 'A health check and an alert fire when it stops working', 'A dashboard shows its volume and failures over time'], r: 'B', why: 'an alert tells you before a user does' },
+  onboarding: { owner: 'evidence', ask: 'How does a new user learn it?', o: ['It needs no onboarding because it is self-explanatory', 'A short written guide and an in-place hint explain it', 'A guided first-run walkthrough teaches it'], r: 'B', why: 'a short guide is cheap and covers most confusion' },
+  demo: { owner: 'human', ask: 'What is the demo of this requirement?', o: ['A recorded screen capture of the happy path', 'A live walkthrough including the failure and the undo', 'A test run output that anyone can reproduce'], r: 'B', why: 'showing the failure path proves it is real' },
+};
+
+export function probeQuestions(state) {
+  const out = [];
+  for (const fr of deriveRequirements(state)) {
+    for (const [dim, p] of Object.entries(PROBE_DIMS)) {
+      out.push({
+        id: `probe:${fr.id}:${dim}`, group: 'probe', required: true, owner: p.owner,
+        prompt: `What about ${dim.replace('-', ' ')} for ${fr.id}? ${p.ask}`,
+        options: p.o.map((t, i) => opt('ABC'[i], t)),
+        recommended: p.r, reason: p.why,
+      });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+export function startSpec({ idea, answerMode = 'human', packText = null, paths = null, repoContext = null, contextText = null } = {}) {
+  if (!idea || !String(idea).trim()) throw new Error('startSpec needs an idea');
+  const base = createInterview({ type: 'build', idea, packText, paths, repoContext, contextText, requestText: idea });
+  return {
+    ...base,
+    v: 2,
+    answerMode,
+    meta: {},          // per-answer metadata: by, evidence, kind, keys
+    log: [],           // append-only event log
+    reopened: [],
+    followUpMeta: {},  // followUp id -> parent qid
+    tier: null,
+    tierReason: null,
+    ambition: null,
+    compare: null,
+    thinAllow: {},
+  };
+}
+
+// Ordered question list: final form first (B5.1), v1 slice, the other required
+// core, the nine forced, pack questions, then optional core, then follow-ups,
+// then probes once requirements exist.
+export function v2Questions(state) {
+  const set = questionSet(state.pack);
+  const coreById = Object.fromEntries(set.map((q) => [q.id, q]));
+  const req = (id) => ({ ...coreById[id], required: true });
+  const forced = FORCED.map((q) => ({ ...q, group: 'forced', required: true }));
+  const packQs = set.filter((q) => q.group === 'pack');
+  const optionalCore = QUESTION_BANK.filter((q) => !REQUIRED_CORE.includes(q.id));
+  const ordered = [
+    req('fullScope'), { ...V1SLICE },
+    req('goal'), req('behavior'), req('who'),
+    ...forced, ...packQs, ...optionalCore.map((q) => ({ ...q, required: false })),
+  ];
+  const followUps = state.pendingFollowUps.map((f) => ({ ...f, group: 'followup', required: true, owner: 'human' }));
+  return [...ordered.map((q) => decorate(q, state)), ...followUps.map((q) => decorate(q, state)), ...probeQuestions(state)];
+}
+
+export function findQuestion(state, qid) {
+  return v2Questions(state).find((q) => q.id === qid) || null;
+}
+
+const isAnswered = (state, id) => id in state.answers;
+
+// Which side answers a question, by answer_mode (B3).
+export function routeFor(state, q) {
+  if (state.answerMode === 'agent') return 'agent';
+  if (state.answerMode === 'evidence' && q.owner === 'evidence') return 'agent';
+  return 'human';
+}
+
+export function nextItem(state) {
+  const qs = v2Questions(state);
+  const q = qs.find((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && (x.required || x.group === 'core'));
+  if (q) return { kind: 'question', q, route: routeFor(state, q) };
+  return { kind: 'done' };
+}
+
+// ---------------------------------------------------------------------------
+// Answering
+// ---------------------------------------------------------------------------
+export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } = {}) {
+  const q = findQuestion(state, qid);
+  if (!q) throw new Error(`unknown question: ${qid}`);
+  const parsed = parseAnswer(q, input);
+  let next = engineAnswer(state, qid, parsed.text);
+  next = { ...next, meta: { ...state.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys } }, log: [...state.log, { ev: 'answer', qid, by }] };
+  // B4: an answer that opens new ground spawns a follow-up question.
+  for (const k of parsed.keys) {
+    const o = q.options.find((x) => x.key === k);
+    if (o && o.opens && !next.pendingFollowUps.some((f) => f.id === o.opens.id)) {
+      next = { ...next, pendingFollowUps: [...next.pendingFollowUps, { id: o.opens.id, prompt: o.opens.prompt }], followUpMeta: { ...next.followUpMeta, [o.opens.id]: qid } };
+    }
+  }
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// Approval blockers (grown per gate below)
+// ---------------------------------------------------------------------------
+export function approvalBlockers(state) {
+  const blockers = [];
+  for (const q of v2Questions(state)) {
+    if (q.required && !isAnswered(state, q.id) && !state.contextAnswers.includes(q.id)) blockers.push(`unanswered: ${q.id}`);
+  }
+  const nc = countNeedsClarification(state);
+  if (nc) blockers.push(`${nc} [NEEDS CLARIFICATION] marker(s) remain`);
+  return blockers;
+}
+
+export { renderSpec };
