@@ -4,11 +4,17 @@
 // Writes the ci.json the dashboard consumes. Two modes, both honest:
 //
 //   node scripts/dashboard/ci-result.mjs --vitest <vitest-results.json>
-//        [--trace <trace.json>] [--out ci.json]
+//        [--trace <trace.json>] [--collector-rc <file>] [--vitest-rc <file>]
+//        [--out ci.json]
 //     Per-test outcomes from a vitest JSON report (the workflow runs vitest with
 //     --reporter=json --outputFile). A requirement's outcome is derived from the
 //     test FILES that carry its R: tag (the collector's dashboard block knows
 //     them): any failure in its files -> "failed", otherwise "passed".
+//
+//     The workflow CAPTURES each step's exit code (rc=$? written to trace.rc /
+//     vitest.rc — Kira-prime ruling 2026-12-15) and this step folds them into
+//     ci.json as rc: { collector, vitest }. A failing check is data, recorded,
+//     never discarded (FR-410).
 //
 //   node scripts/dashboard/ci-result.mjs [--out ci.json]
 //     Degrades to the latest main run's CONCLUSION via the GitHub API using the
@@ -73,7 +79,22 @@ async function main(argv) {
     }
     const conclusion = (vitest.testResults || []).some((tr) =>
       (tr.assertionResults || []).some((a) => a.status === 'failed')) ? 'failure' : 'success';
-    const result = { recorded: true, conclusion, tests: buildTests(vitest, trace) };
+    // Kira-prime ruling 2026-12-15: the workflow's `|| true` steps CAPTURE their
+    // exit codes (rc=$? -> trace.rc / vitest.rc); fold them into the JSON here so
+    // a failing check is recorded data, never a discarded code.
+    const readRc = (p) => {
+      if (!p) return null;
+      try {
+        const v = readFileSync(p, 'utf8').trim();
+        return /^-?\d+$/.test(v) ? Number(v) : null;
+      } catch { return null; }
+    };
+    const result = {
+      recorded: true,
+      conclusion,
+      tests: buildTests(vitest, trace),
+      rc: { collector: readRc(opt('collector-rc')), vitest: readRc(opt('vitest-rc')) },
+    };
     writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
     console.log(`ci-result: wrote ${out} (conclusion ${conclusion}, ${Object.keys(result.tests).length} FR outcomes)`);
     return 0;
@@ -99,7 +120,7 @@ async function main(argv) {
       writeFileSync(out, JSON.stringify({ recorded: false, reason: 'no workflow runs on main yet' }, null, 2) + '\n');
       return 0;
     }
-    const result = { recorded: true, runId: String(run.id), conclusion: run.conclusion || 'unknown', tests: null };
+    const result = { recorded: true, runId: String(run.id), conclusion: run.conclusion || 'unknown', tests: null, rc: { collector: null, vitest: null } };
     writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
     console.log(`ci-result: wrote ${out} (run ${result.runId}: ${result.conclusion}, per-test outcomes unavailable)`);
   } catch (e) {

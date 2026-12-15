@@ -426,3 +426,27 @@ describe('VAL-1419 T-403 — the CI-result fetcher (FR-405)', () => {
     expect(JSON.parse(readFileSync(out, 'utf8')).recorded).toBe(false);
   });
 });
+
+describe('VAL-1419 — captured exit codes (FR-410, Kira-prime ruling 2026-12-15)', () => {
+  it('FR-410: the workflow\'s captured exit codes are folded into ci.json, never discarded', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-rc-'));
+    const vitestPath = join(dir, 'v.json');
+    writeFileSync(vitestPath, JSON.stringify({ testResults: [{ name: 'test/demo.test.mjs', assertionResults: [{ status: 'failed' }] }] }));
+    const tracePath = join(dir, 't.json');
+    writeFileSync(tracePath, JSON.stringify({ dashboard: { requirements: [{ id: 'FR-401', tests: ['test/demo.test.mjs'] }] } }));
+    writeFileSync(join(dir, 'trace.rc'), '1\n');
+    writeFileSync(join(dir, 'vitest.rc'), '1\n');
+    const out = join(dir, 'ci.json');
+    const r = spawnSync('node', [
+      join(REPO_ROOT, 'scripts', 'dashboard', 'ci-result.mjs'),
+      '--vitest', vitestPath, '--trace', tracePath,
+      '--collector-rc', join(dir, 'trace.rc'), '--vitest-rc', join(dir, 'vitest.rc'),
+      '--out', out,
+    ], { encoding: 'utf8' });
+    expect(r.status, r.stderr).toBe(0);
+    const ci = JSON.parse(readFileSync(out, 'utf8'));
+    expect(ci.rc).toEqual({ collector: 1, vitest: 1 }); // captured, in the JSON
+    expect(ci.conclusion).toBe('failure');
+    expect(ci.tests).toEqual({ 'FR-401': 'failed' });
+  });
+});
