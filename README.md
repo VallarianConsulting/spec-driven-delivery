@@ -136,6 +136,31 @@ only agent path: through it, outside `answer_mode: agent`, an agent may propose 
 decides (approval, ambition decisions, the tier floor, thin-word allowances, and resolving a
 stack blocker). All of those share one rule, `src/discover/identity.mjs`.
 
+## Question options and evidence config (spec 006, dogfood fixes)
+
+**Options.** With a model configured, each core question (fullScope, v1slice, goal, behavior,
+who, trigger, definitionOfWorking, constraints, outOfScope, surfaces) gets three options written
+for the idea, one Recommended with a one-line reason. They come from the `options` model task
+(its own system prompt), are validated (exactly three, one recommended, non-empty, at most 240
+characters), sanitized as plain text, cached in `state.json`, and counted under `max_model_calls`
+and `max_cost_usd`. In agent and evidence mode the agent chooses from the same tailored options.
+If the call fails, hits a cap or returns a bad shape, the generic options stay. With no model
+configured the question shows the generic options and the label
+`(generic options: no model configured)`. The forced questions keep their fixed options.
+
+**Evidence.** An agent answer must cite evidence. A bare file name (no slash) ending in `.md`,
+`.mjs` or `.json` counts only if that file exists under the repo root or under a directory listed
+in `evidence_roots` in `spec.config.json` (an array, default empty; entries are relative to the
+repo root or absolute). A bare name that resolves nowhere, and words such as "n/a", are refused.
+Paths with a slash, URLs, ticket ids and commit shas are unchanged.
+
+```json
+{ "evidence_roots": ["../shared-rules", "/home/me/rules"] }
+```
+
+Spec files are written atomically (temp file, fsync, rename), so a crash mid-write leaves the old
+`state.json` intact; a symlink in the spec folder is still refused.
+
 ## Measured vs inferred
 
 **Measured** — a literal command and its output:
