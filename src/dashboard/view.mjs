@@ -64,7 +64,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
     const m = state.meta[qid] || { by: 'human' };
     const q = qs.find((x) => x.id === qid) || v2Questions(state).find((x) => x.id === qid);
     const keys = (m.keys || []).join('+');
-    return { by: m.by === 'agent' ? 'agent' : 'human', qid, choice: keys || String(text).slice(0, 40), because: m.by === 'agent' ? (m.evidence || []).join(', ') : '' };
+    return { by: m.by === 'agent' ? 'agent' : 'human', qid, choice: keys || String(text).slice(0, 40), because: m.by === 'agent' ? (m.rationale || (m.evidence || []).join(', ')) : '' };
   });
   return {
     name: basename(dir),

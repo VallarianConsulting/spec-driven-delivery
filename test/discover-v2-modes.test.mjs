@@ -73,11 +73,12 @@ describe('agent answers carry evidence (FR-604)', () => {
 
   // R: FR-604
   it('autoAnswer rejects (and logs) a model answer that cites nothing', async () => {
-    const s = startSpec({ idea, answerMode: 'agent' });
-    const bad = new FakeModel({ 'evidence-answer': { fullScope: { answerable: true, choice: 'A', evidence: [] } } });
+    const s0 = startSpec({ idea, answerMode: 'evidence' });
+    const s = { ...s0, answers: { fullScope: 'x', v1slice: 'x', goal: 'x', behavior: 'x', who: 'x', 'f-done': 'x' } };
+    const bad = new FakeModel({ 'evidence-answer': { 'f-env': { answerable: true, choice: 'A', evidence: [] } } });
     const { state, events } = await autoAnswer(s, bad);
-    expect(state.answers.fullScope).toBeUndefined();
-    expect(events.find((e) => e.qid === 'fullScope')).toMatchObject({ type: 'agent-rejected' });
+    expect(state.answers['f-env']).toBeUndefined();
+    expect(events.find((e) => e.qid === 'f-env')).toMatchObject({ type: 'agent-rejected' });
     expect(state.log.some((l) => l.ev === 'agent-rejected')).toBe(true);
   });
 

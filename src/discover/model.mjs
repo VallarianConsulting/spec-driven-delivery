@@ -71,7 +71,14 @@ SYSTEM['arch-draft'] = [
 SYSTEM.options = [
   'You write the answer choices for ONE scoping question about a specific software idea. The input holds the idea, the question and the answers given so far.',
   'Reply with ONE JSON object and nothing else: {"options":["...","...","..."],"recommended":"A|B|C","reason":"one line"}.',
-  'Rules: exactly three options (A, B, C in order), each a concrete answer to THIS question for THIS idea, naming real things from the idea, never generic filler such as "as written", "narrower" or "broader"; the three must differ in substance, not wording; each at most 240 characters, plain text; "recommended" is the one letter you would pick; "reason" is one line, at most 240 characters, saying why that one fits this idea.',
+  'Rules: exactly three options (A, B, C in order), each a concrete answer to THIS question for THIS idea, naming real things from the idea, never generic filler such as "as written", "narrower" or "broader"; the three must differ in substance, not wording; each plain text, aim for under 300 characters; "recommended" is the one letter you would pick; "reason" is one line, under 300 characters, saying why that one fits this idea.',
+].join('\n');
+
+// Agent mode (FR-698): the agent answers every question; what evidence cannot prove is a judgment call.
+SYSTEM['judgment-answer'] = [
+  'You are answering ONE scoping question about a software idea on behalf of the owner, who will review the finished spec. The input holds the idea, the question with its options and recommended letter, and the answers so far.',
+  'Reply with ONE JSON object and nothing else: {"choice":"A|B|C","rationale":"one line","assumptions":["..."]} or, when no option fits, {"text":"your own answer","rationale":"one line","assumptions":["..."]}.',
+  'Rules: pick exactly one letter A, B or C from the options, or give a custom answer in "text"; always give a one-line rationale; never invent facts about the business (customers, volumes, prices, deadlines, existing systems); when a fact is unknown, say what you assume in "assumptions" so the owner sees it flagged, and choose the answer that is safest if the assumption is wrong.',
 ].join('\n');
 
 const MAX_TOKENS = { plan: 6000, 'stack-challenge': 3000, options: 800 };
