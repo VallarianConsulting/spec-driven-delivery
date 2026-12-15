@@ -68,7 +68,7 @@ The answers become: a plan (components, tools/services chosen, with reasons), a 
 When a component enters the plan it gets its own round: new security holes? cost if the price triples? lock-in and the exit? what breaks if it is down? does it unlock a more ambitious final form? Answers feed back as new questions or a larger final form. The loop ends only when a full round adds nothing new.
 
 ### B8. Approval
-The existing APPROVED-marker and no-[NEEDS CLARIFICATION] rules stand (FR-103, FR-107), plus: every forced question answered, every enforced expansion step recorded, the stack antagonized to quiescence.
+The existing APPROVED-marker and no-`[NEEDS CLARIFICATION]` rules stand (FR-103, FR-107), plus: every forced question answered, every enforced expansion step recorded, the stack antagonized to quiescence.
 
 ## Requirements (stage 1: question engine and CLI)
 
@@ -87,7 +87,7 @@ Stage 1 covers B1-B5 and B8 plus the CLI verbs. The dashboard, the MCP connector
 - **FR-610**: While requirements exist, the engine shall generate a "what about" probe for each requirement across failure, undo, scale, many users, phone, cost, security, observability, onboarding and the demo, and refuse approval until each probe has a substantive answer.
 - **FR-611**: While a compare-to-best step is required, the engine shall record two or three best products in the category and what each does that the plan does not, each such gap accepted or rejected with a reason; with no model configured it shall record the skip loudly and refuse approval.
 - **FR-612**: While a spec carries the words "basic", "v1", "later", "MVP" or "TODO" outside the named v1 slice, the engine shall refuse approval unless each such word has a written reason and a follow-up ticket, and shall refuse a spec whose body is below the minimum depth of its tier.
-- **FR-613**: While approval is requested, the engine shall allow it only when the APPROVED-marker and no-[NEEDS CLARIFICATION] rules of FR-103 and FR-107 hold and every forced question is answered, every follow-up answered, final form and v1 named, the ambition pass, probes and compare-to-best recorded, the floor satisfied and the thin-spec gate clear; otherwise it shall list every blocker.
+- **FR-613**: While approval is requested, the engine shall allow it only when the APPROVED-marker and no-`[NEEDS CLARIFICATION]` rules of FR-103 and FR-107 hold and every forced question is answered, every follow-up answered, final form and v1 named, the ambition pass, probes and compare-to-best recorded, the floor satisfied and the thin-spec gate clear; otherwise it shall list every blocker.
 - **FR-614**: While the `spec` CLI runs, the CLI shall provide start, next, answer, status, approve (and tier, ambition, compare, allow-thin) verbs persisting plain files under specs/NNN-slug/, and `plan` and `dashboard` shall refuse as later-stage seams.
 - **FR-615**: While a model is needed, the engine shall call it only through a model interface with a deterministic fake for tests, use Anthropic via ANTHROPIC_API_KEY when present, and otherwise report "skipped: no model configured" loudly.
 
