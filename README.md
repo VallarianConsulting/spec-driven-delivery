@@ -128,6 +128,14 @@ Exit codes of `spec plan` and `spec stack run`: 0 final plan, 1 refused (unappro
 malformed plan), 4 no model configured (skipped loudly), 5 handed to a human (blocker or open
 question).
 
+**Who is acting.** The CLI trusts its caller about who is acting: `--by` is a label, not
+proof. So a person must run `spec approve` and `spec stack resolve` themselves, in human mode;
+an agent that runs the CLI directly can name any identity. The MCP connector forces the
+`agent` identity on every call and ignores any `--by` in its arguments, which makes it the
+only agent path: through it, outside `answer_mode: agent`, an agent may propose but a human
+decides (approval, ambition decisions, the tier floor, thin-word allowances, and resolving a
+stack blocker). All of those share one rule, `src/discover/identity.mjs`.
+
 ## Measured vs inferred
 
 **Measured** — a literal command and its output:

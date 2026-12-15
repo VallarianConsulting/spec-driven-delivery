@@ -6,7 +6,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { realpathSync, existsSync } from 'node:fs';
+import { realpathSync, lstatSync } from 'node:fs';
 import { resolve, dirname, sep } from 'node:path';
 import { main } from '../discover/spec-cli.mjs';
 
@@ -51,9 +51,19 @@ export function confine(cwd, p) {
   const base = realpathSync(cwd);
   const full = resolve(cwd, p);
   if (String(p).split(/[\\/]/).includes('..')) throw new Error(`path "${p}" is outside the server working directory`);
+  // lstat, not existsSync: existsSync follows links, so a dangling symlink looked missing and the
+  // walk went on past it to a parent inside the directory.
   let probe = full;
-  while (!existsSync(probe)) { const up = dirname(probe); if (up === probe) break; probe = up; }
-  const real = realpathSync(probe);
+  for (;;) {
+    try { lstatSync(probe); break; } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+      const up = dirname(probe);
+      if (up === probe) break;
+      probe = up;
+    }
+  }
+  let real;
+  try { real = realpathSync(probe); } catch { throw new Error(`path "${p}" is outside the server working directory or a dangling link: it does not resolve`); }
   if (real !== base && !real.startsWith(base + sep)) throw new Error(`path "${p}" is outside the server working directory`);
   return full;
 }
