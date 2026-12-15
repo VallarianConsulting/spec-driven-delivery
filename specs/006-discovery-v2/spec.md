@@ -70,6 +70,27 @@ When a component enters the plan it gets its own round: new security holes? cost
 ### B8. Approval
 The existing APPROVED-marker and no-[NEEDS CLARIFICATION] rules stand (FR-103, FR-107), plus: every forced question answered, every enforced expansion step recorded, the stack antagonized to quiescence.
 
+## Requirements (stage 1: question engine and CLI)
+
+EARS form; each is proven one-to-one by a test tagged `R: FR-6xx` in test/discover-v2*.test.mjs.
+Stage 1 covers B1-B5 and B8 plus the CLI verbs. The dashboard, the MCP connector, the install kit and B6/B7 stack mapping are later stages; `spec plan` and `spec dashboard` exist only as seams that refuse loudly.
+
+- **FR-601**: While a question is shown, when it is rendered, the engine shall present exactly three concrete options, exactly one marked Recommended with a one-line reason, and a Custom option that accepts free text and combinations (e.g. "D: all of the above", "A+C"), parsed into the same structure as an option.
+- **FR-602**: While a spec is open, the engine shall carry the nine forced questions of B2 in its question set, let a pack add more, and refuse approval while any forced question is unanswered.
+- **FR-603**: While `answer_mode` is set, when the next question is chosen, the engine shall route it by mode: `human` sends every question to a person; `evidence` lets the agent answer only code/docs/tickets questions and sends goal, money, user-visible and risk questions to a human; `agent` lets the agent answer all, with the human approving the finished spec.
+- **FR-604**: While an answer is given by an agent, when it is stored, the engine shall require at least one evidence citation, shall refuse (and log) an agent answer without one, and shall render it as "answered by agent, because: <evidence>".
+- **FR-605**: While an answered question has dependent sections, when a human answers it again (an overrule of an agent answer, or a revision), the engine shall reopen the dependent answers so they must be answered again, and shall log the reopening.
+- **FR-606**: While answers land, when each answer is stored, the engine shall rewrite the spec file with that answer included, and an answer that opens new ground shall spawn a follow-up question that blocks approval until answered.
+- **FR-607**: While a spec is sized, the engine shall compute a floor tier (none, paragraph, full) from systems touched, user-visible, money/data/security and reversibility; a chosen tier above the floor is free, and a chosen tier below the floor shall be refused at approval unless a written reason is recorded.
+- **FR-608**: While a spec is started, the engine shall ask for the final form before any other question, then for v1 as an explicitly named slice of it, and shall refuse approval without both.
+- **FR-609**: While an ambition pass is required, the engine shall obtain five proposals from a model behind the model interface, record each as accepted or rejected with a reason, and refuse approval until all five are decided; with no model configured it shall record "skipped: no model configured" loudly and refuse approval rather than pass.
+- **FR-610**: While requirements exist, the engine shall generate a "what about" probe for each requirement across failure, undo, scale, many users, phone, cost, security, observability, onboarding and the demo, and refuse approval until each probe has a substantive answer.
+- **FR-611**: While a compare-to-best step is required, the engine shall record two or three best products in the category and what each does that the plan does not, each such gap accepted or rejected with a reason; with no model configured it shall record the skip loudly and refuse approval.
+- **FR-612**: While a spec carries the words "basic", "v1", "later", "MVP" or "TODO" outside the named v1 slice, the engine shall refuse approval unless each such word has a written reason and a follow-up ticket, and shall refuse a spec whose body is below the minimum depth of its tier.
+- **FR-613**: While approval is requested, the engine shall allow it only when the APPROVED-marker and no-[NEEDS CLARIFICATION] rules of FR-103 and FR-107 hold and every forced question is answered, every follow-up answered, final form and v1 named, the ambition pass, probes and compare-to-best recorded, the floor satisfied and the thin-spec gate clear; otherwise it shall list every blocker.
+- **FR-614**: While the `spec` CLI runs, the CLI shall provide start, next, answer, status, approve (and tier, ambition, compare, allow-thin) verbs persisting plain files under specs/NNN-slug/, and `plan` and `dashboard` shall refuse as later-stage seams.
+- **FR-615**: While a model is needed, the engine shall call it only through a model interface with a deterministic fake for tests, use Anthropic via ANTHROPIC_API_KEY when present, and otherwise report "skipped: no model configured" loudly.
+
 ## Proof of done (end to end, before any real project uses it)
 1. A recorded run: `spec start` on a realistic idea → questions in the 3+recommended+custom format → some answered by evidence with citations, some by a human through the dashboard → the spec visibly grows → the five expansion steps fire and are recorded → a stack is mapped and antagonized → plan, diagram, cost, build order and traced tasks produced → approval refused while anything is open, allowed after.
 2. The same run driven entirely through the CLI by an agent, and through the MCP connector.
