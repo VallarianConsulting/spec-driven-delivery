@@ -539,9 +539,11 @@ export async function runAmbition(state, model, budget) {
   }
 }
 
+// Additions APPEND: an existing record (a model pass, with or without decisions) is never
+// replaced and a decided item is never touched. Each item records its real author.
 export function addAmbition(state, text, by = 'human') {
-  const cur = state.ambition?.source === 'human' ? state.ambition : { status: 'recorded', source: 'human', items: [] };
-  return { ...state, ambition: { ...cur, items: [...cur.items, { text: String(text), decision: null, why: null }] }, log: [...state.log, { ev: 'ambition-added', by }] };
+  const cur = state.ambition?.status === 'recorded' ? state.ambition : { status: 'recorded', source: 'human', items: [] };
+  return { ...state, ambition: { ...cur, items: [...cur.items, { text: String(text), decision: null, why: null, by }] }, log: [...state.log, { ev: 'ambition-added', by }] };
 }
 
 export async function runCompare(state, model, budget) {
@@ -578,7 +580,7 @@ function stepBlockers(state) {
   else if (a.status === 'skipped') out.push(`ambition pass ${a.note}`);
   else if (a.status === 'failed') out.push(`ambition pass failed: ${a.note}`);
   else {
-    if (a.items.length !== 5) out.push(`ambition pass needs 5 proposals, has ${a.items.length}`);
+    if (a.items.length < 5) out.push(`ambition pass needs 5 proposals, has ${a.items.length}`);
     a.items.forEach((it, i) => { if (!it.decision) out.push(`ambition proposal #${i + 1} undecided`); });
   }
   const c = state.compare;

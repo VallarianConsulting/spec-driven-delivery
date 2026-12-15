@@ -50,7 +50,7 @@ function parse(argv) {
 }
 
 export async function main(argv, opts = {}) {
-  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, notifyWaitMs = 3000 } = opts;
+  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000 } = opts;
   const { pos, flags } = parse(argv);
   if (forcedBy) flags.by = forcedBy; // identity set by the caller, outside argv, beats any --by in it
   const [verb, ...rest] = pos;
@@ -58,6 +58,11 @@ export async function main(argv, opts = {}) {
   const dirOf = () => {
     const d = flags.spec ? resolve(cwd, flags.spec) : latestSpecDir(root);
     if (!d) throw Object.assign(new Error('no spec found: run `spec start "<idea>"` first'), { exit: 2 });
+    // A connector serves one answer mode, fixed at its start: a spec recorded under another mode is not its to touch.
+    if (serverAnswerMode !== undefined && existsSync(join(d, 'state.json'))) {
+      const recorded = loadState(d).answerMode;
+      if (recorded !== serverAnswerMode) throw Object.assign(new Error(`refused: this spec was recorded with answer_mode=${recorded} but this server is configured answer_mode=${serverAnswerMode}`), { exit: 1 });
+    }
     return d;
   };
   const actor = forcedBy ? 'agent' : (flags.by === 'agent' ? 'agent' : 'human');
@@ -73,7 +78,7 @@ export async function main(argv, opts = {}) {
   };
   const model = () => (injected ? { model: injected, note: null } : resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') }));
   const maxRounds = () => config().max_stack_rounds ?? DEFAULT_MAX_STACK_ROUNDS;
-  const configMode = () => config().answer_mode || null;
+  const configMode = () => (serverAnswerMode !== undefined ? serverAnswerMode : config().answer_mode || null);
   const budget = () => {
     const c = config();
     return {

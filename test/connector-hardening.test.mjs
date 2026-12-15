@@ -70,8 +70,8 @@ describe('identity on every mutating verb (FR-652)', () => {
   });
 
   it('over MCP the decision is refused in evidence mode', async () => {
-    await connect();
     writeFileSync(join(root, 'spec.config.json'), '{"answer_mode":"evidence"}');
+    await connect();
     await call('spec_start', { idea: IDEA });
     await call('spec_ambition', { sub: 'add', text: 'x' });
     const r = await call('spec_ambition', { sub: 'decide', n: 1, decision: 'accepted', reason: 'y' });
@@ -83,8 +83,8 @@ describe('identity on every mutating verb (FR-652)', () => {
 describe('start cannot pick the mode or a pack over MCP (FR-653)', () => {
   // R: FR-653
   it('the answer mode comes from config; mode and pack are not accepted inputs', async () => {
-    await connect();
     writeFileSync(join(root, 'spec.config.json'), '{"answer_mode":"human"}');
+    await connect();
     const { tools } = await client.listTools();
     const props = Object.keys(tools.find((t) => t.name === 'spec_start').inputSchema.properties);
     expect(props).not.toContain('mode');
@@ -105,21 +105,17 @@ describe('paths stay inside the server working directory (FR-654)', () => {
     await connect();
     symlinkSync(outside, join(root, 'link'));
     for (const bad of ['..', outside, join(root, '..'), 'link', 'link/sub', 'a/../../x']) {
-      const r = await call('spec_status', { root: bad });
-      expect(r.isError, `root ${bad}`).toBe(true);
-      expect(text(r)).toMatch(/outside|working directory/i);
       const r2 = await call('spec_status', { spec: bad });
       expect(r2.isError, `spec ${bad}`).toBe(true);
       expect(text(r2)).toMatch(/outside|working directory/i);
     }
     expect(readdirSync(outside)).toEqual([]);
   });
-  it('accepts a subdirectory inside the working directory', async () => {
+  it('has no root input: the root is always the server working directory', async () => {
     await connect();
-    mkdirSync(join(root, 'sub'));
     const r = await call('spec_start', { idea: IDEA, root: 'sub' });
     expect(r.isError).toBeFalsy();
-    expect(readdirSync(join(root, 'sub', 'specs')).length).toBe(1);
+    expect(readdirSync(join(root, 'specs')).length).toBe(1);
   });
 });
 
