@@ -153,7 +153,7 @@ finished spec. A question evidence cannot prove (core, forced and probe question
 `judgment-answer` model task: the agent picks an option letter or gives a custom answer, with a
 one-line rationale, and flags what it had to assume. The answer is recorded `by: agent` with that
 rationale in place of evidence, and spec.md shows "answered by agent (judgment), because: ...".
-Evidence mode does not use it: a human-owned question waits for a human. Long option text from the
+In agent mode an evidence-owned question the agent cannot prove (or cites nothing real for) also falls back to it, and the rationale starts "No evidence found". Evidence mode does not use it: a human-owned question waits for a human and an unprovable one stays declined. Long option text from the
 model (over 400 characters) is trimmed at a word boundary with an ellipsis instead of being refused.
 
 **Evidence.** An agent answer must cite evidence, and a local path must exist to count. A path

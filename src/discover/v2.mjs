@@ -528,35 +528,38 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots } =
       cur = (await ensureOptions(cur, model, budget, q.id)).state;
       q = findQuestion(cur, q.id) || q;
     }
-    if (cur.answerMode === 'agent' && q.owner === 'human') {
-      // FR-698: the agent answers every question in agent mode; what evidence cannot prove is a judgment call with a rationale.
+    // FR-698, FR-700: in agent mode the agent answers every question; what evidence cannot prove is a judgment
+    // call with a rationale. Returns 'stop' when the budget ends the run, else 'next'.
+    const judge = async (prefix = '') => {
       let jm;
       try {
         jm = await metered(cur, model, 'judgment-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
       } catch (e) {
-        if (e instanceof BudgetError) { decline('budget', e.message); break; }
+        if (e instanceof BudgetError) { decline('budget', e.message); return 'stop'; }
         throw e;
       }
       cur = jm.state;
-      if (jm.err) { decline('agent-declined', `model error: ${jm.err.message}`); continue; }
+      if (jm.err) { decline('agent-declined', `model error: ${jm.err.message}`); return 'next'; }
       const jr = jm.result;
       const pick = jr && (jr.choice || jr.text);
       let why = jr && typeof jr.rationale === 'string' ? plain(jr.rationale) : '';
-      if (!pick || !why) { decline('agent-declined', 'the judgment gave no answer or no rationale'); continue; }
+      if (!pick || !why) { decline('agent-declined', 'the judgment gave no answer or no rationale'); return 'next'; }
       const assumed = (Array.isArray(jr.assumptions) ? jr.assumptions : []).map((a) => plain(a)).filter(Boolean);
       if (assumed.length) why = `${why} ASSUMED (unverified): ${assumed.join('; ')}`;
-      why = trimTo(why, 800);
+      why = trimTo(`${prefix}${why}`, 800);
       try {
         cur = applyAnswer(cur, q.id, pick, { by: 'agent', rationale: why });
       } catch (e) {
         if (!(e instanceof RefusalError)) throw e;
         cur = { ...e.state, agentDeclined: [...(e.state.agentDeclined || []), q.id] };
         events.push({ type: 'agent-rejected', qid: q.id, message: e.message });
-        continue;
+        return 'next';
       }
       events.push({ type: 'agent-answered', qid: q.id, evidence: [], rationale: why, judgment: true });
-      continue;
-    }
+      return 'next';
+    };
+    const agentMode = cur.answerMode === 'agent';
+    if (agentMode && q.owner === 'human') { if (await judge() === 'stop') break; continue; }
     let m;
     try {
       m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
@@ -567,9 +570,15 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots } =
     cur = m.state;
     if (m.err) { decline('agent-declined', `model error: ${m.err.message}`); continue; }
     const r = m.result;
-    if (!r || !r.answerable) { decline('agent-declined', 'could not prove an answer from evidence'); continue; }
+    if (!r || !r.answerable) {
+      if (agentMode) { if (await judge('No evidence found; ') === 'stop') break; continue; }
+      decline('agent-declined', 'could not prove an answer from evidence'); continue;
+    }
     const ev = (r.evidence || []).filter((e) => String(e).trim());
-    if (!ev.some((x) => isCitation(x, { root, evidenceRoots }))) { decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue; }
+    if (!ev.some((x) => isCitation(x, { root, evidenceRoots }))) {
+      if (agentMode) { if (await judge('No evidence found; ') === 'stop') break; continue; }
+      decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue;
+    }
     try {
       cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev, root, evidenceRoots });
     } catch (e) {
