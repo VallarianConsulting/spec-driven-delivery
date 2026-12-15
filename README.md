@@ -165,3 +165,9 @@ Pages.
 
 Something wrong with the dashboard? Open an issue on this public repo — that is the
 bug-report path, and we answer within 2 business days.
+
+## The live spec dashboard
+
+    npm run spec -- dashboard --as "<your name>"
+
+Opens a local browser dashboard for the newest spec: the current question (A/B/C, the recommended option, a custom answer), the architecture diagram redrawn after every answer, the running tech-stack table and the live spec.md with sections still "waiting on you" in amber. It binds to 127.0.0.1 on a random port; the URL carries a one-time token, and every API call needs it. Answers from the page are recorded as `by: human` under the `--as` name (or `human_name` in spec.config.json). With no model configured the diagram shows the last `arch.json`, or a plain "no model configured" panel. Pass `--no-open` to skip launching the browser. Fonts are self-hosted; the page loads nothing from the internet.

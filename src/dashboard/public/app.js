@@ -299,7 +299,8 @@
 
   function apply(v) {
     const prev = ui.view;
-    if (prev && JSON.stringify(prev) === JSON.stringify(v)) return;
+    const body = (x) => JSON.stringify({ ...x, version: 0 });
+    if (prev && body(prev) === body(v)) return; // a push for a change this page already shows
     const sig = sigOf(v);
     const changed = prev && (sig.arch !== ui.sig.arch || sig.spec !== ui.sig.spec);
     const prevTexts = prev ? textsOf(prev) : null;

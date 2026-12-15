@@ -18,8 +18,8 @@ beforeAll(async () => {
   let st = loadState(repo.dir);
   st = applyAnswer(st, 'fullScope', 'C', { by: 'human' });
   saveState(repo.dir, st);
-  let n = 0;
-  const model = new FakeModel({ 'arch-draft': () => (n++ === 0 ? ARCH1 : ARCH2) });
+  // arch.json is seeded with ARCH1 below, so every redraw to ARCH2 adds exactly one new component (voice).
+  const model = new FakeModel({ 'arch-draft': ARCH2 });
   d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model });
   // seed an arch so the first view has a diagram
   const { writeFileSync } = await import('node:fs');

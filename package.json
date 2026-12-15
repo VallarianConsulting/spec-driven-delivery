@@ -11,7 +11,7 @@
     "spec": "node src/discover/spec-cli.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.66.0",
+    "playwright": "^1.61.1",
     "vitest": "^2.1.0"
   },
   "optionalDependencies": {
