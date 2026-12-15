@@ -239,7 +239,7 @@ export function routeFor(state, q) {
 
 export function nextItem(state) {
   const qs = v2Questions(state);
-  const q = qs.find((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && (x.required || x.group === 'core'));
+  const q = qs.find((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && x.required);
   if (q) return { kind: 'question', q, route: routeFor(state, q) };
   return { kind: 'done' };
 }

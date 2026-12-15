@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+// `spec` — the discovery v2 CLI (spec 006 FR-614). Thin over v2.mjs/store.mjs:
+// all behaviour lives in the engine; this parses verbs, reads/writes the plain
+// files under specs/NNN-slug/, and prints.
+//
+//   spec start "<idea>" [--mode human|evidence|agent] [--pack file] [--paths p]
+//   spec next                       auto-answers agent-routed questions, shows the next one
+//   spec answer <id> <A|B|C|text>   [--by agent --evidence a,b]
+//   spec status | spec approve --by "<name>" | spec tier <tier> [--reason r]
+//   spec ambition run|add <text>|decide <n> <accepted|rejected> <why>
+//   spec compare  run|decide <n> <accepted|rejected> <why>
+//   spec allow-thin <term> --reason r --ticket T-###
+//   spec plan | spec dashboard      later stages: refuse loudly
+//
+// Exit codes: 0 ok; 1 refused (approval, bad answer); 2 usage; 3 later-stage
+// verb; 4 a model step was skipped (no model configured).
+import { readFileSync, existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  startSpec, nextItem, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
+  runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
+} from './v2.mjs';
+import { renderQuestion } from './answer-format.mjs';
+import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
+import { createSpecDir, latestSpecDir, loadState, saveState } from './store.mjs';
+
+const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket'];
+
+function parse(argv) {
+  const pos = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--') && VALUE_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = argv[++i];
+    else pos.push(a);
+  }
+  return { pos, flags };
+}
+
+export async function main(argv, { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s) } = {}) {
+  const { pos, flags } = parse(argv);
+  const [verb, ...rest] = pos;
+  const root = resolve(cwd, flags.root || '.');
+  const dirOf = () => {
+    const d = flags.spec ? resolve(cwd, flags.spec) : latestSpecDir(root);
+    if (!d) throw Object.assign(new Error('no spec found: run `spec start "<idea>"` first'), { exit: 2 });
+    return d;
+  };
+  const model = () => resolveModel({ env, readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') });
+  const configMode = () => {
+    const f = join(root, 'spec.config.json');
+    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).answer_mode : null;
+  };
+
+  try {
+    switch (verb) {
+      case 'start': {
+        const idea = rest.join(' ').trim();
+        if (!idea) { err('usage: spec start "<idea>"'); return 2; }
+        const answerMode = flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human';
+        if (!['human', 'evidence', 'agent'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence or agent`); return 2; }
+        const packText = flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
+        const { dir, name } = createSpecDir(root, idea);
+        saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
+        out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
+        return await main(['next', '--spec', dir], { cwd, env, out, err });
+      }
+
+      case 'next': {
+        const dir = dirOf();
+        let state = loadState(dir);
+        if (state.answerMode !== 'human') {
+          const { model: m, note } = model();
+          const r = await autoAnswer(state, m);
+          state = r.state;
+          for (const e of r.events) {
+            if (e.type === 'agent-answered') out(`[agent] ${e.qid} answered by agent, because: ${e.evidence.join('; ')}`);
+            else if (e.type === 'skipped') err(`!! [${e.qid}] evidence answering ${NO_MODEL_MESSAGE}; this question goes to a human`);
+            else err(`[agent] ${e.qid}: ${e.type} (${e.message}); this question goes to a human`);
+          }
+          if (note && !r.events.length) err(`!! evidence answering ${note}`);
+          saveState(dir, state);
+        }
+        const item = nextItem(state);
+        if (item.kind === 'question') {
+          out(`\n${renderQuestion(item.q)}\n`);
+          out(`Answer with: spec answer ${item.q.id} <A|B|C|recommended|"free text">`);
+          return 0;
+        }
+        out('All required questions are answered.');
+        const blockers = approvalBlockers(state);
+        if (blockers.length) {
+          out('Still blocking approval:');
+          for (const b of blockers) out(`  - ${b}`);
+        } else out('Nothing blocks approval: run `spec approve --by "<name>"`.');
+        return 0;
+      }
+
+      case 'answer': {
+        const dir = dirOf();
+        const [qid, ...text] = rest;
+        if (!qid || !text.length) { err('usage: spec answer <id> <A|B|C|text>'); return 2; }
+        const before = loadState(dir);
+        const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
+        const after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence });
+        saveState(dir, after);
+        out(`Recorded ${qid}: ${after.answers[qid]}`);
+        const reopened = after.reopened.slice(before.reopened.length);
+        if (reopened.length) out(`Reopened by this answer (answer them again): ${reopened.map((r) => r.qid).join(', ')}`);
+        const spawned = after.pendingFollowUps.filter((f) => !before.pendingFollowUps.some((b) => b.id === f.id));
+        if (spawned.length) out(`New follow-up: ${spawned.map((f) => f.id).join(', ')}`);
+        return 0;
+      }
+
+      case 'status': {
+        const state = loadState(dirOf());
+        const qs = v2Questions(state).filter((q) => q.required);
+        const done = qs.filter((q) => q.id in state.answers).length;
+        const f = estimateFloor(state);
+        out(`idea: ${state.idea}`);
+        out(`answer_mode: ${state.answerMode}   status: ${state.approved ? `APPROVED by ${state.approvedBy}` : 'DRAFT'}`);
+        out(`required questions answered: ${done}/${qs.length}`);
+        out(`size: floor ${f.tier} (${f.reasons.join('; ') || 'nothing raises it'}); chosen ${effectiveTier(state)}`);
+        const blockers = approvalBlockers(state);
+        out(blockers.length ? `blocking approval (${blockers.length}):\n${blockers.map((b) => `  - ${b}`).join('\n')}` : 'nothing blocks approval');
+        return 0;
+      }
+
+      case 'tier': {
+        const dir = dirOf();
+        saveState(dir, setTier(loadState(dir), rest[0], flags.reason));
+        out(`Tier set to ${rest[0]}.`);
+        return 0;
+      }
+
+      case 'allow-thin': {
+        const dir = dirOf();
+        saveState(dir, allowThin(loadState(dir), rest[0], flags.reason, flags.ticket));
+        out(`Allowed "${rest[0]}" with reason and ticket ${flags.ticket}.`);
+        return 0;
+      }
+
+      case 'ambition':
+      case 'compare': {
+        const dir = dirOf();
+        const [sub, ...a] = rest;
+        let state = loadState(dir);
+        if (sub === 'run') {
+          const { model: m } = model();
+          state = await (verb === 'ambition' ? runAmbition : runCompare)(state, m);
+          saveState(dir, state);
+          const rec = state[verb];
+          if (rec.status !== 'recorded') { err(`!! ${verb} ${rec.note}: the gate stays closed until this runs or a human supplies it`); return 4; }
+          out(`${verb} recorded: ${rec.items.map((it, i) => `\n  #${i + 1} ${it.text || `${it.product}: ${it.gap}`}`).join('')}\nDecide each: spec ${verb} decide <n> accepted|rejected "<reason>"`);
+          return 0;
+        }
+        if (sub === 'add' && verb === 'ambition') { saveState(dir, addAmbition(state, a.join(' '))); out('Added.'); return 0; }
+        if (sub === 'decide') {
+          saveState(dir, decideItem(state, verb, parseInt(a[0], 10), a[1], a.slice(2).join(' ')));
+          out(`#${a[0]} ${a[1]}.`);
+          return 0;
+        }
+        err(`usage: spec ${verb} run | decide <n> <accepted|rejected> <reason>${verb === 'ambition' ? ' | add <text>' : ''}`);
+        return 2;
+      }
+
+      case 'approve': {
+        const dir = dirOf();
+        const r = approve(loadState(dir), flags.by);
+        if (!r.approved) {
+          err(`Approval refused (${r.blockers.length}):`);
+          for (const b of r.blockers) err(`  - ${b}`);
+          return 1;
+        }
+        saveState(dir, r.state);
+        out(`APPROVED by ${r.state.approvedBy} on ${r.state.approvedOn}. Handoff allowed.`);
+        return 0;
+      }
+
+      case 'plan':
+      case 'dashboard':
+        err(`spec ${verb}: not available in stage 1 (${verb === 'plan' ? 'B6/B7 stack mapping' : 'the local dashboard'} is a later stage).`);
+        return 3;
+
+      default:
+        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan|dashboard');
+        return 2;
+    }
+  } catch (e) {
+    err(`error: ${e.message}`);
+    return e.exit || 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+}
