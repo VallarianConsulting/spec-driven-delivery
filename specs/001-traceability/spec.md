@@ -6,7 +6,8 @@ paths:
 ---
 # Spec: traceability CI (VAL-1419, Principle II)
 
-Status: DRAFT — handoff refused until a human writes the APPROVED marker.
+Status: APPROVED
+APPROVED: Kira-prime (product owner for Vallarian internal use) 2026-12-15
 
 ## Scope
 
