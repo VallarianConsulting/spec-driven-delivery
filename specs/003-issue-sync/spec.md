@@ -22,16 +22,16 @@ decides). Reopening closed issues is out of scope.
 
 ## Task line format (input, set by Spec Kit tasks.md and the trace gate)
 
-`- [ ] T-001 (FR-001, FR-002) description text`. The task title is the description up
+`- [ ] T-### (FR-###, FR-###) description text`. The task title is the description up
 to the first ` — ` (em dash) separator, or the whole description when there is none,
-capped at 200 characters. The issue title is `T-001 <title>`.
+capped at 200 characters. The issue title is `T-### <title>`.
 
 ## Design decisions (builder proposals for the approver)
 
-- **Match marker (GitHub):** a hidden HTML comment `<!-- sdd-task: T-001 -->` as the
+- **Match marker (GitHub):** a hidden HTML comment `<!-- sdd-task: T-### -->` as the
   first line of the issue body, plus the shared label `sdd-task` used to list issues.
   Title is never used for matching, so a title edit cannot create a duplicate.
-- **Match marker (Jira):** a label `sdd-T-001` on the issue, plus the shared label
+- **Match marker (Jira):** a label `sdd-T-###` on the issue, plus the shared label
   `sdd-task`. Issue lookup uses `POST /rest/api/3/search/jql` (the replacement for the
   removed `/rest/api/3/search`), paginated by `nextPageToken`.
 - **Close on merge, delivery choice:** a small GitHub Action (`issue-sync.yml`) on
