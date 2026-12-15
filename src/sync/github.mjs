@@ -79,5 +79,10 @@ export function createGithubTracker({
     async update(item, task, rendered) {
       await request('PATCH', `${api}/issues/${item.key}`, { body: rendered });
     },
+    isClosed: (item) => item.closed,
+    async close(item, { pr }) {
+      await request('POST', `${api}/issues/${item.key}/comments`, { body: { body: `Closed by merged pull request #${pr}.` } });
+      await request('PATCH', `${api}/issues/${item.key}`, { body: { state: 'closed', state_reason: 'completed' } });
+    },
   };
 }

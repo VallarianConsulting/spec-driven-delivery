@@ -31,3 +31,26 @@ export async function syncTasks(tracker, tasks, { dryRun = false } = {}) {
   }
   return result;
 }
+
+/**
+ * Close the task issues named by a merged PR's `Task:` trailers (FR-205).
+ * No change when the PR is not merged, the task has no issue, or the issue is
+ * already closed (FR-206). `prSource.taskIdsForPr(pr)` -> { merged, taskIds }.
+ * Extra tracker contract: isClosed(item), close(item, { pr }).
+ */
+export async function closeMergedPr(tracker, prSource, pr, { dryRun = false } = {}) {
+  const { merged, taskIds } = await prSource.taskIdsForPr(pr);
+  const result = { pr, merged, closed: [], alreadyClosed: [], unmatched: [] };
+  if (!merged || taskIds.length === 0) return result;
+  const existing = await tracker.list();
+  for (const id of taskIds) {
+    const item = existing.get(id);
+    if (!item) result.unmatched.push(id);
+    else if (tracker.isClosed(item)) result.alreadyClosed.push(id);
+    else {
+      if (!dryRun) await tracker.close(item, { pr });
+      result.closed.push(id);
+    }
+  }
+  return result;
+}
