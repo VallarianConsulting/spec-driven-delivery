@@ -15,7 +15,7 @@
 // Exit codes: 0 ok; 1 refused (approval, bad answer); 2 usage; 3 later-stage
 // verb; 4 a model step was skipped (no model configured).
 import { readFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   startSpec, nextItem, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
@@ -23,6 +23,7 @@ import {
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
+import { makeNotifier, emit } from './events.mjs';
 import { createSpecDir, latestSpecDir, loadState, saveState } from './store.mjs';
 
 const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer'];
@@ -38,7 +39,8 @@ function parse(argv) {
   return { pos, flags };
 }
 
-export async function main(argv, { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s) } = {}) {
+export async function main(argv, opts = {}) {
+  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), notifyTransports = {}, notifier = null } = opts;
   const { pos, flags } = parse(argv);
   const [verb, ...rest] = pos;
   const root = resolve(cwd, flags.root || '.');
@@ -51,6 +53,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
     const f = join(root, 'spec.config.json');
     return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   };
+  const notifyAbout = (event, payload) => emit(makeNotifier({ root, transports: notifyTransports, notifier }), event, payload);
   const model = () => resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') });
   const configMode = () => config().answer_mode || null;
   const budget = () => {
@@ -73,7 +76,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         const { dir, name } = createSpecDir(root, idea);
         saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
         out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
-        return await main(['next', '--spec', dir], { cwd, env, out, err });
+        return await main(['next', '--spec', dir], opts);
       }
 
       case 'next': {
@@ -96,6 +99,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         if (item.kind === 'question') {
           out(`\n${renderQuestion(item.q)}\n`);
           out(`Answer with: spec answer ${item.q.id} <A|B|C|recommended|"free text">`);
+          await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
           return 0;
         }
         out('All required questions are answered.');
@@ -187,10 +191,12 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, out =
         if (!r.approved) {
           err(`Approval refused (${r.blockers.length}):`);
           for (const b of r.blockers) err(`  - ${b}`);
+          await notifyAbout('approval-refused', { spec: basename(dir), blockers: r.blockers });
           return 1;
         }
         saveState(dir, r.state);
         out(`APPROVED by ${r.state.approvedBy} on ${r.state.approvedOn}. Handoff allowed.`);
+        await notifyAbout('spec-approved', { spec: basename(dir), by: r.state.approvedBy });
         return 0;
       }
 
