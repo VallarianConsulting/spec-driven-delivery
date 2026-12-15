@@ -6,8 +6,8 @@ paths:
 ---
 # Spec: discovery agent (VAL-1419, Principle III)
 
-Status: DRAFT
-APPROVED: pending — Kira-prime (product owner for Vallarian internal use)
+Status: APPROVED
+APPROVED: Kira-prime (product owner for Vallarian internal use) 2026-12-15
 
 ## Scope
 
