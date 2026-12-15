@@ -31,7 +31,7 @@ const SYSTEM = {
 };
 
 export class AnthropicModel {
-  constructor({ apiKey, model = process.env.SPEC_MODEL || 'claude-sonnet-4-5', fetch: f = globalThis.fetch } = {}) {
+  constructor({ apiKey, model = process.env.SPEC_MODEL || 'claude-sonnet-5-5', fetch: f = globalThis.fetch } = {}) {
     this.apiKey = apiKey;
     this.model = model;
     this.fetch = f;

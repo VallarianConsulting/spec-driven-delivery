@@ -8,7 +8,8 @@ paths:
 ---
 # Spec: Discovery v2 — the spec engine that won't let anyone rush (VAL 1419 follow-on)
 
-Status: DRAFT
+Status: APPROVED
+APPROVED: Kira-prime (product owner for Vallarian internal use) 2026-12-15
 Scoped with Eric Newbury (product owner) 2026-12-15, one question at a time; his answers are quoted where they decided something.
 
 ## Goal
@@ -100,6 +101,6 @@ Stage 1 covers B1-B5 and B8 plus the CLI verbs. The dashboard, the MCP connector
 ## Out of scope for this spec
 Picking the first Vallarian package to build through it (happens after proof of done, per Eric). Hosted/multi-tenant SaaS version.
 
-## Open decisions
-- Model(s) the lead agent and the ambition agent run on, and cost cap per spec run.
-- Where the dashboard state lives (files only vs a small local DB).
+## Decisions (closed 2026-12-15, Kira-prime)
+- Models: the lead agent and the ambition agent both default to `claude-sonnet-5-5`, overridable per run with `SPEC_MODEL`. Cost cap per spec run is a config setting (`max_cost_usd`, default 2.00); a run that would pass it stops and asks a human. The cap is built in stage 2.
+- Dashboard state: plain files under specs/NNN-slug/ only (diffable, no extra service); the dashboard reads them.
