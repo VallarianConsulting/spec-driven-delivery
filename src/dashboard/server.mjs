@@ -107,17 +107,18 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
 
   async function postSkip({ qid }) {
     return serial(async () => {
-      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human')); } catch (e) { throw Object.assign(e, { status: 400 }); }
+      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human', human)); } catch (e) { throw Object.assign(e, { status: 400 }); }
       return view();
     });
   }
 
+  const baseHeaders = (type, extra = {}) => ({
+    'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+    'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    ...extra,
+  });
   function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
-    res.writeHead(status, {
-      'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      ...extra,
-    });
+    res.writeHead(status, baseHeaders(type, extra));
     res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   }
   const fail = (res, status, message) => send(res, status, { error: message });
@@ -150,18 +151,21 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         return send(res, 200, readFileSync(file), 'font/woff2', { 'cache-control': 'public, max-age=86400' });
       }
 
-      // 3. Token on everything else (query form only for the page and the event stream, which the browser cannot send a header on).
-      const viaQuery = method === 'GET' && (p === '/' || p === '/api/events');
-      const given = req.headers['x-spec-token'] ?? (viaQuery ? url.searchParams.get('t') : null);
+      // 3. Token on everything else: the header, or the same-origin cookie the page load sets. A token in the
+      //    query is accepted only to open the page once, which then swaps it for the cookie.
+      const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith('spec_token='))?.slice(11);
+      const viaQuery = method === 'GET' && p === '/';
+      const given = req.headers['x-spec-token'] ?? cookie ?? (viaQuery ? url.searchParams.get('t') : null);
+      const fromQuery = req.headers['x-spec-token'] === undefined && cookie === undefined && viaQuery;
       if (!given || !same(given, token)) return fail(res, 401, 'missing or wrong token');
 
       if (method === 'GET' && p === '/') {
-        const html = readFileSync(join(PUBLIC, 'index.html'), 'utf8').replace('__TOKEN__', token);
-        return send(res, 200, html, 'text/html; charset=utf-8');
+        const html = readFileSync(join(PUBLIC, 'index.html'), 'utf8');
+        return send(res, 200, html, 'text/html; charset=utf-8', fromQuery || cookie === undefined ? { 'set-cookie': `spec_token=${token}; Path=/; HttpOnly; SameSite=Strict` } : {});
       }
       if (method === 'GET' && p === '/api/view') return send(res, 200, await view());
       if (method === 'GET' && p === '/api/events') {
-        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', { connection: 'keep-alive' }));
         res.write(`retry: 2000\n\nevent: hello\ndata: ${version}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));
@@ -171,8 +175,8 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         const body = await readBody(req);
         if (typeof body.qid !== 'string') return fail(res, 400, 'qid is required');
-        if (p === '/api/skip') return send(res, 200, await postSkip(body));
         if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (p === '/api/skip') return send(res, 200, await postSkip(body));
         if (typeof body.input !== 'string') return fail(res, 400, 'input is required');
         return send(res, 200, await postAnswer(body));
       }

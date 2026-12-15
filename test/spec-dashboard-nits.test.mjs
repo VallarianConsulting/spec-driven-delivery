@@ -8,6 +8,7 @@ import { FakeModel } from '../src/discover/model.mjs';
 import { safeWrite } from '../src/discover/safe-write.mjs';
 import { saveState, loadState } from '../src/discover/store.mjs';
 import { writePlanFiles } from '../src/discover/plan-store.mjs';
+import { PLAN } from './fixtures/v2-plan.mjs';
 import { makeRepo, req, authed } from './helpers/dash-fixture.mjs';
 
 const open = [];
@@ -81,11 +82,9 @@ describe('safe write', () => {
       expect(() => saveState(dir, st)).toThrow(/symlink/);
       rmSync(join(dir, name)); writeFileSync(join(dir, name), name === 'state.json' ? JSON.stringify(st) : 'x');
     }
-    const planned = { ...st, plan: { components: [], connections: [], tasks: [], buildOrder: [], assumptions: [] }, stack: null };
+    const planned = { ...st, plan: { ...JSON.parse(JSON.stringify(PLAN)), totalMonthlyUsd: 0, status: 'draft' }, stack: null };
     for (const name of ['plan.md', 'plan.json', 'stack.json', 'diagram.mmd']) {
-      writeFileSync(join(dir, 'plan.md'), '');
-      symlinkSync(outside, join(dir, name === 'plan.md' ? 'plan.md.tmp' : name));
-      if (name === 'plan.md') { rmSync(join(dir, 'plan.md.tmp')); rmSync(join(dir, 'plan.md')); symlinkSync(outside, join(dir, 'plan.md')); }
+      symlinkSync(outside, join(dir, name));
       expect(() => writePlanFiles(dir, planned)).toThrow(/symlink/);
       rmSync(join(dir, name), { force: true });
     }

@@ -3,7 +3,8 @@
 // Everything is built from the view the server sends; nothing is typed here.
 (() => {
   'use strict';
-  const TOKEN = document.querySelector('meta[name="spec-token"]').content;
+  // The token travels in an HttpOnly cookie; the page never holds it. Drop it from the address bar.
+  if (location.search) history.replaceState(null, '', location.pathname);
   const MONO = "'JetBrains Mono', monospace";
   const root = document.getElementById('root');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,7 +24,7 @@
 
   // ---- data ----
   async function api(path, body) {
-    const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'x-spec-token': TOKEN, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(path, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
     return j;
@@ -315,7 +316,7 @@
 
   // ---- live: server-sent events, with the page re-fetching on each push ----
   function connect() {
-    const es = new EventSource(`/api/events?t=${encodeURIComponent(TOKEN)}`);
+    const es = new EventSource('/api/events');
     es.addEventListener('hello', () => { ui.live = true; if (ui.view) renderHeader(ui.view); });
     es.addEventListener('update', () => { refresh().catch(() => {}); });
     es.onerror = () => { ui.live = false; if (ui.view) renderHeader(ui.view); };
