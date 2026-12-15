@@ -15,6 +15,7 @@ import {
   QUESTION_BANK,
 } from './engine.mjs';
 import { parseAnswer } from './answer-format.mjs';
+import { NO_MODEL_MESSAGE } from './model.mjs';
 
 // ---------------------------------------------------------------------------
 // B2 — the nine forced questions. `owner` decides who may answer in `evidence`
@@ -229,6 +230,7 @@ const isAnswered = (state, id) => id in state.answers;
 
 // Which side answers a question, by answer_mode (B3).
 export function routeFor(state, q) {
+  if ((state.agentDeclined || []).includes(q.id)) return 'human';
   if (state.answerMode === 'agent') return 'agent';
   if (state.answerMode === 'evidence' && q.owner === 'evidence') return 'agent';
   return 'human';
@@ -244,12 +246,81 @@ export function nextItem(state) {
 // ---------------------------------------------------------------------------
 // Answering
 // ---------------------------------------------------------------------------
+// Which answers depend on which (B3: an overrule reopens dependent sections).
+const DEPENDS = {
+  goal: ['f-done'],
+  fullScope: ['v1slice'],
+  'f-exists': ['f-adopt', 'f-env'],
+  'f-money': ['f-failure', 'f-eyes'],
+  'f-data': ['f-deps', 'f-failure'],
+  'f-env': ['f-failure'],
+  'f-adopt': ['f-deps'],
+  behavior: ['probe:FR-001:'],
+  errors: ['probe:FR-002:'],
+};
+
+function dependentsOf(qid, answers) {
+  const out = new Set();
+  const walk = (id) => {
+    for (const d of DEPENDS[id] || []) {
+      const hits = d.endsWith(':') ? Object.keys(answers).filter((k) => k.startsWith(d)) : [d];
+      for (const h of hits) {
+        if (!out.has(h)) { out.add(h); walk(h); }
+      }
+    }
+  };
+  walk(qid);
+  return [...out].filter((id) => id in answers);
+}
+
+function dropAnswer(state, id) {
+  const answers = { ...state.answers };
+  delete answers[id];
+  const meta = { ...state.meta };
+  delete meta[id];
+  return { ...state, answers, meta, askedOrder: state.askedOrder.filter((x) => x !== id) };
+}
+
+export class NoEvidenceError extends Error {
+  constructor(qid) {
+    super(`agent answer to ${qid} refused: it cites no evidence (an agent answer must say why)`);
+    this.code = 'NO_EVIDENCE';
+  }
+}
+
 export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } = {}) {
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
+  if (by === 'agent' && !(Array.isArray(evidence) && evidence.some((e) => String(e).trim()))) throw new NoEvidenceError(qid);
   const parsed = parseAnswer(q, input);
-  let next = engineAnswer(state, qid, parsed.text);
-  next = { ...next, meta: { ...state.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys } }, log: [...state.log, { ev: 'answer', qid, by }] };
+  let cur = state;
+  const prevText = state.answers[qid];
+  const prevMeta = state.meta[qid];
+  const changed = prevText !== undefined && prevText !== parsed.text;
+  if (changed) {
+    // The answer moved: its follow-ups and everything that depended on it reopen.
+    for (const [fid, parent] of Object.entries(cur.followUpMeta)) {
+      if (parent === qid) {
+        cur = dropAnswer({ ...cur, pendingFollowUps: cur.pendingFollowUps.filter((f) => f.id !== fid) }, fid);
+      }
+    }
+    for (const dep of dependentsOf(qid, cur.answers)) {
+      cur = dropAnswer(cur, dep);
+      cur = {
+        ...cur,
+        agentDeclined: (cur.agentDeclined || []).filter((x) => x !== dep),
+        reopened: [...cur.reopened, { qid: dep, because: qid }],
+        log: [...cur.log, { ev: 'reopen', qid: dep, because: qid }],
+      };
+    }
+  }
+  let next = engineAnswer(cur, qid, parsed.text);
+  const overruled = prevMeta?.by === 'agent' && by === 'human' && changed;
+  next = {
+    ...next,
+    meta: { ...next.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys, ...(overruled ? { overruled: true } : {}) } },
+    log: [...next.log, { ev: 'answer', qid, by }],
+  };
   // B4: an answer that opens new ground spawns a follow-up question.
   for (const k of parsed.keys) {
     const o = q.options.find((x) => x.key === k);
@@ -258,6 +329,60 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } =
     }
   }
   return next;
+}
+
+// B3: drive agent-routed questions through the model until a human question is
+// next. An answer with no evidence is rejected and logged, never stored.
+export async function autoAnswer(state, model) {
+  const events = [];
+  let cur = state;
+  for (let guard = 0; guard < 500; guard++) {
+    const item = nextItem(cur);
+    if (item.kind !== 'question' || item.route !== 'agent') break;
+    const q = item.q;
+    const decline = (type, why) => {
+      events.push({ type, qid: q.id, message: why });
+      cur = { ...cur, agentDeclined: [...(cur.agentDeclined || []), q.id], log: [...cur.log, { ev: type, qid: q.id, why }] };
+    };
+    if (!model) { decline('skipped', NO_MODEL_MESSAGE); continue; }
+    let r;
+    try {
+      r = await model.run('evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers });
+    } catch (e) { decline('agent-declined', `model error: ${e.message}`); continue; }
+    if (!r || !r.answerable) { decline('agent-declined', 'could not prove an answer from evidence'); continue; }
+    const ev = (r.evidence || []).filter((e) => String(e).trim());
+    if (!ev.length) { decline('agent-rejected', 'answer cited no evidence'); continue; }
+    cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev });
+    events.push({ type: 'agent-answered', qid: q.id, evidence: ev });
+  }
+  return { state: cur, events };
+}
+
+// The live spec: the engine's rendering plus the v2 record of who decided what.
+export function renderV2(state) {
+  const base = renderSpec(state);
+  const cut = base.indexOf('\n## Open questions');
+  const head = cut === -1 ? base : base.slice(0, cut);
+  const contra = base.indexOf('\n## Contradictions');
+  const tail = contra === -1 ? '' : base.slice(contra);
+  const L = [head, '', '## Decisions and who made them'];
+  const qs = v2Questions(state);
+  const answered = qs.filter((q) => q.id in state.answers);
+  if (!answered.length) L.push('- _(nothing answered yet)_');
+  for (const q of answered) {
+    const m = state.meta[q.id] || { by: 'human' };
+    const who = m.by === 'agent'
+      ? `answered by agent, because: ${m.evidence.join('; ')}`
+      : `answered by human${m.overruled ? ' (overruled the agent)' : ''}`;
+    L.push(`- **${q.id}**: ${state.answers[q.id]}`, `  - _${who}_`);
+  }
+  if (state.reopened.length) {
+    L.push('', '## Reopened by an overrule');
+    for (const r of state.reopened) L.push(`- ${r.qid} (because ${r.because} changed)`);
+  }
+  const open = qs.filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));
+  L.push('', '## Open questions', open.length ? open.map((q) => `- ${q.id}: ${q.prompt}`).join('\n') : '- None: every required question is answered.');
+  return L.join('\n') + (tail ? '\n' + tail : '');
 }
 
 // ---------------------------------------------------------------------------
