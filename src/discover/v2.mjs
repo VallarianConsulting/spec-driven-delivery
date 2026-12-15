@@ -11,6 +11,7 @@ import {
   questionSet,
   deriveRequirements,
   countNeedsClarification,
+  checkApproval,
   renderSpec,
   QUESTION_BANK,
 } from './engine.mjs';
@@ -318,6 +319,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [] } =
     }
   }
   let next = engineAnswer(cur, qid, parsed.text);
+  if (changed || prevText === undefined) next = { ...next, approved: false };
   const overruled = prevMeta?.by === 'agent' && by === 'human' && changed;
   next = {
     ...next,
@@ -370,6 +372,7 @@ export function renderV2(state) {
   let head2 = head.replace(/## Full scope\n[^\n]*\n\n/, '');
   head2 = head2.replace('## Requirements', `## Final form\n${state.answers.fullScope || '_(not answered yet: the final form comes first)_'}\n\n## v1 slice\n${state.answers.v1slice || '_(not named yet)_'}\n\n## Requirements`);
   const tail = contra === -1 ? '' : base.slice(contra);
+  if (state.approved && state.approvedBy) head2 = head2.replace(/^(Status: APPROVED.*)$/m, `$1\nAPPROVED: ${state.approvedBy} ${state.approvedOn}`);
   const L = [head2, '', '## Decisions and who made them'];
   const qs = v2Questions(state);
   const answered = qs.filter((q) => q.id in state.answers);
@@ -572,6 +575,19 @@ export function approvalBlockers(state) {
   const nc = countNeedsClarification(state);
   if (nc) blockers.push(`${nc} [NEEDS CLARIFICATION] marker(s) remain`);
   return blockers;
+}
+
+// B8 + FR-103/FR-107: approval is a named human's act, allowed only when no
+// blocker remains. A refused approval changes nothing.
+export function approve(state, by, { date = new Date().toISOString().slice(0, 10) } = {}) {
+  const blockers = approvalBlockers(state);
+  const who = String(by || '').trim();
+  if (!who) blockers.unshift('approval needs the name of the human approving it');
+  if (blockers.length) return { approved: false, blockers, state };
+  const next = { ...state, approved: true, approvedBy: who, approvedOn: date, log: [...state.log, { ev: 'approved', by: who, date }] };
+  const gate = checkApproval(next);
+  if (!gate.approved) return { approved: false, blockers: [gate.reason], state };
+  return { approved: true, blockers: [], state: next };
 }
 
 export { renderSpec };
