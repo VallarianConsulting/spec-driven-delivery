@@ -17,17 +17,22 @@ import { main } from '../src/discover/spec-cli.mjs';
 import { IDEA } from './fixtures/v2-scenario.mjs';
 
 let root, client;
-beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), 'spec-mcp-'));
+// The server reads answer_mode once at start, so a test that sets the config reconnects.
+async function reconnect() {
+  await client?.close();
   const server = createServer({ cwd: root, env: {} });
   const [a, b] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });
   await Promise.all([server.connect(b), client.connect(a)]);
+}
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'spec-mcp-'));
+  await reconnect();
 });
 afterEach(async () => { await client.close(); rmSync(root, { recursive: true, force: true }); });
 
-const start = (mode) => { writeFileSync(join(root, 'spec.config.json'), JSON.stringify({ answer_mode: mode })); return call('spec_start', { idea: IDEA }); };
-const call = (name, args = {}) => client.callTool({ name, arguments: { root, ...args } });
+const start = async (mode) => { writeFileSync(join(root, 'spec.config.json'), JSON.stringify({ answer_mode: mode })); await reconnect(); return call('spec_start', { idea: IDEA }); };
+const call = (name, args = {}) => client.callTool({ name, arguments: args });
 const text = (r) => r.content.map((c) => c.text).join('\n');
 async function cli(args) {
   const out = [];

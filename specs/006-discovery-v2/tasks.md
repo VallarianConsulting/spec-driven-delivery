@@ -8,6 +8,17 @@
 - [x] T-606 (FR-614, FR-615) model interface (fake + Anthropic) and the `spec` CLI incl. scripted end-to-end run; test/discover-v2-cli.test.mjs, test/discover-v2-model.test.mjs.
 - [x] T-607 (FR-616) notification plug-ins: src/notify/index.mjs (notify(event, payload), plug-in builder, config loader); email rides on nodemailer as an OPTIONAL dependency loaded by dynamic import — when absent the plug-in logs "install nodemailer to enable email" and is skipped while the others run; config key `notify: [{type, ...}]` in spec.config.json; injected transports so tests touch no network; a failing plug-in logs and never blocks the others or the run; test/notify.test.mjs, red first.
 
+# Tasks: discovery v2, stage 2 (plan and stack antagonism)
+
+- [x] T-610 (FR-620, FR-621, FR-622, FR-623) plan drafting, shape validation, cost and diagram: src/discover/plan.mjs; test/discover-v2-plan.test.mjs, red first.
+- [x] T-611 (FR-624) plan files written under the spec folder: src/discover/plan-store.mjs; test/discover-v2-plan.test.mjs.
+- [x] T-612 (FR-625, FR-626, FR-627, FR-628, FR-629) the stack challenge loop, quiescence, cap blocker, changed component re-entry, final form growth: src/discover/stack.mjs; test/discover-v2-stack.test.mjs, red first.
+- [x] T-613 (FR-630, FR-631) budget caps on the loop, plan finality gate, stack in approval blockers and status: src/discover/v2.mjs; test/discover-v2-stack.test.mjs.
+- [x] T-614 (FR-632, FR-633) `spec plan` and stack verbs, config, README and usage: src/discover/spec-cli.mjs, README.md; test/discover-v2-plan-cli.test.mjs, red first.
+- [x] T-615 (FR-634) real-provider system prompts for `plan` and `stack-challenge`: src/discover/model.mjs; test/discover-v2-prompts.test.mjs, red first.
+- [x] T-616 (FR-635) scripted end-to-end transcript through the CLI with real-shaped replies: test/discover-v2-e2e.test.mjs, test/fixtures/v2-e2e.mjs, red first.
+- [x] T-617 (FR-636) agent identities may not resolve a stack blocker outside agent mode: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.
+
 # Stage 4: connector, install kit, notification wiring
 
 - [x] T-630 (FR-640, FR-641, FR-642, FR-643) MCP connector: src/connector/, `spec mcp` verb; test/connector.test.mjs, red first.
@@ -21,3 +32,8 @@
 - [x] T-638 (FR-654) connector path confinement.
 - [x] T-639 (FR-655) notify hardening: stderr under MCP, timeouts, capped wait, status-only logs.
 - [x] T-640 (FR-656) kit refuses symlinks; test/kit.test.mjs.
+- [x] T-618 (FR-637) stack resolve through identity.mjs agentRefusal: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.
+- [x] T-619 (FR-638, FR-639) lstat confinement of dangling symlinks and the README trust note: src/connector/server.mjs, README.md; test/discover-v2-nits.test.mjs, red first.
+- [x] T-620 (FR-609, FR-638) connector root removed and answer mode locked at server start; ambition add appends and records its author: src/connector/server.mjs, src/discover/spec-cli.mjs, src/discover/v2.mjs; test/discover-v2-lockdown.test.mjs, red first.
+- [x] T-621 (FR-631, FR-624, FR-623, FR-634) review fixes: stale FINAL, model text sanitised, no-requirements refusal, last-JSON-block parsing: src/discover/plan.mjs, plan-store.mjs, spec-cli.mjs, model.mjs; test/discover-v2-review-fixes.test.mjs, red first.
+- [x] T-622 (FR-609) ambition and compare re-runs append and never drop a decided item: src/discover/v2.mjs; test/discover-v2-rerun.test.mjs, red first.
