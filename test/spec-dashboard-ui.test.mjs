@@ -73,6 +73,21 @@ describe('tokens and fonts', () => {
     expect(await page.$eval('[data-waiting]', (e) => e.textContent)).toMatch(/waiting on you/);
   });
 
+  // R: FR-672
+  it('draws an external service as the mock does: dashed #2F3743 border, #B6BFCB text, narrow card', async () => {
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(`${repo.dir}/arch.json`, JSON.stringify({ components: [{ id: 'intake', label: 'order intake' }, { id: 'copy-bot', label: 'copy bot', external: true }], edges: [['copy-bot', 'intake']] }));
+    await page.reload();
+    await page.waitForSelector('[data-card="copy-bot"]');
+    expect(await css('[data-card="copy-bot"]', 'borderTopStyle')).toBe('dashed');
+    expect(await css('[data-card="copy-bot"]', 'borderTopColor')).toBe(T.cardBorder);
+    expect(await css('[data-card="copy-bot"]', 'color')).toBe(T.body);
+    expect(await page.$eval('[data-card="copy-bot"]', (e) => e.getBoundingClientRect().width)).toBe(128);
+    writeFileSync(`${repo.dir}/arch.json`, JSON.stringify(ARCH1));
+    await page.reload();
+    await page.waitForSelector('[data-card]');
+  });
+
   // R: FR-671
   it('loads nothing from the internet', async () => {
     await page.reload();
