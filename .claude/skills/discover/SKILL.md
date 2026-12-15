@@ -26,11 +26,15 @@ translate the raw words straight into a thin spec.
 
 ## The protocol
 
-1. **Classify the type.** Build (new capability — full dialogue, scope is
-   everything), Debug (medium — repro plus expected/actual), Prod-incident (fast
-   — speed beats a long Q&A), Refactor (medium — the invariant is everything),
-   Research/spike (medium — deliverable plus time-box), Ops/infra (medium —
-   draft-only prod writes). The type sets the form and the tempo.
+1. **Size-gate the request, then classify the type.** Triage first: a one-liner
+   or a bug is *tiny* and takes the bugfix path (current behaviour / expected
+   behaviour / behaviour that must not change), not the full ceremony. Everything
+   else is *mid* or *large* and runs the full dialogue. The engine's `triageSize`
+   proposes; the interviewer overrides. The type then sets the form and the tempo:
+   Build (new capability — full dialogue, scope is everything), Debug (medium —
+   repro plus expected/actual), Prod-incident (fast — speed beats a long Q&A),
+   Refactor (medium — the invariant is everything), Research/spike (medium —
+   deliverable plus time-box), Ops/infra (medium — draft-only prod writes).
 
 2. **Read the target codebase first.** Before asking anything, read the repo the
    change will land in — its structure, existing conventions, and the surfaces it
@@ -66,14 +70,22 @@ lets a no-op satisfy it; a behavior-framed one cannot.
 State the complete final form, including nice-to-haves. Never the minimum. No
 "v1 / MVP / minimal" unless the product owner explicitly says so.
 
-## The question bank
+## The three layers of questions
 
-The core questions live in `src/discover/engine.mjs` (`QUESTION_BANK`) — the
-single source of truth. Core fields: behavior, goal, who it is for, trigger,
-full scope, definition of working, constraints, out of scope, surfaces and
-dependencies, build components; then expanding questions (data, errors, success,
-frequency, integration, scale, security, rollout, priority, owner). Ask them one
-at a time; follow up dynamically when an answer is thin or contradictory.
+1. **Core bank** — `QUESTION_BANK` in `src/discover/engine.mjs`, the single
+   source of truth: behavior, goal, who it is for, trigger, full scope,
+   definition of working, constraints, out of scope, surfaces and dependencies,
+   build components; then expanding questions (data, errors, success, frequency,
+   integration, scale, security, rollout, priority, owner).
+2. **Question packs** — per project kind, plain markdown under
+   `src/discover/packs/` (shopify-app, mobile-app, web-app, data-pipeline,
+   automation-agent). Each question carries its "why". The agent selects the
+   pack from the repo; the product owner can override.
+3. **Project context** — a context file read first; questions the code or docs
+   already answer are listed on an `answered:` line and skipped.
+
+Ask them one at a time; follow up dynamically when an answer is thin or
+contradictory.
 
 ## Definition of working
 
@@ -83,14 +95,31 @@ runtime — what the verifier must run.
 ## The approval gate
 
 The engine's `checkApproval` refuses handoff while `Status: DRAFT`. A human
-writes the APPROVED marker before the spec hands off to planning.
+writes the APPROVED marker before the spec hands off to planning. Approval also
+stays **blocked while any `[NEEDS CLARIFICATION]` marker remains** — even with
+the APPROVED marker present — so an open question can never slip through.
+
+## The locked id format (Spec Kit native)
+
+The spec emits the format the traceability CI reads:
+
+- **FR-###** requirements, derived from the answers as **EARS** statements
+  ("While ⟨state⟩, when ⟨trigger⟩, the ⟨system⟩ shall ⟨response⟩"), placed in
+  the spec draft where the product owner reviews, edits, or rejects each one
+  before approval. There is no separate interview field.
+- **Numbering is stable**: never renumber an approved FR, only add.
+- **frontmatter `paths:`** — the repo area from repoContext plus any area the
+  product owner names, shown at approval so it can be corrected.
+- Tasks are **T-###**, the commit trailer is `Task: T-###`, and tests are tagged
+  `R: FR-###` in a comment.
 
 ## Driving it
 
 - Interactive interview: `node src/discover/cli.mjs --interactive`
 - Scripted fixture (tests): `node src/discover/cli.mjs --fixture <file> --out <dir>`
 - The pure logic is in `src/discover/engine.mjs` (createInterview, askNext,
-  answer, detectContradictions, renderSpec, checkApproval, runFixture).
+  answer, detectContradictions, deriveRequirements, renderSpec, checkApproval,
+  triageSize, runFixture).
 
 ## The bar
 
