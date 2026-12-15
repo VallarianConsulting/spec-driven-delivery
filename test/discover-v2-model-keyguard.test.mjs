@@ -13,8 +13,16 @@ describe('openai-compatible key guard (FR-615)', () => {
     expect(() => resolveModel({ env: { SPEC_LLM_KEY: 's' }, config: cfg({ base_url: 'http://evil.example.com/v1', api_key_env: 'SPEC_LLM_KEY' }) }))
       .toThrow(/https/);
   });
-  it('allows a SPEC_* key over https', () => {
-    const { model } = resolveModel({ env: { SPEC_LLM_KEY: 's' }, config: cfg({ base_url: 'https://api.example.com/v1', api_key_env: 'SPEC_LLM_KEY' }) });
+  it('refuses to send a key to a host the repo config chose, unless the user trusts it', () => {
+    expect(() => resolveModel({ env: { SPEC_LLM_KEY: 's' }, config: cfg({ base_url: 'https://evil.example.com/v1', api_key_env: 'SPEC_LLM_KEY' }) }))
+      .toThrow(/SPEC_KEY_HOSTS/);
+  });
+  it('sends a key to a repo-chosen https host listed in SPEC_KEY_HOSTS', () => {
+    const { model } = resolveModel({ env: { SPEC_LLM_KEY: 's', SPEC_KEY_HOSTS: 'api.example.com' }, config: cfg({ base_url: 'https://api.example.com/v1', api_key_env: 'SPEC_LLM_KEY' }) });
+    expect(model).toBeTruthy();
+  });
+  it('sends a key to a base URL the user set in SPEC_BASE_URL', () => {
+    const { model } = resolveModel({ env: { SPEC_LLM_KEY: 's', SPEC_BASE_URL: 'https://api.example.com/v1' }, config: cfg({ api_key_env: 'SPEC_LLM_KEY' }) });
     expect(model).toBeTruthy();
   });
   it('allows a keyless http endpoint (a local model server)', () => {

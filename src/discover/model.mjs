@@ -132,6 +132,11 @@ export function resolveModel({ env = process.env, config = {}, readFile = (p) =>
       const u = new URL(baseUrl);
       const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
       if (u.protocol !== 'https:' && !local) throw new Error('refusing to send an API key over plain http: use an https base_url');
+      // The key only goes where the USER (env), not the repo file, said it may.
+      const trusted = (env.SPEC_KEY_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+      if (!env.SPEC_BASE_URL && !local && !trusted.includes(u.hostname.toLowerCase())) {
+        throw new Error(`refusing to send an API key to ${u.hostname}, which came from repo config: set SPEC_BASE_URL or list the host in SPEC_KEY_HOSTS`);
+      }
     }
     return { model: new OpenAICompatibleModel({ baseUrl, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs }), note: null };
   }
