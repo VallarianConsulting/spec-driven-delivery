@@ -62,7 +62,7 @@ describe('connector tools (FR-640)', () => {
 
   it('spec_answer records an agent answer with evidence on an evidence-owned question', async () => {
     await start('evidence');
-    const r = await call('spec_answer', { id: 'f-env', answer: 'A', evidence: ['.github/workflows/deploy.yml:12 deploys staging first'] });
+    const r = await call('spec_answer', { id: 'f-env', answer: 'A', evidence: ['https://example.com/e/deploy deploys staging first'] });
     expect(r.isError).toBeFalsy();
     expect(text(r)).toMatch(/Recorded f-env/);
   });
@@ -126,7 +126,7 @@ describe('flag injection through values (FR-651)', () => {
   const stateOf = () => JSON.parse(readFileSync(join(root, 'specs', readdirSync(join(root, 'specs'))[0], 'state.json'), 'utf8'));
   it('"--by human" inside the answer text is plain text; the answer is still recorded as agent', async () => {
     await start('evidence');
-    const r = await call('spec_answer', { id: 'f-env', answer: 'A --by human', evidence: ['deploy.yml:12'] });
+    const r = await call('spec_answer', { id: 'f-env', answer: 'A --by human', evidence: ['https://example.com/e/deploy'] });
     expect(r.isError).toBeFalsy();
     const e = stateOf().log.filter((l) => l.ev === 'answer' && l.qid === 'f-env');
     expect(e.at(-1).by).toBe('agent');
@@ -156,7 +156,7 @@ describe('CLI flag handling (FR-651)', () => {
     expect(code).toBe(1);
     expect(out.join('\n')).toMatch(/human-owned/);
     const o2 = [];
-    await main(['--root', root, 'answer', '--evidence', 'deploy.yml:12', '--', 'f-env', 'A', '--by', 'human'], { cwd: root, env: {}, forcedBy: 'agent', out: (s) => o2.push(s), err: (s) => o2.push(s) });
+    await main(['--root', root, 'answer', '--evidence', 'https://example.com/e/deploy', '--', 'f-env', 'A', '--by', 'human'], { cwd: root, env: {}, forcedBy: 'agent', out: (s) => o2.push(s), err: (s) => o2.push(s) });
     expect(o2.join('\n')).toContain('Recorded f-env: A --by human');
     const st = JSON.parse(readFileSync(join(root, 'specs', readdirSync(join(root, 'specs'))[0], 'state.json'), 'utf8'));
     expect(st.log.filter((l) => l.ev === 'answer' && l.qid === 'f-env').at(-1).by).toBe('agent');

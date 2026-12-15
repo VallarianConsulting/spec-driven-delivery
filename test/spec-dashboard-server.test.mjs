@@ -126,14 +126,14 @@ describe('answering', () => {
 
   // R: FR-664
   it('in evidence mode, answers the agent can prove after a human answer, with citations', async () => {
-    const model = new FakeModel({ 'arch-draft': { components: [], edges: [] }, 'evidence-answer': { 'f-exists': { answerable: true, choice: 'B', evidence: ['src/a.mjs:1'] } } });
+    const model = new FakeModel({ 'arch-draft': { components: [], edges: [] }, 'evidence-answer': { 'f-exists': { answerable: true, choice: 'B', evidence: ['https://example.com/e/a2'] } } });
     const { d, dir } = await dash({ repo: { mode: 'evidence' }, start: { model, config: { answer_mode: 'evidence' } } });
     let v = (await req(d.port, { path: '/api/view', headers: authed(d) })).json();
     const answerHuman = async () => (await req(d.port, { method: 'POST', path: '/api/answer', headers: authed(d), body: { qid: v.question.id, input: 'A' } })).json();
     for (let i = 0; i < 12 && v.question && v.question.id !== 'f-money'; i++) { v = await answerHuman(); }
     const st = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
     expect(st.meta['f-exists']?.by).toBe('agent');
-    expect(st.meta['f-exists'].evidence).toContain('src/a.mjs:1');
+    expect(st.meta['f-exists'].evidence).toContain('https://example.com/e/a2');
   });
 
   // R: FR-676

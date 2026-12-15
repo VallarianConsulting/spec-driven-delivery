@@ -148,18 +148,29 @@ If the call fails, hits a cap or returns a bad shape, the generic options stay. 
 configured the question shows the generic options and the label
 `(generic options: no model configured)`. The forced questions keep their fixed options.
 
-**Evidence.** An agent answer must cite evidence. A bare file name (no slash) ending in `.md`,
-`.mjs` or `.json` counts only if that file exists under the repo root or under a directory listed
-in `evidence_roots` in `spec.config.json` (an array, default empty; entries are relative to the
-repo root or absolute). A bare name that resolves nowhere, and words such as "n/a", are refused.
-Paths with a slash, URLs, ticket ids and commit shas are unchanged.
+**Evidence.** An agent answer must cite evidence, and a local path must exist to count. A path
+(relative to the repo root, or absolute) counts only if it exists inside the repo root or inside a
+directory listed in `evidence_roots`; an absolute path outside them, a `..` escape and a symlink
+out do not count. A bare file name (no slash) counts only if that file exists under the repo root
+or an evidence root (searched up to 8 levels, skipping `node_modules` and `.git`). URLs, ticket
+ids, `#` numbers and commit shas are unchanged, and words such as "n/a" are refused.
+`evidence_roots` in `spec.config.json` is an array, default empty; each entry (relative to the repo
+root or absolute) must resolve, symlinks followed, to a directory inside the repo root, or the
+`spec` CLI and the dashboard stop with a config error naming the entry.
+
+Option text from the model is plain text: `*`, `_` and backticks are stripped and a leading
+"Recommended" is dropped, so the Recommended label only ever comes from the real recommended
+letter. A failed options reply is remembered (`optionsFailed` in `state.json`) and not asked again
+until the next answer, so it is not billed on every `spec next`.
 
 ```json
 { "evidence_roots": ["../shared-rules", "/home/me/rules"] }
 ```
 
-Spec files are written atomically (temp file, fsync, rename), so a crash mid-write leaves the old
-`state.json` intact; a symlink in the spec folder is still refused.
+Spec files are written atomically (temp file, fsync, rename, then a fsync of the folder), so a crash
+mid-write leaves the old `state.json` intact; the target keeps its file mode, and a symlink in the
+spec folder is still refused. Loading a spec folder deletes leftover `.<name>.<hex>.tmp` files older
+than a minute.
 
 ## Measured vs inferred
 

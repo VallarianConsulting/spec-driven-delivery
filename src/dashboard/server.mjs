@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { loadState, saveState as saveStateFile } from '../discover/store.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
-import { applyAnswer, autoAnswer, ensureOptions, skipQuestion, nextItem, approvalBlockers, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
+import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
 import { draftArch, archView, stackRows } from './arch.mjs';
 import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
@@ -51,6 +51,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   const configured = config.answer_mode || 'human';
   const recorded = loadState(dir).answerMode;
   if (recorded !== configured) throw new Error(`refused: this spec was recorded with answer_mode=${recorded} but config is answer_mode=${configured}`);
+  const evidenceRoots = checkEvidenceRoots(realRoot, config.evidence_roots); // FR-692
   const human = as || config.human_name || null;
   const token = randomBytes(24).toString('base64url');
   const clients = new Set();
@@ -77,7 +78,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   // After a human answer (or at start): let the evidence mode answer what it can prove.
   async function advance(state, dirName) {
     if (state.answerMode !== 'human' && model) {
-      const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots: config.evidence_roots });
+      const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots });
       state = r.state;
     }
     if (model) {

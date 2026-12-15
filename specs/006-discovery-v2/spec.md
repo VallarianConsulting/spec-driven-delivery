@@ -174,6 +174,11 @@ Layout, colors, fonts and motion are the design Eric approved on 2026-12-15 (moc
 - **FR-689**: When the target of a write is a symlink, the engine shall refuse before creating anything, as it did before the atomic write.
 - **FR-690**: Where answer_mode lets an agent answer a core question, the engine shall ask for the model options (FR-682) before the evidence-answer call, so the agent chooses from the tailored options, and a failed options call shall leave the generic ones.
 - **FR-691**: The README shall document `evidence_roots`, the `options` task with its generic-options label, and the rule that a bare file name must resolve to count as evidence.
+- **FR-692**: Each `evidence_roots` entry shall resolve (realpath) to a directory inside the repo root; the engine shall refuse any other entry with a config error that names it.
+- **FR-693**: When agent evidence is a local path (relative, or absolute under the repo root or an evidence root), the engine shall count it only if the path exists inside the repo root or an evidence root; an absolute path outside them, a `..` escape and a symlink out shall not count; URLs, ticket ids, `#` numbers and commit shas shall be unchanged.
+- **FR-694**: When the engine takes option text from the model, it shall strip `*`, `_` and backticks and drop a leading "Recommended" or "(Recommended)", so the label comes only from the real recommended letter.
+- **FR-695**: When the engine loads a spec folder it shall delete safe-write temp files that match its own name pattern and are older than one minute; a safe-write shall keep the target's existing file mode and fsync the folder after the rename.
+- **FR-696**: When the model's options reply for a question fails, the engine shall record `optionsFailed` for that question in state and not ask again until the next answer clears it.
 
 ## Proof of done (end to end, before any real project uses it)
 1. A recorded run: `spec start` on a realistic idea → questions in the 3+recommended+custom format → some answered by evidence with citations, some by a human through the dashboard → the spec visibly grows → the five expansion steps fire and are recorded → a stack is mapped and antagonized → plan, diagram, cost, build order and traced tasks produced → approval refused while anything is open, allowed after.

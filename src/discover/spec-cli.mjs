@@ -22,7 +22,7 @@ import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
-  startSpec, nextItem, ensureOptions, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
+  startSpec, nextItem, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
   RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
@@ -80,6 +80,7 @@ export async function main(argv, opts = {}) {
     const f = join(root, 'spec.config.json');
     return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
   };
+  const evidenceRoots = () => checkEvidenceRoots(root, config().evidence_roots); // FR-692: a root outside the repo is a config error
   const notifyAbout = (event, payload) => emit(makeNotifier({ root, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   const refuse = (dir, st, verb, reason) => {
     saveState(dir, logRefusal(st, verb, actor, reason)); // the refusal is logged
@@ -139,7 +140,7 @@ export async function main(argv, opts = {}) {
         let state = loadState(dir);
         if (state.answerMode !== 'human') {
           const { model: m, note } = model();
-          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: config().evidence_roots });
+          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots() });
           state = r.state;
           for (const e of r.events) {
             if (e.type === 'agent-answered') out(`[agent] ${e.qid} answered by agent, because: ${e.evidence.join('; ')}`);
@@ -187,7 +188,7 @@ export async function main(argv, opts = {}) {
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
         let after;
         try {
-          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: config().evidence_roots });
+          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots() });
         } catch (e) {
           if (e instanceof RefusalError) saveState(dir, e.state); // the refusal is logged (FR-604)
           throw e;

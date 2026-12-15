@@ -8,7 +8,7 @@ const good = { options: ['Refund the full order from the order page', 'Refund si
 describe('agent and evidence mode see the tailored options (FR-690)', () => {
   // R: FR-690
   it('an agent-answered core question is chosen against the model options, asked for before the evidence call', async () => {
-    const model = new FakeModel({ options: () => good, 'evidence-answer': { fullScope: { answerable: true, choice: 'C', evidence: ['src/refunds.js:1'] } } });
+    const model = new FakeModel({ options: () => good, 'evidence-answer': { fullScope: { answerable: true, choice: 'C', evidence: ['https://example.com/e/refunds'] } } });
     const { state, events } = await autoAnswer(startSpec({ idea, answerMode: 'agent' }), model, {});
     expect(state.answers.fullScope).toBe(good.options[2]);
     const calls = model.calls.map((c) => c.task);
@@ -19,7 +19,7 @@ describe('agent and evidence mode see the tailored options (FR-690)', () => {
 
   // R: FR-690
   it('when the options call fails the agent still answers against the generic options', async () => {
-    const model = new FakeModel({ options: () => { throw new Error('HTTP 500'); }, 'evidence-answer': { fullScope: { answerable: true, choice: 'A', evidence: ['src/refunds.js:1'] } } });
+    const model = new FakeModel({ options: () => { throw new Error('HTTP 500'); }, 'evidence-answer': { fullScope: { answerable: true, choice: 'A', evidence: ['https://example.com/e/refunds'] } } });
     const { state } = await autoAnswer(startSpec({ idea, answerMode: 'agent' }), model, {});
     expect(state.answers.fullScope).toMatch(/Take it from the idea as written/);
   });

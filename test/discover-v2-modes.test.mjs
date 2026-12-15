@@ -5,9 +5,9 @@ import { FakeModel } from '../src/discover/model.mjs';
 const idea = 'Add a refund button to the shop admin so staff can refund an order';
 const script = {
   'evidence-answer': {
-    'f-env': { answerable: true, choice: 'A', evidence: ['src/deploy/staging.yml:3', 'docs/release.md#staging'] },
-    'f-exists': { answerable: true, choice: 'A', evidence: ['rg "refund" src/ : 0 hits', 'PR search "refund": none merged'] },
-    'f-adopt': { answerable: true, choice: 'B', evidence: ['package.json: stripe@14 already a dependency'] },
+    'f-env': { answerable: true, choice: 'A', evidence: ['https://example.com/e/staging', 'https://example.com/e/release'] },
+    'f-exists': { answerable: true, choice: 'A', evidence: ['https://example.com/e/rg 0 hits', 'PR search "refund": none merged'] },
+    'f-adopt': { answerable: true, choice: 'B', evidence: ['https://example.com/e/pkg stripe@14 already a dependency'] },
     'f-deps': { answerable: false },
   },
 };
@@ -53,9 +53,9 @@ describe('answer_mode routing (FR-603)', () => {
   it('an agent that cannot prove an answer leaves the question to a human, and says so', async () => {
     let s = startSpec({ idea, answerMode: 'evidence' });
     s = toHuman(s, ['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'f-done', 'f-money', 'f-eyes', 'f-failure', 'f-data']);
-    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['src/x.js:1'] });
-    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['src/x.js:1'] });
-    s = applyAnswer(s, 'f-adopt', 'B', { by: 'agent', evidence: ['src/x.js:1'] });
+    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['https://example.com/e/x'] });
+    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['https://example.com/e/x'] });
+    s = applyAnswer(s, 'f-adopt', 'B', { by: 'agent', evidence: ['https://example.com/e/x'] });
     const { state, events } = await autoAnswer(s, new FakeModel(script));
     expect(events.some((e) => e.type === 'agent-declined' && e.qid === 'f-deps')).toBe(true);
     expect(nextItem(state)).toMatchObject({ kind: 'question', route: 'human' });
@@ -84,8 +84,8 @@ describe('agent answers carry evidence (FR-604)', () => {
   // R: FR-604
   it('the rendered spec shows "answered by agent, because: <evidence>"', () => {
     let s = startSpec({ idea, answerMode: 'evidence' });
-    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['src/deploy/staging.yml:3'] });
-    expect(renderV2(s)).toMatch(/answered by agent, because: src\/deploy\/staging\.yml:3/);
+    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['https://example.com/e/staging'] });
+    expect(renderV2(s)).toMatch(/answered by agent, because: https:\/\/example\.com\/e\/staging/);
   });
 });
 
@@ -93,9 +93,9 @@ describe('overrule reopens dependents (FR-605)', () => {
   // R: FR-605
   it('a human answer over an agent answer reopens the dependent answers', () => {
     let s = startSpec({ idea, answerMode: 'evidence' });
-    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['src/rg.txt:1'] });
-    s = applyAnswer(s, 'f-adopt', 'B', { by: 'agent', evidence: ['package.json'] });
-    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['ci/staging.yml'] });
+    s = applyAnswer(s, 'f-exists', 'A', { by: 'agent', evidence: ['https://example.com/e/rg'] });
+    s = applyAnswer(s, 'f-adopt', 'B', { by: 'agent', evidence: ['https://example.com/e/pkg'] });
+    s = applyAnswer(s, 'f-env', 'A', { by: 'agent', evidence: ['https://example.com/e/ci'] });
     const after = applyAnswer(s, 'f-exists', 'C', { by: 'human' });
     expect(after.meta['f-exists']).toMatchObject({ by: 'human', overruled: true });
     expect(after.answers['f-adopt']).toBeUndefined();

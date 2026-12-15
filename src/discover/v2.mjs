@@ -15,8 +15,8 @@ import {
   renderSpec,
   QUESTION_BANK,
 } from './engine.mjs';
-import { readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readdirSync, realpathSync, statSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import { parseAnswer } from './answer-format.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 
@@ -150,13 +150,14 @@ export const OPTION_IDS = ['fullScope', 'v1slice', 'goal', 'behavior', 'who', 't
 const OPTION_MAX = 240;
 
 // Plain text only: no control or bidi characters, no angle brackets, one line.
+const plainOption = (t) => plain(String(t ?? '').replace(/[*_`]/g, '')).replace(/^\(?\s*recommended\s*\)?\s*[:\-\u2013\u2014]?\s*/i, '').trim();
 const plain = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 
 // Returns { options, recommended, reason } or null when the reply is not the exact shape.
 export function validateOptionsReply(r) {
   if (!r || typeof r !== 'object' || !Array.isArray(r.options) || r.options.length !== 3) return null;
   const objs = r.options.map((o) => (o && typeof o === 'object' ? o : { text: o }));
-  const texts = objs.map((o) => (typeof o.text === 'string' ? plain(o.text) : ''));
+  const texts = objs.map((o) => (typeof o.text === 'string' ? plainOption(o.text) : ''));
   if (texts.some((t) => !t || t.length > OPTION_MAX)) return null;
   let rec = r.recommended;
   if (rec === undefined || rec === null) {
@@ -173,7 +174,7 @@ export function validateOptionsReply(r) {
 // FR-682, FR-683: ask the model for idea-specific options for one question, once. Accepted options are
 // cached in state.optionsCache; anything else leaves the generic options in place and caches nothing.
 export async function ensureOptions(state, model, budget, qid) {
-  if (!model || !OPTION_IDS.includes(qid) || state.optionsCache?.[qid]) return { state, events: [] };
+  if (!model || !OPTION_IDS.includes(qid) || state.optionsCache?.[qid] || state.optionsFailed?.[qid]) return { state, events: [] };
   const q = findQuestion(state, qid);
   if (!q) return { state, events: [] };
   let m;
@@ -183,9 +184,10 @@ export async function ensureOptions(state, model, budget, qid) {
     if (e instanceof BudgetError) return { state, events: [{ type: 'budget', qid, message: e.message }] };
     throw e;
   }
-  if (m.err) return { state: m.state, events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
+  const failed = (st) => ({ ...st, optionsFailed: { ...(st.optionsFailed || {}), [qid]: true } }); // FR-696
+  if (m.err) return { state: failed(m.state), events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
   const v = validateOptionsReply(m.result);
-  if (!v) return { state: m.state, events: [{ type: 'options-invalid', qid, message: 'the model reply was not exactly three usable options with one recommended; generic options stay' }] };
+  if (!v) return { state: failed(m.state), events: [{ type: 'options-invalid', qid, message: 'the model reply was not exactly three usable options with one recommended; generic options stay' }] };
   return { state: { ...m.state, optionsCache: { ...(m.state.optionsCache || {}), [qid]: v } }, events: [{ type: 'options-generated', qid }] };
 }
 
@@ -368,10 +370,33 @@ const CITE = [
   /^[\w.-]{2,}\/[\w./#:-]*$/,
   /^[\w./-]*\w{2,}\.[A-Za-z][A-Za-z0-9]{1,5}(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/,
 ];
-// A bare rule or doc file name (no slash) is only a citation when the file exists: under the
-// repo root, or under a directory the config lists in `evidence_roots` (FR-685, FR-686).
-const BARE_DOC = /^([A-Za-z0-9][\w.-]*\.(?:md|mjs|json))(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/i;
+// Local path evidence must EXIST (FR-693), inside the repo root or a checked evidence root. A bare
+// file name (no slash) is searched for under those directories (FR-685). URLs, ticket ids, #numbers
+// and shas are not paths and stay as they were.
 const SKIP_DIRS = new Set(['node_modules', '.git']);
+const SUFFIX = /(?::\d+(?:-\d+)?)?(?:#[\w-]+)?$/;
+const real = (p) => { try { return realpathSync(p); } catch { return null; } };
+const inside = (base, p) => p === base || p.startsWith(base.endsWith(sep) ? base : base + sep);
+
+// FR-692: every evidence_roots entry must realpath to a directory inside the repo root.
+export function checkEvidenceRoots(root, roots, { strict = true } = {}) {
+  if (roots === undefined || roots === null) return [];
+  if (!Array.isArray(roots)) { if (strict) throw new Error('evidence_roots must be an array of directories'); return []; }
+  const realRoot = real(root) || resolve(root);
+  const out = [];
+  for (const raw of roots) {
+    const rp = typeof raw === 'string' && raw ? real(resolve(realRoot, raw)) : null;
+    let ok = !!rp && inside(realRoot, rp);
+    if (ok) { try { ok = statSync(rp).isDirectory(); } catch { ok = false; } }
+    if (!ok) {
+      if (strict) throw new Error(`evidence_roots entry "${raw}" must be an existing directory inside the repo root (${realRoot})`);
+      continue;
+    }
+    out.push(rp);
+  }
+  return out;
+}
+
 function findFile(dir, name, depth, budget) {
   let entries;
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return false; }
@@ -383,18 +408,26 @@ function findFile(dir, name, depth, budget) {
   for (const d of entries) if (d.isDirectory() && !SKIP_DIRS.has(d.name) && findFile(join(dir, d.name), name, depth - 1, budget)) return true;
   return false;
 }
-function bareFileExists(name, { root = process.cwd(), evidenceRoots = [] } = {}) {
-  const budget = { n: 50000 };
-  const dirs = [resolve(root), ...(Array.isArray(evidenceRoots) ? evidenceRoots : []).filter((d) => typeof d === 'string' && d).map((d) => resolve(root, d))];
-  return dirs.some((d) => findFile(d, name, 8, budget));
+
+function localPathExists(p, { root = process.cwd(), evidenceRoots = [] } = {}) {
+  const realRoot = real(root) || resolve(root);
+  const bases = [realRoot, ...checkEvidenceRoots(realRoot, evidenceRoots, { strict: false })];
+  if (!p.includes('/')) {
+    if (!/^[\w][\w.-]*$/.test(p)) return false;
+    const budget = { n: 50000 };
+    return bases.some((b) => findFile(b, p, 8, budget));
+  }
+  if (p.startsWith('/')) { const rp = real(p); return !!rp && bases.some((b) => inside(b, rp)); }
+  return bases.some((b) => { const rp = real(resolve(b, p)); return !!rp && inside(b, rp); });
 }
 
 export function isCitation(e, opts = {}) {
-  return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;.]+$/g, (m) => (/^\.+$/.test(m) ? '' : m.replace(/[.]/g, '')))).some((t) => {
+  return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;]+$/g, '').replace(/\.+$/, '')).some((t) => {
     if (!t) return false;
-    const bare = BARE_DOC.exec(t.replace(/^[("'`]+|[)"'`,;]+$/g, ''));
-    if (bare) return bareFileExists(bare[1], opts);
-    return CITE.some((re) => re.test(t));
+    if (CITE.slice(0, 4).some((re) => re.test(t))) return true;
+    const abs = /^\/[\w./@+-]*[\w]$/.test(t.replace(SUFFIX, '')) && !t.startsWith('//');
+    if (!abs && !CITE[4].test(t) && !CITE[5].test(t)) return false;
+    return localPathExists(t.replace(SUFFIX, ''), opts);
   });
 }
 
@@ -445,7 +478,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
       next = { ...next, pendingFollowUps: [...next.pendingFollowUps, { id: o.opens.id, prompt: o.opens.prompt }], followUpMeta: { ...next.followUpMeta, [o.opens.id]: qid } };
     }
   }
-  return next;
+  return next.optionsFailed ? { ...next, optionsFailed: {} } : next; // a new answer lets a failed options call be retried (FR-696)
 }
 
 // B3: drive agent-routed questions through the model until a human question is

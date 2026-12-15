@@ -119,10 +119,10 @@ describe('end to end: a scripted run of the whole engine (spec 006 proof of done
 
     // 3. next: the agent answers what it can prove, citing evidence, and stops at the first human-only question
     r = await spec(['next']);
-    expect(r.text).toMatch(/\[agent\] f-env answered by agent, because: \.github\/workflows\/deploy\.yml:12/);
-    expect(r.text).toMatch(/\[agent\] f-exists answered by agent, because: rg refund src\/ returned 0 hits/);
+    expect(r.text).toMatch(/\[agent\] f-env answered by agent, because: https:\/\/example\.com\/e\/deploy deploys/);
+    expect(r.text).toMatch(/\[agent\] f-exists answered by agent, because: https:\/\/example\.com\/e\/rg returned 0 hits/);
     expect(r.text).toMatch(/\[f-money\]/);
-    expect(specMd()).toMatch(/answered by agent, because: .github\/workflows\/deploy\.yml:12/);
+    expect(specMd()).toMatch(/answered by agent, because: https:\/\/example\.com\/e\/deploy/);
 
     // 4. money: opens a follow-up; the human answers it, then user-visible with a custom combination
     r = await spec(['answer', 'f-money', 'C']);
