@@ -17,4 +17,4 @@
 - [x] T-614 (FR-632, FR-633) `spec plan` and stack verbs, config, README and usage: src/discover/spec-cli.mjs, README.md; test/discover-v2-plan-cli.test.mjs, red first.
 - [x] T-615 (FR-634) real-provider system prompts for `plan` and `stack-challenge`: src/discover/model.mjs; test/discover-v2-prompts.test.mjs, red first.
 - [x] T-616 (FR-635) scripted end-to-end transcript through the CLI with real-shaped replies: test/discover-v2-e2e.test.mjs, test/fixtures/v2-e2e.mjs, red first.
-- [ ] T-617 (FR-636) agent identities may not resolve a stack blocker outside agent mode: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.
+- [x] T-617 (FR-636) agent identities may not resolve a stack blocker outside agent mode: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.

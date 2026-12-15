@@ -256,7 +256,8 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, model
         }
         if (sub === 'resolve') {
           if (!flags.by || !flags.reason) { err('usage: spec stack resolve --by <name> --reason <text>'); return 2; }
-          const next = resolveStackBlocker(state, flags.reason, flags.by);
+          let next;
+          try { next = resolveStackBlocker(state, flags.reason, flags.by); } catch (e) { if (e instanceof RefusalError) saveState(dir, e.state); throw e; }
           saveState(dir, next);
           writePlanFiles(dir, next);
           out(`Stack blocker resolved by ${flags.by}. ${stackStatus(next)}`);

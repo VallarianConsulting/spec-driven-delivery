@@ -3,7 +3,7 @@
 // carries one decision. Full rounds repeat over the whole stack until one adds
 // nothing new (quiescence) or the round cap is hit, which is a recorded
 // blocker, never a pass. All model calls go through the budget caps.
-import { metered, BudgetError } from './v2.mjs';
+import { metered, BudgetError, RefusalError } from './v2.mjs';
 import { componentProblems, normalizeComponent, totalCost } from './plan.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 
@@ -79,6 +79,10 @@ export function resolveStackBlocker(state, reason, by) {
   if (!has(by)) throw new Error('resolving a stack blocker needs the name of the human (--by)');
   const s = state.stack;
   if (!s || !s.blocker) throw new Error('there is no stack blocker to resolve');
+  // An agent may propose; outside agent mode only a named human resolves (same rule as approve).
+  if (/^(agent|ai|claude|model|bot)$/i.test(by.trim()) && state.answerMode !== 'agent') {
+    throw new RefusalError(`the agent may not resolve a stack blocker unless answer_mode is agent (it is ${state.answerMode}): a named human resolves it`, 'AGENT_RESOLVE', state, 'stack-blocker', 'agent');
+  }
   const rec = { kind: s.blocker.kind, message: s.blocker.message, by: by.trim(), reason: reason.trim() };
   const next = { ...state, stack: { ...s, blocker: null, humanResolved: true, confirmNeeded: false, resolved: [...s.resolved, rec] }, log: [...state.log, { ev: 'stack-blocker-resolved', kind: rec.kind, by: rec.by }] };
   return refreshStatus(next);
