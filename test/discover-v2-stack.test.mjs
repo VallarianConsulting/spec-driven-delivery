@@ -154,13 +154,14 @@ describe('budget caps (FR-630)', () => {
   // R: FR-630
   it('stops at max_model_calls, records the stop as a blocker for a human, and never marks the plan final', async () => {
     const { state, m } = await planned();
-    const r = await runStack(state, m, { budget: { ...DEFAULT_BUDGET, maxCalls: 3 } });
-    expect(r.state.usage.calls).toBe(3);
+    const before = state.usage.calls; // the spec's own ambition, compare and plan calls count too
+    const r = await runStack(state, m, { budget: { ...DEFAULT_BUDGET, maxCalls: before + 2 } });
+    expect(r.state.usage.calls).toBe(before + 2);
     expect(r.state.stack.blocker.kind).toBe('budget');
     expect(r.state.stack.blocker.message).toMatch(/max_model_calls/);
     expect(r.state.stack.blocker.message).toMatch(/human/);
     expect(planIsFinal(r.state)).toBe(false);
-    expect(m.calls.filter((c) => c.task === 'stack-challenge')).toHaveLength(2); // plan used one of the three
+    expect(m.calls.filter((c) => c.task === 'stack-challenge')).toHaveLength(2);
   });
 
   // R: FR-630
@@ -216,7 +217,7 @@ describe('finality and status (FR-631)', () => {
   // R: FR-631
   it('a human may resolve a recorded blocker with a written reason; without a reason it is refused', async () => {
     const { state, m } = await planned();
-    const r = await runStack(state, m, { budget: { ...DEFAULT_BUDGET, maxCalls: 2 } });
+    const r = await runStack(state, m, { budget: { ...DEFAULT_BUDGET, maxCalls: state.usage.calls + 1 } });
     expect(r.state.stack.blocker.kind).toBe('budget');
     expect(() => resolveStackBlocker(r.state, '', 'Eric')).toThrow(/reason/);
     const done = resolveStackBlocker(r.state, 'owner reviewed the stack by hand', 'Eric');
