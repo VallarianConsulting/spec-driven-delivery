@@ -1,0 +1,69 @@
+---
+paths:
+  - scripts/trace/
+  - src/trace/
+  - .github/workflows/
+---
+# Spec: traceability CI (VAL-1419, Principle II)
+
+Status: DRAFT — handoff refused until a human writes the APPROVED marker.
+
+## Scope
+
+The CI gate that enforces the constitution's Principle II on every pull request:
+requirement id (FR-###) in an approved spec → task id (T-###) in tasks.md →
+commit trailer (`Task: T-###`) → a test tagged with the FR-###. The trace report
+is derived from the repo (grep of ids), never hand-typed. A PR touching a
+spec'd area without touching its spec is flagged for a human decision, not
+auto-failed.
+
+Out of scope: the discovery agent (src/discover/), issues sync, the Claude Code
+pack, the pilot — other lanes of VAL-1419.
+
+## Requirements
+
+EARS form ("While <state>, when <trigger>, the <system> shall <response>");
+each is testable one-to-one (the proving test is named in test/trace.test.mjs).
+
+- **FR-001**: While a spec exists, when the PR's spec carries no human APPROVED
+  marker — including a DRAFT line that merely mentions the word APPROVED — the
+  check shall fail with `unapproved-spec`.
+- **FR-002**: While a spec exists, when it carries an open
+  `[NEEDS CLARIFICATION: ...]` marker, the check shall fail with
+  `open-clarification` (approval is blocked while any marker remains).
+- **FR-003**: While a spec exists, when its open-decisions.md carries an entry
+  whose status is open/pending/blocked/unresolved, the check shall fail with
+  `open-decision`; a decided entry shall not block.
+- **FR-004**: While the trace system is active, when a PR commit carries no
+  `Task: T-###` trailer line, the check shall fail with `commit-without-task`;
+  when the trailer names a task absent from every tasks.md, it shall fail with
+  `commit-task-unknown`.
+- **FR-005**: While a task exists, when it maps to no FR-### on its own line,
+  the check shall fail with `task-without-requirement`.
+- **FR-006**: While a requirement exists, when no test carries an
+  `R: FR-###` tag naming it, the check shall fail with
+  `requirement-without-test`.
+- **FR-007**: When a test is tagged to an FR-### no spec defines, the check
+  shall fail with `orphan-test` (orphans fail in BOTH directions).
+- **FR-008**: When a PR touches files inside a spec's declared `paths:` areas
+  without touching that spec, the check shall flag it for a human decision and
+  shall NOT fail.
+- **FR-009**: The trace report shall be derived by the check from the ids found
+  in spec/tasks/commits/tests; changing the ids in the repo shall change the
+  report. No part of it is hand-typed.
+- **FR-010**: While several specs exist, the check shall validate every one of
+  them and cover test tags across all of them.
+- **FR-011**: While no spec exists in the repo, the check shall report the
+  bootstrap state and not fail (traceability activates with the first spec).
+- **FR-012**: The check shall parse the locked id format: FR-### requirements,
+  T-### tasks, `Task: T-###` trailers, `R: FR-###` test tags, frontmatter
+  `paths:` areas.
+
+## Conventions the pipeline must follow (agreed with Archie, 2026-12-15)
+
+- A task's requirement references live on the task's own line
+  (`- [ ] T-001 (FR-001) description`).
+- Test tags are comment lines carrying `R: FR-###` (one id per line).
+- Spec areas are path prefixes in frontmatter `paths:`.
+- The APPROVED marker is a line whose value is APPROVED
+  (`Status: APPROVED` or `APPROVED: <who> <date>`), never a mention in prose.
