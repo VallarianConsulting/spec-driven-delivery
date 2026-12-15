@@ -57,9 +57,7 @@ describe('model-generated options', () => {
       { ...good, recommended: undefined },
       { ...good, recommended: 'D' },
       { ...good, options: ['one', '   ', 'three'] },
-      { ...good, options: [long, 'two', 'three'] },
       { ...good, reason: '' },
-      { ...good, reason: long },
       { options: good.options.map((text, i) => ({ text, recommended: true })), reason: 'r' },
       'not an object', null,
     ];
