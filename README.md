@@ -170,6 +170,17 @@ number sets every task, an object sets some, for example `"timeout_ms": {"plan":
 that times out is retried once with 1.5 times the timeout, under the same caps; a second timeout
 reads "model timed out after Ns (task X)".
 
+**Reasoning models.** A model that reasons can spend its whole token limit before it writes the JSON.
+When a reply is cut off, the error shows what the provider returned, for example
+`reply cut off at the token limit (task plan) [completion_tokens=24000, reasoning_tokens=23950, content_chars=0]`.
+For an openai-compatible server, `model.extra_body` (an object, merged into the request; it may not
+set `model`, `messages` or `max_tokens`) passes provider options through, such as OpenRouter's
+`{"reasoning": {"max_tokens": 8000}}` or vLLM options. With `"reasoning_param": "openrouter"` the
+request also carries `reasoning: {effort}`: medium for plan and stack-challenge, and nothing for
+other tasks unless `model.reasoning` sets one, for example `"reasoning": {"plan": "low", "options": "high"}`
+(low, medium or high). Without `reasoning_param` no reasoning field is sent, and an explicit
+`reasoning` inside `extra_body` wins.
+
 **Evidence.** An agent answer must cite evidence, and a local path must exist to count. A path
 (relative to the repo root, or absolute) counts only if it exists inside the repo root or inside a
 directory listed in `evidence_roots`; an absolute path outside them, a `..` escape and a symlink

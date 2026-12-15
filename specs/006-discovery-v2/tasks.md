@@ -93,3 +93,10 @@
 - [x] T-688 (FR-705, FR-706) spec and tasks for the plan timeout of the third real run: specs/006-discovery-v2.
 - [x] T-689 (FR-705) per-task default timeouts and `model.timeout_ms`: src/discover/model.mjs; test/model-timeouts.test.mjs, red first.
 - [x] T-690 (FR-706) one retry at 1.5x the timeout, plain message: src/discover/model.mjs, v2.mjs; test/model-timeouts.test.mjs, red first.
+
+## Real model run 4 (fix/real-model-run-4)
+
+- [x] T-691 (FR-707..709) spec and tasks for the plan cut-off of the fourth real run: specs/006-discovery-v2.
+- [x] T-692 (FR-707) the cut-off error carries the returned usage: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
+- [x] T-693 (FR-708) `model.extra_body` passthrough with a denylist: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
+- [x] T-694 (FR-709) per-task reasoning effort for OpenRouter: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
