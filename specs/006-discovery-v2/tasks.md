@@ -36,4 +36,4 @@
 - [x] T-619 (FR-638, FR-639) lstat confinement of dangling symlinks and the README trust note: src/connector/server.mjs, README.md; test/discover-v2-nits.test.mjs, red first.
 - [x] T-620 (FR-609, FR-638) connector root removed and answer mode locked at server start; ambition add appends and records its author: src/connector/server.mjs, src/discover/spec-cli.mjs, src/discover/v2.mjs; test/discover-v2-lockdown.test.mjs, red first.
 - [x] T-621 (FR-631, FR-624, FR-623, FR-634) review fixes: stale FINAL, model text sanitised, no-requirements refusal, last-JSON-block parsing: src/discover/plan.mjs, plan-store.mjs, spec-cli.mjs, model.mjs; test/discover-v2-review-fixes.test.mjs, red first.
-- [ ] T-622 (FR-609) ambition and compare re-runs append and never drop a decided item: src/discover/v2.mjs; test/discover-v2-rerun.test.mjs, red first.
+- [x] T-622 (FR-609) ambition and compare re-runs append and never drop a decided item: src/discover/v2.mjs; test/discover-v2-rerun.test.mjs, red first.

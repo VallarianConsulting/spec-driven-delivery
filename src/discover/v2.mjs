@@ -525,16 +525,27 @@ export function setTier(state, tier, reason = null, by = 'human') {
 // ---------------------------------------------------------------------------
 const STEP_LABEL = { ambition: 'ambition proposal', compare: 'compare gap' };
 
+// A re-run APPENDS. The record a human has decided on is never replaced: new proposals go after the
+// existing items, repeats are ignored, and a skipped or failed re-run leaves a recorded record as it was.
+const sameText = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const hasItems = (rec) => rec?.status === 'recorded' && rec.items.length > 0;
+
 export async function runAmbition(state, model, budget) {
+  const prev = state.ambition;
   if (!model) {
+    if (hasItems(prev)) return { ...state, log: [...state.log, { ev: 'ambition-skipped', note: NO_MODEL_MESSAGE, kept: prev.items.length }] };
     return { ...state, ambition: { status: 'skipped', note: NO_MODEL_MESSAGE, items: [] }, log: [...state.log, { ev: 'ambition-skipped', note: NO_MODEL_MESSAGE }] };
   }
   try {
     const m = await metered(state, model, 'ambition', { idea: state.idea, answers: state.answers }, budget);
     if (m.err) throw m.err;
-    const items = (m.result.proposals || []).map((text) => ({ text: String(text), decision: null, why: null }));
-    return { ...m.state, ambition: { status: 'recorded', source: 'model', items }, log: [...state.log, { ev: 'ambition-recorded', count: items.length }] };
+    const old = hasItems(prev) ? prev.items : [];
+    const fresh = (m.result.proposals || []).map(String).filter((t, i, all) => !old.some((o) => sameText(o.text, t)) && all.findIndex((x) => sameText(x, t)) === i)
+      .map((text) => ({ text, decision: null, why: null, by: 'model' }));
+    const rec = hasItems(prev) ? { ...prev, items: [...old, ...fresh] } : { status: 'recorded', source: 'model', items: fresh };
+    return { ...m.state, ambition: rec, log: [...state.log, { ev: 'ambition-recorded', count: fresh.length, kept: old.length }] };
   } catch (e) {
+    if (hasItems(prev)) return { ...state, log: [...state.log, { ev: 'ambition-failed', note: e.message, kept: prev.items.length }] };
     return { ...state, ambition: { status: 'failed', note: e.message, items: [] }, log: [...state.log, { ev: 'ambition-failed', note: e.message }] };
   }
 }
@@ -547,7 +558,9 @@ export function addAmbition(state, text, by = 'human') {
 }
 
 export async function runCompare(state, model, budget) {
+  const prev = state.compare;
   if (!model) {
+    if (hasItems(prev)) return { ...state, log: [...state.log, { ev: 'compare-skipped', note: NO_MODEL_MESSAGE, kept: prev.items.length }] };
     return { ...state, compare: { status: 'skipped', note: NO_MODEL_MESSAGE, products: [], items: [] }, log: [...state.log, { ev: 'compare-skipped', note: NO_MODEL_MESSAGE }] };
   }
   try {
@@ -555,10 +568,24 @@ export async function runCompare(state, model, budget) {
     if (m.err) throw m.err;
     const r = m.result;
     state = m.state;
-    const products = (r.products || []).map((p) => ({ name: String(p.name), gaps: (p.gaps || []).map(String) }));
-    const items = products.flatMap((p) => p.gaps.map((gap) => ({ product: p.name, gap, decision: null, why: null })));
-    return { ...state, compare: { status: 'recorded', products, items }, log: [...state.log, { ev: 'compare-recorded', products: products.length }] };
+    const got = (r.products || []).map((p) => ({ name: String(p.name), gaps: (p.gaps || []).map(String) }));
+    // Existing products and gaps stay as they are; a re-run adds new gaps, and a new product only while
+    // an existing record has fewer than three (the gate wants two or three; a first run is recorded as given
+    // so the gate can refuse a wrong count).
+    const products = hasItems(prev) ? prev.products.map((p) => ({ ...p, gaps: [...p.gaps] })) : [];
+    const items = hasItems(prev) ? [...prev.items] : [];
+    for (const g of got) {
+      let p = products.find((x) => sameText(x.name, g.name));
+      if (!p) { if (hasItems(prev) && products.length >= 3) continue; p = { name: g.name, gaps: [] }; products.push(p); }
+      for (const gap of g.gaps) {
+        if (items.some((it) => sameText(it.product, p.name) && sameText(it.gap, gap))) continue;
+        p.gaps.push(gap);
+        items.push({ product: p.name, gap, decision: null, why: null });
+      }
+    }
+    return { ...state, compare: { status: 'recorded', products, items }, log: [...state.log, { ev: 'compare-recorded', products: products.length, kept: hasItems(prev) ? prev.items.length : 0 }] };
   } catch (e) {
+    if (hasItems(prev)) return { ...state, log: [...state.log, { ev: 'compare-failed', note: e.message, kept: prev.items.length }] };
     return { ...state, compare: { status: 'failed', note: e.message, products: [], items: [] }, log: [...state.log, { ev: 'compare-failed', note: e.message }] };
   }
 }
