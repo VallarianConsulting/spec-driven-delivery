@@ -42,18 +42,25 @@ jobs:
       - name: Collect full history
         # The collector exits 1 when the check fails — that is data, not an
         # error (FR-410): the dashboard mirrors the chain, it does not gate.
+        # The exit code is CAPTURED (rc=$? -> trace.rc), never discarded
+        # (Kira-prime ruling 2026-12-15); the ci-result step folds it into ci.json.
         run: |
           BASE=$(git rev-list --max-parents=0 HEAD | head -1)
-          node scripts/trace/collect.mjs --base "$BASE" --head HEAD --json-out trace.json --report-out trace-report.txt || true
+          rc=0
+          node scripts/trace/collect.mjs --base "$BASE" --head HEAD --json-out trace.json --report-out trace-report.txt || rc=$?
+          echo "$rc" > trace.rc
           test -s trace.json
       - name: Unit suite (feeds the CI result)
         # Exit codes are inputs, not gates: a failing suite is recorded, and
         # the page still generates with the red state (FR-405/FR-410).
+        # CAPTURED (rc=$? -> vitest.rc), never discarded.
         run: |
-          npx vitest run --reporter=json --outputFile=vitest-results.json --minWorkers=2 --maxWorkers=2 || true
+          rc=0
+          npx vitest run --reporter=json --outputFile=vitest-results.json --minWorkers=2 --maxWorkers=2 || rc=$?
+          echo "$rc" > vitest.rc
           test -s vitest-results.json
       - name: CI result
-        run: node scripts/dashboard/ci-result.mjs --vitest vitest-results.json --trace trace.json --out ci.json
+        run: node scripts/dashboard/ci-result.mjs --vitest vitest-results.json --trace trace.json --collector-rc trace.rc --vitest-rc vitest.rc --out ci.json
       - name: Generate dashboard
         run: node scripts/dashboard/generate.mjs --json trace.json --ci ci.json --out docs/dashboard/index.html --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@v4
