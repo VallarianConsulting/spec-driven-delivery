@@ -162,6 +162,17 @@ Layout, colors, fonts and motion are the design Eric approved on 2026-12-15 (moc
 - **FR-680**: When the engine writes a file in the spec folder (state, spec, log, arch, plan, stack, diagram), it shall refuse to write through a symlink, using one shared safe-write helper at every such write.
 - **FR-681**: After the page first loads with the token in its URL, the server shall set the token as an HttpOnly, SameSite=Strict, same-origin cookie, the page shall rewrite its URL without the token, and the page and the event stream shall authenticate by that cookie, never by a token in a query or in the page source.
 
+## Requirements (dogfood fixes, 2026-12-15)
+
+- **FR-682**: Where a model is configured and a core question (fullScope, v1slice, goal, behavior, who, trigger, definitionOfWorking, constraints, outOfScope, surfaces) is about to be shown, the engine shall ask the model, through the `options` task with its own system prompt, for three concrete options specific to the idea, one marked Recommended with a one-line reason, and the question shall show those instead of the generic ones.
+- **FR-683**: When the engine takes options from the model, it shall accept them only if there are exactly three, exactly one is recommended, every text is non-empty and at most 240 characters, and the reason is non-empty and at most 240 characters; it shall sanitize every text as plain text, count the call under the existing max_model_calls and max_cost_usd caps, cache the accepted options in state.json so the question is not asked again, and fall back to the generic options (caching nothing) on any refusal, error or cap.
+- **FR-684**: Where no model is configured, a core question shall keep the generic options and its rendering shall carry the label "(generic options: no model configured)"; the forced questions shall keep their fixed options in every case and carry no label.
+- **FR-685**: When agent evidence is a bare file name (no slash) ending in .md, .mjs or .json, the engine shall accept it as a citation only if that file exists under the repo root or under a directory listed in `evidence_roots`; a bare name that resolves nowhere, and words such as "n/a" or "x", shall stay refused.
+- **FR-686**: The `evidence_roots` key of spec.config.json shall be an array of directories (default empty), relative to the repo root or absolute, and the `spec` CLI and the dashboard shall pass it, with the repo root, to every evidence check.
+- **FR-687**: When the engine writes a file in the spec folder, it shall write to a temporary file in the same folder and rename it over the target after fsync, so a failure part-way leaves the old file intact and no temporary file behind.
+- **FR-688**: The temporary file shall be created with a random name and O_CREAT, O_EXCL and O_NOFOLLOW, and the write shall repeat until every byte is written.
+- **FR-689**: When the target of a write is a symlink, the engine shall refuse before creating anything, as it did before the atomic write.
+
 ## Proof of done (end to end, before any real project uses it)
 1. A recorded run: `spec start` on a realistic idea → questions in the 3+recommended+custom format → some answered by evidence with citations, some by a human through the dashboard → the spec visibly grows → the five expansion steps fire and are recorded → a stack is mapped and antagonized → plan, diagram, cost, build order and traced tasks produced → approval refused while anything is open, allowed after.
 2. The same run driven entirely through the CLI by an agent, and through the MCP connector.
