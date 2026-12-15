@@ -48,3 +48,10 @@
 - [ ] T-655 (FR-669) diagram from stack.json and elkjs layout: src/dashboard/layout.mjs; test/spec-dashboard-arch.test.mjs, red first.
 - [ ] T-656 (FR-671, FR-672, FR-673) the page, tokens, fonts, three columns: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.
 - [ ] T-657 (FR-674, FR-675) convergence animation, glyph decode, waiting-on-you: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.
+
+## Stage 3 follow-up (review nits)
+
+- [ ] T-658 (FR-678, FR-681) SSE headers; token to a same-origin cookie and a clean URL: src/dashboard/server.mjs, src/dashboard/public; test/spec-dashboard-nits.test.mjs, red first.
+- [ ] T-659 (FR-679) skip needs the human name and logs it: src/dashboard/server.mjs, src/discover/v2.mjs; test/spec-dashboard-nits.test.mjs, red first.
+- [ ] T-660 (FR-680) one safe-write helper that refuses a symlink, used at every spec-folder write: src/discover/safe-write.mjs, store.mjs, plan-store.mjs, src/dashboard/arch.mjs; test/spec-dashboard-nits.test.mjs, red first.
+- [ ] T-661 (FR-681) README "Who is acting": README.md.

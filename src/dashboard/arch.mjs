@@ -3,8 +3,9 @@
 // the model task `arch-draft` redraws it from the spec so far after each
 // answer, inside the same budget as every other model task, and the result is
 // cached as arch.json. Nothing here ever invents a component.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { safeWrite } from '../discover/safe-write.mjs';
 import { metered, BudgetError } from '../discover/v2.mjs';
 import { NO_MODEL_MESSAGE } from '../discover/model.mjs';
 
@@ -58,7 +59,7 @@ export async function draftArch({ state, dir, model, budget, qid }) {
     return { id: c.id, label: c.label, new: isNew, external: c.external === true, addedBy: added[c.id] || null };
   });
   const arch = { components, edges: ok.edges, addedBy: added, updatedBy: qid, updatedAt: new Date().toISOString() };
-  writeFileSync(join(dir, 'arch.json'), JSON.stringify(arch, null, 2) + '\n');
+  try { safeWrite(dir, 'arch.json', JSON.stringify(arch, null, 2) + '\n'); } catch (e) { return { state: next, note: `diagram not redrawn: ${e.message}` }; }
   return { state: next, note: null };
 }
 

@@ -157,6 +157,10 @@ Layout, colors, fonts and motion are the design Eric approved on 2026-12-15 (moc
 - **FR-675**: When spec text is added, the page shall decode it from glyphs into the real words, and sections still waiting on an answer shall be marked "waiting on you" in amber.
 - **FR-676**: When a person skips a question, the dashboard shall record the skip in state.json and the question log with who skipped, show the next unanswered question without recording an answer, and bring the skipped one back after the others, in the same order for a reload and for the CLI.
 - **FR-677**: When an answer is recorded or refused from the dashboard, the server shall fire the question and approval-refused events through the same notifier path the CLI uses, and a failing plug-in shall never fail the answer.
+- **FR-678**: While the dashboard streams live updates, the event stream shall carry the same nosniff, content-security-policy and referrer-policy headers as every other response.
+- **FR-679**: When a person skips a question from the dashboard, the server shall require the human name as it does for an answer, and the skip shall be logged by:'human' with that name.
+- **FR-680**: When the engine writes a file in the spec folder (state, spec, log, arch, plan, stack, diagram), it shall refuse to write through a symlink, using one shared safe-write helper at every such write.
+- **FR-681**: After the page first loads with the token in its URL, the server shall set the token as an HttpOnly, SameSite=Strict, same-origin cookie, the page shall rewrite its URL without the token, and the page and the event stream shall authenticate by that cookie, never by a token in a query or in the page source.
 
 ## Proof of done (end to end, before any real project uses it)
 1. A recorded run: `spec start` on a realistic idea → questions in the 3+recommended+custom format → some answered by evidence with citations, some by a human through the dashboard → the spec visibly grows → the five expansion steps fire and are recorded → a stack is mapped and antagonized → plan, diagram, cost, build order and traced tasks produced → approval refused while anything is open, allowed after.

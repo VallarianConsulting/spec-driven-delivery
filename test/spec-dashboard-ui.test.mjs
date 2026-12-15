@@ -100,6 +100,19 @@ describe('tokens and fonts', () => {
   });
 });
 
+describe('token hygiene', () => {
+  // R: FR-681
+  it('the address bar is clean after load, the token is not readable by page script, and the page still works', async () => {
+    expect(page.url()).not.toContain('t=');
+    expect(page.url()).not.toContain(d.token);
+    expect(await page.evaluate(() => document.cookie)).toBe('');
+    expect(await page.content()).not.toContain(d.token);
+    await page.reload();
+    await page.waitForSelector('[data-card]');
+    expect(await page.$eval('[data-role="live"]', (e) => e.textContent)).toMatch(/live/);
+  });
+});
+
 describe('layout', () => {
   const boxes = () => page.evaluate(() => ['Questions', 'Architecture and stack', 'Written spec'].map((l) => { const r = document.querySelector(`section[aria-label="${l}"]`).getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width }; }));
 

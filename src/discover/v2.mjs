@@ -250,10 +250,10 @@ export function nextItem(state) {
 // Answering
 // ---------------------------------------------------------------------------
 // Skip (stage 3): the question goes behind the others, recorded in state and the log with who did it.
-export function skipQuestion(state, qid, by = 'human') {
+export function skipQuestion(state, qid, by = 'human', name = null) {
   if (!findQuestion(state, qid)) throw new Error(`unknown question: ${qid}`);
   if (qid in state.answers) throw new Error('that question is already answered');
-  return { ...state, skipped: [...(state.skipped || []).filter((x) => x !== qid), qid], log: [...state.log, { ev: 'skipped', qid, by }] };
+  return { ...state, skipped: [...(state.skipped || []).filter((x) => x !== qid), qid], log: [...state.log, { ev: 'skipped', qid, by, ...(name ? { name } : {}) }] };
 }
 
 // Which answers depend on which (B3: an overrule reopens dependent sections).

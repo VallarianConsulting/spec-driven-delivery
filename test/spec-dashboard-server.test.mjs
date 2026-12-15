@@ -160,7 +160,7 @@ describe('live updates', () => {
   it('pushes an update over SSE when a file in the spec folder changes', async () => {
     const { d, dir } = await dash();
     const got = new Promise((resolve, reject) => {
-      const r = http.get({ host: '127.0.0.1', port: d.port, path: `/api/events?t=${d.token}`, headers: { host: `127.0.0.1:${d.port}` } }, (res) => {
+      const r = http.get({ host: '127.0.0.1', port: d.port, path: '/api/events', headers: { host: `127.0.0.1:${d.port}`, cookie: `spec_token_${d.port}=${d.token}` } }, (res) => {
         expect(res.headers['content-type']).toMatch(/text\/event-stream/);
         let buf = '';
         res.on('data', (c) => { buf += c; if (/event: update/.test(buf)) { r.destroy(); resolve(buf); } });
