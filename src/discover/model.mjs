@@ -92,7 +92,10 @@ const limitFor = (task, overrides) => {
 
 // A reply that ended at the token limit (FR-702). `limit` is what was asked for, so the caller can retry with more.
 export class CutOffError extends Error {
-  constructor(task, limit) { super(`reply cut off at the token limit (task ${task})`); this.truncated = true; this.limit = limit; this.task = task; }
+  // `usage` ({completion_tokens, reasoning_tokens?, content_chars}) is what the provider returned (FR-707).
+  constructor(task, limit, usage = null) {
+    const d = usage ? ` [${Object.entries(usage).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `${k}=${v}`).join(', ')}]` : '';
+    super(`reply cut off at the token limit (task ${task})${d}`); this.truncated = true; this.limit = limit; this.task = task; }
 }
 export const SYSTEM_PROMPTS = SYSTEM;
 
@@ -176,7 +179,7 @@ export class AnthropicModel {
     if (!res.ok) throw httpError('anthropic', res.status);
     const body = await res.json();
     if (body.usage) this.lastUsage = { input_tokens: body.usage.input_tokens || 0, output_tokens: body.usage.output_tokens || 0 };
-    if (body.stop_reason === 'max_tokens') throw new CutOffError(task, limit);
+    if (body.stop_reason === 'max_tokens') throw new CutOffError(task, limit, { output_tokens: body.usage?.output_tokens, content_chars: (body.content || []).map((c) => c.text || '').join('').length });
     return parseJsonReply('anthropic', (body.content || []).map((c) => c.text || '').join(''));
   }
 }
@@ -184,9 +187,32 @@ export class AnthropicModel {
 // Any OpenAI-compatible chat-completions server (vLLM, litellm, a cloud
 // gateway). The key, if the server wants one, is read by the caller from the
 // env var the config NAMES; it is never part of the config itself.
+// Config checks for the openai-compatible extras (FR-708, FR-709). They throw at load, with the key named.
+const DEFAULT_EFFORT = { plan: 'medium', 'stack-challenge': 'medium' };
+function checkExtraBody(x) {
+  if (x === null || x === undefined) return null;
+  if (typeof x !== 'object' || Array.isArray(x)) throw new Error('model.extra_body must be an object');
+  for (const k of ['model', 'messages', 'max_tokens']) if (k in x) throw new Error(`model.extra_body may not set "${k}"`);
+  return x;
+}
+function checkReasoningParam(x) {
+  if (x === null || x === undefined) return null;
+  if (x !== 'openrouter') throw new Error(`unknown model.reasoning_param "${x}": use "openrouter" or leave it out`);
+  return x;
+}
+function checkReasoning(x) {
+  if (x === null || x === undefined) return null;
+  if (typeof x !== 'object' || Array.isArray(x)) throw new Error('model.reasoning must be an object of task to effort');
+  for (const [t, e] of Object.entries(x)) if (!['low', 'medium', 'high'].includes(e)) throw new Error(`model.reasoning.${t} must be low, medium or high (got "${e}")`);
+  return x;
+}
+
 export class OpenAICompatibleModel {
-  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null } = {}) {
+  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null, extraBody = null, reasoningParam = null, reasoning = null } = {}) {
     this.maxTokens = maxTokens;
+    this.extraBody = checkExtraBody(extraBody);
+    this.reasoningParam = checkReasoningParam(reasoningParam);
+    this.reasoning = checkReasoning(reasoning);
     if (!baseUrl) throw new Error('openai-compatible provider needs model.base_url (or SPEC_BASE_URL)');
     if (!name) throw new Error('openai-compatible provider needs model.name');
     this.baseUrl = String(baseUrl).replace(/\/+$/, '');
@@ -197,6 +223,7 @@ export class OpenAICompatibleModel {
     this.timeoutFor = (task) => timeoutOf(task, this.timeoutMs);
     this.lastUsage = null;
   }
+  effortFor(task) { return (this.reasoning && this.reasoning[task]) || DEFAULT_EFFORT[task] || null; }
   async run(task, input = {}, { maxTokens, timeoutMs } = {}) {
     this.lastUsage = null;
     const limit = maxTokens || limitFor(task, this.maxTokens);
@@ -208,6 +235,8 @@ export class OpenAICompatibleModel {
       signal: AbortSignal.timeout(timeout),
       headers,
       body: JSON.stringify({
+        ...(this.reasoningParam === 'openrouter' && this.effortFor(task) ? { reasoning: { effort: this.effortFor(task) } } : {}),
+        ...(this.extraBody || {}),
         model: this.name,
         max_tokens: limit,
         messages: [{ role: 'system', content: SYSTEM[task] || 'Reply with JSON only.' }, { role: 'user', content: JSON.stringify(input) }],
@@ -216,7 +245,9 @@ export class OpenAICompatibleModel {
     if (!res.ok) throw httpError('model server', res.status);
     const body = await res.json();
     if (body.usage) this.lastUsage = { input_tokens: body.usage.prompt_tokens || 0, output_tokens: body.usage.completion_tokens || 0 };
-    if (body.choices?.[0]?.finish_reason === 'length') throw new CutOffError(task, limit);
+    if (body.choices?.[0]?.finish_reason === 'length') {
+      throw new CutOffError(task, limit, { completion_tokens: body.usage?.completion_tokens, reasoning_tokens: body.usage?.completion_tokens_details?.reasoning_tokens, content_chars: String(body.choices[0].message?.content ?? '').length });
+    }
     return parseJsonReply('model server', body.choices?.[0]?.message?.content ?? '');
   }
 }
@@ -256,7 +287,7 @@ export function resolveModel({ env = process.env, config = {}, readFile = (p) =>
         throw new Error(`refusing to send an API key to ${u.hostname}, which came from repo config: set SPEC_BASE_URL or list the host in SPEC_KEY_HOSTS`);
       }
     }
-    return { model: new OpenAICompatibleModel({ baseUrl, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens }), note: null };
+    return { model: new OpenAICompatibleModel({ baseUrl, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens, extraBody: mc.extra_body, reasoningParam: mc.reasoning_param, reasoning: mc.reasoning }), note: null };
   }
   if (mc.provider && mc.provider !== 'anthropic') throw new Error(`unknown model.provider "${mc.provider}": use anthropic or openai-compatible`);
   if (env.ANTHROPIC_API_KEY) return { model: new AnthropicModel({ apiKey: env.ANTHROPIC_API_KEY, model: env.SPEC_MODEL || mc.name || undefined, fetch: f, timeoutMs, maxTokens: mc.max_tokens }), note: null };

@@ -97,6 +97,6 @@
 ## Real model run 4 (fix/real-model-run-4)
 
 - [x] T-691 (FR-707..709) spec and tasks for the plan cut-off of the fourth real run: specs/006-discovery-v2.
-- [ ] T-692 (FR-707) the cut-off error carries the returned usage: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
-- [ ] T-693 (FR-708) `model.extra_body` passthrough with a denylist: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
-- [ ] T-694 (FR-709) per-task reasoning effort for OpenRouter: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
+- [x] T-692 (FR-707) the cut-off error carries the returned usage: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
+- [x] T-693 (FR-708) `model.extra_body` passthrough with a denylist: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
+- [x] T-694 (FR-709) per-task reasoning effort for OpenRouter: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.

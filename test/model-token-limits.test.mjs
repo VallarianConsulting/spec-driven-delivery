@@ -71,7 +71,7 @@ describe('a reply cut off at the limit is retried once at double (FR-702)', () =
     const f = fetchSeq(cutBody('{"options":["a"'), cutBody(''));
     const m = await metered({}, oa(f), 'judgment-answer', {}, {});
     expect(f.sent.length).toBe(2);
-    expect(m.err.message).toBe('reply cut off at the token limit (task judgment-answer)');
+    expect(m.err.message).toMatch(/^reply cut off at the token limit \(task judgment-answer\)/);
     expect(m.state.usage.calls).toBe(2);
   });
 
