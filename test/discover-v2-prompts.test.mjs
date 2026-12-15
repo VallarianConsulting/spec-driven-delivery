@@ -32,11 +32,11 @@ describe('provider prompts for plan and stack-challenge (FR-634)', () => {
     });
 
     // R: FR-634
-    it(`${kind} keeps the older prompts unchanged and distinct per task`, async () => {
+    it(`${kind} sends the ambition and compare prompts, distinct per task`, async () => {
       const a = (await sent(kind, 'ambition')).system;
       const c = (await sent(kind, 'compare')).system;
-      expect(a).toMatch(/5 best things/);
-      expect(c).toMatch(/2 or 3 best products/);
+      expect(a).toMatch(/exactly 5 things nobody asked for/);
+      expect(c).toMatch(/2 or 3 strongest, real/);
       expect(new Set([a, c, SYSTEM_PROMPTS.plan, SYSTEM_PROMPTS['stack-challenge']]).size).toBe(4);
     });
   }
