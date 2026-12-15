@@ -72,3 +72,10 @@
 - [x] T-677 (FR-692, FR-693) evidence_roots inside the repo; local path evidence must exist: src/discover/v2.mjs, spec-cli.mjs, src/dashboard/server.mjs, README.md; test/evidence-hardening.test.mjs, red first.
 - [x] T-678 (FR-694, FR-696) option text stripped; a failed options reply is not re-billed: src/discover/v2.mjs; test/options-hardening.test.mjs, red first.
 - [x] T-679 (FR-695) stale temp sweep, mode kept, folder fsync: src/discover/safe-write.mjs, store.mjs; test/safe-write-hardening.test.mjs, red first.
+
+## First real model run (fix/real-model-run-1)
+
+- [x] T-680 (FR-697..699) spec and tasks for the two bugs of the first real run: specs/006-discovery-v2.
+- [x] T-681 (FR-697) long option text is trimmed, not rejected: src/discover/v2.mjs, model.mjs; test/options-length.test.mjs, red first.
+- [x] T-682 (FR-698, FR-699) judgment-answer task for agent mode; evidence mode unchanged: src/discover/v2.mjs, model.mjs, spec-cli.mjs, src/dashboard/view.mjs; test/discover-v2-judgment.test.mjs, red first.
+- [x] T-683 (FR-700) agent mode falls back to judgment-answer for unprovable evidence questions: src/discover/v2.mjs; test/discover-v2-judgment-fallback.test.mjs, red first.

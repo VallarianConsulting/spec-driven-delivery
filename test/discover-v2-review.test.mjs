@@ -213,7 +213,7 @@ describe('model limits (FR-615)', () => {
   // R: FR-615
   it('autoAnswer stops after max_model_calls and hands the rest to a human', async () => {
     const evidence = { answerable: true, choice: 'A', evidence: GOOD };
-    const m = new FakeModel({ 'evidence-answer': Object.fromEntries(['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'f-done', 'f-env'].map((id) => [id, evidence])) });
+    const m = new FakeModel({ 'judgment-answer': () => ({ choice: 'A', rationale: 'r' }), 'evidence-answer': Object.fromEntries(['f-env'].map((id) => [id, evidence])) });
     const s0 = startSpec({ idea, answerMode: 'agent' });
     const r = await autoAnswer(s0, m, { maxCalls: 2, maxCostUsd: 100 });
     expect(m.calls.length).toBe(2);
@@ -224,11 +224,11 @@ describe('model limits (FR-615)', () => {
   // R: FR-615
   it('stops and asks a human when the next call would pass max_cost_usd, estimated from returned usage', async () => {
     const evidence = { answerable: true, choice: 'A', evidence: GOOD };
-    const m = new FakeModel({ 'evidence-answer': Object.fromEntries(['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'f-done', 'f-env'].map((id) => [id, evidence])) }, { usage: { input_tokens: 10000, output_tokens: 1000 } });
+    const m = new FakeModel({ 'judgment-answer': () => ({ choice: 'A', rationale: 'r' }), 'evidence-answer': Object.fromEntries(['f-env'].map((id) => [id, evidence])) }, { usage: { input_tokens: 10000, output_tokens: 1000 } });
     const s0 = startSpec({ idea, answerMode: 'agent' });
     // $3/Mtok in, $15/Mtok out: 10000 in + 1000 out = $0.045 a call
     const r = await autoAnswer(s0, m, { maxCalls: 60, maxCostUsd: 0.05, pricing: { in: 3, out: 15 } });
-    expect(m.calls.filter((c) => c.task === 'evidence-answer').length).toBe(1);
+    expect(m.calls.filter((c) => c.task === 'judgment-answer').length).toBe(1);
     expect(r.state.usage.usd).toBeCloseTo(0.045, 5);
     expect(r.events.find((e) => e.type === 'budget').message).toMatch(/max_cost_usd/);
   });

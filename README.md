@@ -148,6 +148,14 @@ If the call fails, hits a cap or returns a bad shape, the generic options stay. 
 configured the question shows the generic options and the label
 `(generic options: no model configured)`. The forced questions keep their fixed options.
 
+**Agent mode.** With `answer_mode: agent` the agent answers every question and a human approves the
+finished spec. A question evidence cannot prove (core, forced and probe questions) goes to the
+`judgment-answer` model task: the agent picks an option letter or gives a custom answer, with a
+one-line rationale, and flags what it had to assume. The answer is recorded `by: agent` with that
+rationale in place of evidence, and spec.md shows "answered by agent (judgment), because: ...".
+In agent mode an evidence-owned question the agent cannot prove (or cites nothing real for) also falls back to it, and the rationale starts "No evidence found". Evidence mode does not use it: a human-owned question waits for a human and an unprovable one stays declined. Long option text from the
+model (over 400 characters) is trimmed at a word boundary with an ellipsis instead of being refused.
+
 **Evidence.** An agent answer must cite evidence, and a local path must exist to count. A path
 (relative to the repo root, or absolute) counts only if it exists inside the repo root or inside a
 directory listed in `evidence_roots`; an absolute path outside them, a `..` escape and a symlink

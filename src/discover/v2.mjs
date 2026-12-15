@@ -147,7 +147,14 @@ function genericOptions(q, idea) {
 
 // FR-682: the core questions whose options a model writes for the idea. Forced questions keep fixed ones.
 export const OPTION_IDS = ['fullScope', 'v1slice', 'goal', 'behavior', 'who', 'trigger', 'definitionOfWorking', 'constraints', 'outOfScope', 'surfaces'];
-const OPTION_MAX = 240;
+const OPTION_MAX = 400;
+// Over the cap: cut at a word boundary and end with an ellipsis, never reject the reply for length (FR-697).
+const trimTo = (t, max = OPTION_MAX) => {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > 0 ? cut.slice(0, sp) : cut).replace(/[\s,;:.\-]+$/, '')}…`;
+};
 
 // Plain text only: no control or bidi characters, no angle brackets, one line.
 const plainOption = (t) => plain(String(t ?? '').replace(/[*_`]/g, '')).replace(/^\(?\s*recommended\s*\)?\s*[:\-\u2013\u2014]?\s*/i, '').trim();
@@ -158,7 +165,7 @@ export function validateOptionsReply(r) {
   if (!r || typeof r !== 'object' || !Array.isArray(r.options) || r.options.length !== 3) return null;
   const objs = r.options.map((o) => (o && typeof o === 'object' ? o : { text: o }));
   const texts = objs.map((o) => (typeof o.text === 'string' ? plainOption(o.text) : ''));
-  if (texts.some((t) => !t || t.length > OPTION_MAX)) return null;
+  if (texts.some((t) => !t)) return null;
   let rec = r.recommended;
   if (rec === undefined || rec === null) {
     const flagged = objs.map((o, i) => (o.recommended === true ? 'ABC'[i] : null)).filter(Boolean);
@@ -167,8 +174,8 @@ export function validateOptionsReply(r) {
   }
   if (typeof rec !== 'string' || !['A', 'B', 'C'].includes(rec.trim().toUpperCase())) return null;
   const reason = typeof r.reason === 'string' ? plain(r.reason) : '';
-  if (!reason || reason.length > OPTION_MAX) return null;
-  return { options: texts.map((text, i) => ({ key: 'ABC'[i], text })), recommended: rec.trim().toUpperCase(), reason };
+  if (!reason) return null;
+  return { options: texts.map((text, i) => ({ key: 'ABC'[i], text: trimTo(text) })), recommended: rec.trim().toUpperCase(), reason: trimTo(reason) };
 }
 
 // FR-682, FR-683: ask the model for idea-specific options for one question, once. Accepted options are
@@ -431,12 +438,13 @@ export function isCitation(e, opts = {}) {
   });
 }
 
-export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots } = {}) {
+export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null } = {}) {
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
   if (by === 'agent') {
     if (state.answerMode !== 'agent' && q.owner === 'human') throw new OwnershipError(qid, state);
-    if (!(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
+    // FR-698: in agent mode a judgment answer carries its rationale instead of evidence
+    if (!(state.answerMode === 'agent' && typeof rationale === 'string' && rationale.trim()) && !(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
   }
   const parsed = parseAnswer(q, input);
   if (q.group === 'probe' && parsed.kind === 'custom' && parsed.text.split(/\s+/).filter(Boolean).length < 4) {
@@ -468,7 +476,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
   const overruled = prevMeta?.by === 'agent' && by === 'human' && changed;
   next = {
     ...next,
-    meta: { ...next.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys, ...(overruled ? { overruled: true } : {}) } },
+    meta: { ...next.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys, ...(by === 'agent' && state.answerMode === 'agent' && rationale && String(rationale).trim() ? { rationale: String(rationale) } : {}), ...(overruled ? { overruled: true } : {}) } },
     log: [...next.log, { ev: 'answer', qid, by }],
   };
   // B4: an answer that opens new ground spawns a follow-up question.
@@ -520,6 +528,38 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots } =
       cur = (await ensureOptions(cur, model, budget, q.id)).state;
       q = findQuestion(cur, q.id) || q;
     }
+    // FR-698, FR-700: in agent mode the agent answers every question; what evidence cannot prove is a judgment
+    // call with a rationale. Returns 'stop' when the budget ends the run, else 'next'.
+    const judge = async (prefix = '') => {
+      let jm;
+      try {
+        jm = await metered(cur, model, 'judgment-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
+      } catch (e) {
+        if (e instanceof BudgetError) { decline('budget', e.message); return 'stop'; }
+        throw e;
+      }
+      cur = jm.state;
+      if (jm.err) { decline('agent-declined', `model error: ${jm.err.message}`); return 'next'; }
+      const jr = jm.result;
+      const pick = jr && (jr.choice || jr.text);
+      let why = jr && typeof jr.rationale === 'string' ? plain(jr.rationale) : '';
+      if (!pick || !why) { decline('agent-declined', 'the judgment gave no answer or no rationale'); return 'next'; }
+      const assumed = (Array.isArray(jr.assumptions) ? jr.assumptions : []).map((a) => plain(a)).filter(Boolean);
+      if (assumed.length) why = `${why} ASSUMED (unverified): ${assumed.join('; ')}`;
+      why = trimTo(`${prefix}${why}`, 800);
+      try {
+        cur = applyAnswer(cur, q.id, pick, { by: 'agent', rationale: why });
+      } catch (e) {
+        if (!(e instanceof RefusalError)) throw e;
+        cur = { ...e.state, agentDeclined: [...(e.state.agentDeclined || []), q.id] };
+        events.push({ type: 'agent-rejected', qid: q.id, message: e.message });
+        return 'next';
+      }
+      events.push({ type: 'agent-answered', qid: q.id, evidence: [], rationale: why, judgment: true });
+      return 'next';
+    };
+    const agentMode = cur.answerMode === 'agent';
+    if (agentMode && q.owner === 'human') { if (await judge() === 'stop') break; continue; }
     let m;
     try {
       m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
@@ -530,9 +570,15 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots } =
     cur = m.state;
     if (m.err) { decline('agent-declined', `model error: ${m.err.message}`); continue; }
     const r = m.result;
-    if (!r || !r.answerable) { decline('agent-declined', 'could not prove an answer from evidence'); continue; }
+    if (!r || !r.answerable) {
+      if (agentMode) { if (await judge('No evidence found; ') === 'stop') break; continue; }
+      decline('agent-declined', 'could not prove an answer from evidence'); continue;
+    }
     const ev = (r.evidence || []).filter((e) => String(e).trim());
-    if (!ev.some((x) => isCitation(x, { root, evidenceRoots }))) { decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue; }
+    if (!ev.some((x) => isCitation(x, { root, evidenceRoots }))) {
+      if (agentMode) { if (await judge('No evidence found; ') === 'stop') break; continue; }
+      decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue;
+    }
     try {
       cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev, root, evidenceRoots });
     } catch (e) {
@@ -563,7 +609,7 @@ export function renderV2(state) {
   for (const q of answered) {
     const m = state.meta[q.id] || { by: 'human' };
     const who = m.by === 'agent'
-      ? `answered by agent, because: ${m.evidence.join('; ')}`
+      ? (m.rationale ? `answered by agent (judgment), because: ${m.rationale}` : `answered by agent, because: ${(m.evidence || []).join('; ')}`)
       : `answered by human${m.overruled ? ' (overruled the agent)' : ''}`;
     L.push(`- **${q.id}**: ${state.answers[q.id]}`, `  - _${who}_`);
   }

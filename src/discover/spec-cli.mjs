@@ -143,7 +143,8 @@ export async function main(argv, opts = {}) {
           const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots() });
           state = r.state;
           for (const e of r.events) {
-            if (e.type === 'agent-answered') out(`[agent] ${e.qid} answered by agent, because: ${e.evidence.join('; ')}`);
+            if (e.type === 'agent-answered' && e.judgment) out(`[agent] ${e.qid} answered by agent (judgment), because: ${e.rationale}`);
+            else if (e.type === 'agent-answered') out(`[agent] ${e.qid} answered by agent, because: ${e.evidence.join('; ')}`);
             else if (e.type === 'skipped') err(`!! [${e.qid}] evidence answering ${NO_MODEL_MESSAGE}; this question goes to a human`);
             else if (e.type === 'budget') err(`!! model use stopped: ${e.message}`);
             else err(`[agent] ${e.qid}: ${e.type} (${e.message}); this question goes to a human`);
