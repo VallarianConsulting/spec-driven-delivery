@@ -18,3 +18,17 @@
 - [x] T-615 (FR-634) real-provider system prompts for `plan` and `stack-challenge`: src/discover/model.mjs; test/discover-v2-prompts.test.mjs, red first.
 - [x] T-616 (FR-635) scripted end-to-end transcript through the CLI with real-shaped replies: test/discover-v2-e2e.test.mjs, test/fixtures/v2-e2e.mjs, red first.
 - [x] T-617 (FR-636) agent identities may not resolve a stack blocker outside agent mode: src/discover/stack.mjs, src/discover/spec-cli.mjs; test/discover-v2-stack.test.mjs, red first.
+
+# Stage 4: connector, install kit, notification wiring
+
+- [x] T-630 (FR-640, FR-641, FR-642, FR-643) MCP connector: src/connector/, `spec mcp` verb; test/connector.test.mjs, red first.
+- [x] T-631 (FR-644, FR-645, FR-646) install kit: kit/init.mjs and templates, BYO-model doc; test/kit.test.mjs, red first.
+- [x] T-632 (FR-647, FR-648) notify wiring into the spec lifecycle: src/discover/events.mjs and spec-cli.mjs call sites; test/notify-wiring.test.mjs, red first.
+- [x] T-633 (FR-649) connector never speaks as a human: drop `by` from spec_answer and spec_approve; test/connector.test.mjs, red first.
+- [x] T-634 (FR-650) kit runs the installed tool only, scoped package name; test/kit.test.mjs, red first.
+- [x] T-635 (FR-651) flag-injection hardening of connector and CLI; test/connector.test.mjs, red first.
+- [x] T-636 (FR-652) identity on every mutating verb; test/connector-hardening.test.mjs, red first.
+- [x] T-637 (FR-653) no mode or pack choice over MCP.
+- [x] T-638 (FR-654) connector path confinement.
+- [x] T-639 (FR-655) notify hardening: stderr under MCP, timeouts, capped wait, status-only logs.
+- [x] T-640 (FR-656) kit refuses symlinks; test/kit.test.mjs.
