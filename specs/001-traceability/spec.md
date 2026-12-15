@@ -64,6 +64,19 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
   with `duplicate-requirement`. Id blocks keep this from happening by
   convention: FR ids are unique repo-wide, blocked per spec — spec 001 owns
   FR-0xx, spec 002 owns FR-1xx (Kira-prime, 2026-12-15).
+- **FR-014**: While the trace system is active, when a PR commit is a merge
+  commit (more than one parent), the check shall exempt it from the commit-trailer
+  rules — a merge introduces no change of its own, so it is neither failed nor
+  flagged (Kira-prime, 2026-12-15).
+- **FR-015**: While the trace system is active, when a PR commit was made before
+  the trace system activated — before the first spec landed in the range's
+  history — the check shall exempt it from the commit-trailer rules (Kira-prime,
+  2026-12-15).
+- **FR-016**: While the trace system is active, when a PR commit that would trip
+  a commit-trailer rule touches only documentation (markdown, reStructuredText,
+  plain text, or anything under a `docs/` directory) outside every spec's
+  declared `paths:` areas, the check shall flag it for a human decision and shall
+  NOT fail (Kira-prime, 2026-12-15).
 
 ## Conventions the pipeline must follow (agreed with Archie, 2026-12-15)
 

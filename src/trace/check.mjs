@@ -82,15 +82,24 @@ export function parseAreas(specText) {
   return areas;
 }
 
+// FR-016: a file counts as documentation by extension or under a docs/ directory.
+const DOC_FILE_RE = /\.(md|rst|txt|adoc)$/i;
+const isDocFile = (f) => DOC_FILE_RE.test(f) || /(^|\/)docs\//.test(f);
+// FR-016: a commit whose every changed file is documentation outside every spec's
+// declared paths is flagged for a human decision, not failed (Kira-prime 2026-12-15).
+const isDocsOnlyCommit = (c, allAreas) =>
+  Array.isArray(c.files) && c.files.length > 0 &&
+  c.files.every((f) => isDocFile(f) && !allAreas.some((a) => f.startsWith(a)));
+
 /**
  * @param {object} input
  * @param {Array<{specText: string, tasksText?: string, decisionsText?: string,
  *               areas?: string[], specFile?: string, name?: string}>} input.specs
- * @param {Array<{sha: string, taskTrailer: string|null}>} input.commits
+ * @param {Array<{sha: string, taskTrailer: string|null, isMerge?: boolean, preActivation?: boolean, files?: string[]}>} input.commits
  * @param {string[]} input.testTags          requirement ids carried by test tags
  * @param {string[]} input.changedFiles      repo-relative paths the PR touches
  * @returns {{ok: boolean, failures: Array<{rule: string, message: string}>,
- *            flags: Array<{spec: string, files: string[]}>, report: string,
+ *            flags: Array<{kind?: string, spec?: string, commit?: string, files: string[]}>, report: string,
  *            requirements: string[], tasks: object[]}}
  */
 export function checkTraceability({ specs, commits = [], testTags = [], changedFiles = [] }) {
@@ -182,16 +191,37 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
   }
 
   // -- commit trailers ---------------------------------------------------------------
+  // Three exemption rules (Kira-prime, 2026-12-15): a merge commit and a commit
+  // predating the trace system are exempt from the trailer rules outright; a commit
+  // that would trip a trailer rule but touches only documentation outside every
+  // spec's paths is flagged for a human decision, not failed.
+  const allAreas = [...new Set(norm.flatMap((s) => s.areas))];
   for (const c of commits) {
+    if (c.isMerge) continue; // FR-014: a merge introduces no change of its own
+    if (c.preActivation) continue; // FR-015: predates the trace system
+    // Which trailer rule (if any) would this commit trip?
+    let trailerRule = null;
+    let trailerMessage = '';
     if (!c.taskTrailer) {
-      failures.push({ rule: 'commit-without-task', message: `Commit ${c.sha} has no "Task: T-###" trailer.` });
+      trailerRule = 'commit-without-task';
+      trailerMessage = `Commit ${c.sha} has no "Task: T-###" trailer.`;
     } else if (!allTasks.has(c.taskTrailer)) {
-      failures.push({ rule: 'commit-task-unknown', message: `Commit ${c.sha} references ${c.taskTrailer}, which is not in any tasks.md.` });
+      trailerRule = 'commit-task-unknown';
+      trailerMessage = `Commit ${c.sha} references ${c.taskTrailer}, which is not in any tasks.md.`;
     } else if (allTasks.get(c.taskTrailer).requirements.length === 0) {
       // Orphans in the other direction, at the commit: the trailer names a real
       // task, but that task maps to no requirement — the commit traces to nothing.
-      failures.push({ rule: 'commit-without-requirement', message: `Commit ${c.sha} traces to ${c.taskTrailer}, which maps to no requirement.` });
+      trailerRule = 'commit-without-requirement';
+      trailerMessage = `Commit ${c.sha} traces to ${c.taskTrailer}, which maps to no requirement.`;
     }
+    if (!trailerRule) continue; // the chain holds for this commit
+    // FR-016: a commit that would trip a trailer rule but touches only documentation
+    // outside every spec's paths is flagged for a human decision, not failed.
+    if (isDocsOnlyCommit(c, allAreas)) {
+      flags.push({ kind: 'docs', commit: c.sha, files: c.files });
+      continue;
+    }
+    failures.push({ rule: trailerRule, message: trailerMessage });
   }
 
   // -- the flag rule: a spec'd area touched without its spec — a comment, not a fail --
@@ -201,7 +231,7 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
     if (specTouched) continue;
     const hit = changedFiles.filter((f) => s.areas.some((a) => f.startsWith(a)));
     if (hit.length > 0) {
-      flags.push({ spec: s.name, files: hit });
+      flags.push({ kind: 'area', spec: s.name, files: hit });
     }
   }
 

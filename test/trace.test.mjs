@@ -20,6 +20,9 @@ import { checkTraceability, parseTasks, extractRequirements } from '../src/trace
 // R: FR-006  — 'fails on a requirement with no test'
 // R: FR-007  — 'fails on a test tagged to a requirement no spec defines'
 // R: FR-013  — 'fails when the same FR id is defined in two specs'
+// R: FR-014  — 'a merge commit introduces no change of its own and is exempt'
+// R: FR-015  — 'commits before the trace system activated are exempt'
+// R: FR-016  — 'a docs-only commit is flagged, not failed'
 // R: FR-008  — the flag rule: 'flags a PR touching a spec'd area without touching the spec' + two no-flag controls
 // R: FR-009  — 'derives the report from the repo data, never typed'
 // R: FR-010  — 'checks every spec and covers tags across specs'
@@ -256,5 +259,38 @@ describe('VAL-1419 traceability — the chain, all failure classes', () => {
     expect(r.ok).toBe(true);
     const flagged = run({ changedFiles: ['src/demo/x.mjs', 'tests/test_x.mjs'] });
     expect(flagged.flags.length).toBe(1);
+  });
+});
+
+// -- the three exemption rules (Kira-prime, 2026-12-15) --------------------------------
+// The gate's rules missed three real cases on the integration branch: merge commits,
+// commits predating the trace system, and docs-only commits. Each is a rule here, red
+// first against the checker as it stands, then implemented.
+describe('VAL-1419 traceability — the three exemption rules (FR-014, FR-015, FR-016)', () => {
+  it('FR-014: a merge commit introduces no change of its own and is exempt', () => {
+    const r = run({ commits: [...goodCommits, { sha: 'm1', taskTrailer: null, isMerge: true }] });
+    expect(r.ok).toBe(true);
+    expect(r.failures.map((f) => f.rule)).not.toContain('commit-without-task');
+  });
+
+  it('FR-015: a commit made before the trace system activated is exempt', () => {
+    const r = run({ commits: [...goodCommits, { sha: 'p1', taskTrailer: null, preActivation: true }] });
+    expect(r.ok).toBe(true);
+    expect(r.failures.map((f) => f.rule)).not.toContain('commit-without-task');
+  });
+
+  it('FR-016: a commit touching only documentation outside every spec is flagged, not failed', () => {
+    const r = run({ commits: [...goodCommits, { sha: 'd1', taskTrailer: null, files: ['README.md'] }] });
+    expect(r.ok).toBe(true);
+    expect(r.failures.map((f) => f.rule)).not.toContain('commit-without-task');
+    expect(r.flags.some((f) => f.kind === 'docs')).toBe(true);
+  });
+
+  it('FR-016: a code commit is still failed, not flagged, when it has no trailer', () => {
+    // The docs exemption must not swallow ordinary commits: a .mjs-only commit with no
+    // trailer still fails commit-without-task.
+    const r = run({ commits: [...goodCommits, { sha: 'c1', taskTrailer: null, files: ['src/demo/x.mjs'] }] });
+    expect(r.ok).toBe(false);
+    expect(r.failures.some((f) => f.rule === 'commit-without-task')).toBe(true);
   });
 });

@@ -80,17 +80,56 @@ walk(repo);
 
 // -- commits and changed files -----------------------------------------------------------
 const TRAILER_RE = /^\s*Task:\s*(T-\d+)\s*$/m;
-const commits = [];
 const range = `${base}..${head}`;
+
+// Source 1: sha, parents, message — a clean split on \x00. The parents feed FR-014
+// (a merge commit introduces no change of its own); the message feeds the trailer.
 let log = '';
-try { log = git('log', '--format=%H%x1f%B%x00', range); } catch { log = ''; }
+try { log = git('log', '--format=%H%x1f%P%x1f%B%x00', range); } catch { log = ''; }
+const commits = [];
 for (const rec of log.split('\x00')) {
   if (!rec.trim()) continue;
-  const [sha, ...rest] = rec.split('\x1f');
+  const [sha, parents, ...rest] = rec.split('\x1f');
   const msg = rest.join('\x1f');
   const t = msg.match(TRAILER_RE);
-  commits.push({ sha: sha.trim(), taskTrailer: t ? t[1] : null });
+  commits.push({ sha: sha.trim(), parents: (parents || '').trim(), taskTrailer: t ? t[1] : null });
 }
+
+// Source 2: the paths each commit touched — a 40-hex line is a sha header and the
+// non-empty lines under it are that commit's changed paths. Feeds FR-016.
+let nameLog = '';
+try { nameLog = git('log', '--name-only', '--format=%H', range); } catch { nameLog = ''; }
+const filesBySha = new Map();
+let curSha = null;
+for (const line of nameLog.split('\n')) {
+  const trimmed = line.trim();
+  if (/^[0-9a-f]{40}$/.test(trimmed)) { curSha = trimmed; filesBySha.set(curSha, []); }
+  else if (curSha && trimmed) filesBySha.get(curSha).push(trimmed);
+}
+
+// FR-015: traceability activates with the first spec. A commit made before the first
+// spec landed in the range's history predates activation and is exempt. The activation
+// point is the earliest commit that added a spec in the range; its ancestors predate it.
+let firstSpecSha = null;
+try {
+  firstSpecSha = git('log', '--diff-filter=A', '--format=%H', '--reverse', '--', 'specs/*/spec.md', range)
+    .split('\n').map((s) => s.trim()).filter(Boolean)[0] || null;
+} catch { firstSpecSha = null; }
+const preActivationShas = new Set();
+if (firstSpecSha) {
+  try {
+    const ancestors = git('rev-list', firstSpecSha).split('\n').map((s) => s.trim()).filter(Boolean);
+    for (const s of ancestors.slice(1)) preActivationShas.add(s); // the spec commit itself is not exempt
+  } catch { /* leave empty */ }
+}
+
+for (const c of commits) {
+  c.isMerge = c.parents.split(/\s+/).filter(Boolean).length > 1; // FR-014
+  c.files = filesBySha.get(c.sha) || []; // FR-016
+  c.preActivation = preActivationShas.has(c.sha); // FR-015
+  delete c.parents;
+}
+
 let changedFiles = [];
 try {
   changedFiles = git('diff', '--name-only', range).split('\n').filter(Boolean);
@@ -109,8 +148,14 @@ if (result.failures.length) {
   console.error(`\nTRACE CHECK FAILED — ${result.failures.length} failure(s):`);
   for (const f of result.failures) console.error(`  [${f.rule}] ${f.message}`);
 }
-if (result.flags.length) {
-  console.log(`\nAREA FLAGS — ${result.flags.length} spec'd area(s) touched without their spec (a human decision, not a failure):`);
-  for (const f of result.flags) console.log(`  ${f.spec}: ${f.files.join(', ')}`);
+const areaFlags = result.flags.filter((f) => f.kind !== 'docs');
+const docsFlags = result.flags.filter((f) => f.kind === 'docs');
+if (areaFlags.length) {
+  console.log(`\nAREA FLAGS — ${areaFlags.length} spec'd area(s) touched without their spec (a human decision, not a failure):`);
+  for (const f of areaFlags) console.log(`  ${f.spec}: ${f.files.join(', ')}`);
+}
+if (docsFlags.length) {
+  console.log(`\nDOCS FLAGS — ${docsFlags.length} commit(s) touching only documentation outside every spec's paths (a human decision, not a failure):`);
+  for (const f of docsFlags) console.log(`  commit ${f.commit}: ${f.files.join(', ')}`);
 }
 process.exit(result.ok ? 0 : 1);
