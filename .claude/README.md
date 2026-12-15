@@ -24,7 +24,12 @@ and no open entry in `open-decisions.md` (the same rules as the trace gate).
 
 ## Known limits
 
-- The hook does not see writes made through the Bash tool (`sed -i`, `> file`); it guards the four edit tools only.
+- Writes made through the Bash tool are covered by an obvious-write matcher:
+  redirects (`>`/`>>`), `tee`, `sed -i`, `cp`/`mv` and `dd of=` into the
+  protected area — top-level `src/`, plus the paths the active spec declares in
+  its frontmatter. The four file-edit tools are guarded directly.
+- Obfuscated Bash writes still slip through: a path held in a variable, a
+  subshell, `eval`. The matcher is a heuristic and errs toward denying.
 
 It is a guard against drifting into implementation early, and CI's trace gate
 is the check that cannot be bypassed from a session.

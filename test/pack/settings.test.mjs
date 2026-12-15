@@ -65,12 +65,50 @@ describe('settings.json allows the repository test command (FR-309)', () => {
   });
 });
 
-// R: FR-308
-describe('pack README states the hook limit (FR-308)', () => {
-  it('has a Known limits section saying the hook does not see writes made through the Bash tool', () => {
+// R: FR-316
+describe('settings.json registers the hook for Bash (FR-316)', () => {
+  const entries = settings.hooks?.PreToolUse ?? [];
+  const bashEntry = entries.find((e) => e.matcher === 'Bash');
+
+  it('is a PreToolUse entry matching Bash and running the same command', () => {
+    expect(bashEntry).toBeTruthy();
+    expect(bashEntry.hooks[0].type).toBe('command');
+    expect(bashEntry.hooks[0].command).toContain('require-approved-spec.mjs');
+  });
+
+  it('the configured command, run as written, blocks an unapproved Bash write into src and passes an approved one', () => {
+    const command = bashEntry.hooks[0].command;
+    const root = mkdtempSync(join(tmpdir(), 'settings-bash-'));
+    made.push(root);
+    mkdirSync(join(root, '.claude/hooks'), { recursive: true });
+    mkdirSync(join(root, 'specs/003-demo'), { recursive: true });
+    mkdirSync(join(root, 'src'), { recursive: true });
+    mkdirSync(join(root, '.specify'), { recursive: true });
+    copyFileSync(join(REPO, '.claude/hooks/require-approved-spec.mjs'), join(root, '.claude/hooks/require-approved-spec.mjs'));
+    writeFileSync(join(root, '.specify/feature.json'), JSON.stringify({ feature_directory: 'specs/003-demo' }));
+    const event = JSON.stringify({ session_id: 's', cwd: root, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'echo x > src/a.mjs' } });
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: root };
+    delete env.SPECIFY_FEATURE;
+
+    writeFileSync(join(root, 'specs/003-demo/spec.md'), '# Spec\n\nStatus: DRAFT\n');
+    const blocked = spawnSync('sh', ['-c', command], { input: event, env, encoding: 'utf8' });
+    expect(blocked.status).toBe(0);
+    expect(JSON.parse(blocked.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+
+    writeFileSync(join(root, 'specs/003-demo/spec.md'), '# Spec\n\nStatus: APPROVED\n');
+    const passed = spawnSync('sh', ['-c', command], { input: event, env, encoding: 'utf8' });
+    expect(passed.status).toBe(0);
+    expect(passed.stdout).toBe('');
+  });
+});
+
+// R: FR-316
+describe('pack README states what the Bash matcher sees (FR-316)', () => {
+  it('has a Known limits section covering the Bash matcher and what still slips through', () => {
     const readme = readFileSync(join(REPO, '.claude/README.md'), 'utf8');
     const section = readme.split(/^## /m).find((s) => /^Known limits/.test(s));
     expect(section).toBeTruthy();
-    expect(section).toMatch(/does not see writes made through the Bash tool/);
+    expect(section).toMatch(/Bash tool/i);
+    expect(section).toMatch(/obfuscat|subshell|variable/i);
   });
 });

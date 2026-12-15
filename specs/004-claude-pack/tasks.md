@@ -8,3 +8,4 @@ Each task is one commit ending `Task: T-###`; tests are written first (red), the
 - [ ] T-304 (FR-312, FR-313) skills — .claude/skills/discover/SKILL.md, .claude/skills/trace-check/SKILL.md
 - [ ] T-305 (FR-314) GitHub MCP config — .mcp.json with the token from the environment, secret scan over the pack
 - [ ] T-306 (FR-308) pack README Known limits — the hook does not see writes made through the Bash tool; .claude/README.md, test/pack/settings.test.mjs
+- [ ] T-307 (FR-315, FR-316) Bash obvious-write matcher — .claude/hooks/require-approved-spec.mjs, .claude/settings.json, .claude/README.md, test/pack/hook.test.mjs, test/pack/settings.test.mjs
