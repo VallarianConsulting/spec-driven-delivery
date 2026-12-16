@@ -165,9 +165,12 @@
     if (ui.error) sec.append(el('div', `font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { role: 'alert', 'data-error': true }, ui.error));
     sec.append(el('div', `margin-top: 8px; border-top: 1px solid #262D37; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; font-family: ${MONO}; font-size: 12px; line-height: 1.5`, { 'data-role': 'log' },
       el('div', 'color: #8B95A3', null, 'answer log'),
-      ...v.answerLog.slice(-12).map((l) => el('div', '', null,
-        el('span', `color: ${l.by === 'agent' ? '#6FD3AE' : '#E6EAF0'}`, null, l.by), ` ${l.qid} → ${l.choice}`,
-        l.because ? el('span', 'color: #8B95A3', null, ` · ${l.because}`) : null)),
+      // FR-734 (Eric 2026-12-16): one quiet line per round; the full answer and reason open on tap.
+      ...v.answerLog.map((l, i) => ({ l, n: i + 1 })).slice(-12).map(({ l, n }) => el('details', '', { 'data-round': n },
+        el('summary', 'cursor: pointer; list-style-position: inside; white-space: nowrap; overflow: hidden; text-overflow: ellipsis', null,
+          `Round ${n} answered · `, el('span', `color: ${l.by === 'agent' ? '#6FD3AE' : '#E6EAF0'}`, null, l.by)),
+        el('div', 'padding: 4px 0 2px 14px; color: #E6EAF0; white-space: normal', null, `${l.qid} → ${l.choice}`,
+          l.because ? el('div', 'color: #8B95A3', null, `because ${l.because}`) : null))),
       v.open.length ? el('div', '', null, el('span', 'color: #E3A73B', null, 'open'), ` ${v.open.slice(0, 8).join(', ')}${v.open.length > 8 ? ` +${v.open.length - 8}` : ''}`) : null));
     const old = root.querySelector('section[aria-label="Questions"]');
     const focusedId = document.activeElement && ['custom', 'chat'].includes(document.activeElement.id) ? document.activeElement.id : null;
