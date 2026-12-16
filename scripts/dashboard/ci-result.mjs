@@ -26,6 +26,9 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
+// Each GitHub API call gives up after this long, so a hung API can never hang the CI step.
+const API_TIMEOUT_MS = 20000;
+
 const TEST_FAIL_RE = /\b(failed|failure)\b/i;
 
 /**
@@ -68,7 +71,7 @@ export function buildTests(vitest, trace) {
   return tests;
 }
 
-async function main(argv) {
+export async function main(argv, { fetch = globalThis.fetch, timeoutMs = API_TIMEOUT_MS, env = process.env } = {}) {
   const opt = (name) => {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 && argv[i + 1] ? argv[i + 1] : null;
@@ -113,15 +116,15 @@ async function main(argv) {
   }
 
   // Mode B: ask GitHub for the latest main run's conclusion. Built-in token only.
-  const token = process.env.GITHUB_TOKEN;
-  const repo = process.env.GITHUB_REPOSITORY;
+  const token = env.GITHUB_TOKEN;
+  const repo = env.GITHUB_REPOSITORY;
   if (!token || !repo) {
     writeFileSync(out, JSON.stringify({ recorded: false, reason: 'no GITHUB_TOKEN / GITHUB_REPOSITORY — no CI run recorded' }, null, 2) + '\n');
     console.error('ci-result: no token or repository — degrading to no CI record');
     return 0;
   }
   const api = async (url) => {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } });
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
     return r.json();
   };
