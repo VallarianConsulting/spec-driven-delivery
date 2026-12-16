@@ -116,3 +116,4 @@
 - [x] T-709 (FR-732) dashboard public_origin + port: src/dashboard/server.mjs; test/dashboard-public-origin.test.mjs, red first.
 - [x] T-710 (FR-733) coverage fills sections in lead/agent mode, plain text, accumulates without reopening dependents: src/discover/ai-question.mjs; test/lead-mode.test.mjs (3 new), red first.
 - [x] T-711 (FR-734) quiet answer log: src/dashboard/public/app.js; test/spec-dashboard-ui.test.mjs (Playwright, cannot run on kira-prime) plus a live check in the headed browser on beelink.
+- [x] T-713 (FR-738, FR-739, FR-740) contract cards, roles, bindings: src/discover/cards.mjs, src/discover/model.mjs, src/discover/store.mjs, src/discover/spec-cli.mjs, src/connector/server.mjs, src/dashboard/server.mjs, src/dashboard/public/app.js; test/contract-cards.test.mjs (5, red first), test/spec-dashboard-ui.test.mjs (Playwright; live check in the headed browser).

@@ -224,11 +224,23 @@
         const isNew = !!c.new;
         const card = el('div', `position: absolute; left: ${n.x}px; top: ${n.y}px; width: ${n.w}px; height: ${n.h}px; box-sizing: border-box; padding: 6px; display: flex; align-items: center; justify-content: center; text-align: center; background: ${isNew ? '#12251F' : '#151A21'}; border: 1px ${c.external && !isNew ? 'dashed' : 'solid'} ${isNew ? '#6FD3AE' : '#2F3743'}; border-radius: 6px; ${isNew ? 'color: #9BE5C8; box-shadow: 0 0 24px rgba(111,211,174,0.55);' : (c.external ? 'color: #B6BFCB;' : '')}`,
           { 'data-card': c.id, 'data-new': isNew ? 'true' : 'false', 'data-external': c.external ? 'true' : 'false' }, isNew ? `${c.label}  +new` : c.label);
+        card.style.cursor = 'pointer';
+        card.addEventListener('click', () => { ui.picked = ui.picked === c.id ? null : c.id; renderMiddle(); });
         inner.append(card);
       }
       const cv = el('canvas', `position: absolute; left: 0; top: 0; width: ${W}px; height: ${L.height}px; display: none; pointer-events: none`, { 'data-converge': true, width: W, height: L.height, 'aria-hidden': 'true' });
       inner.append(cv);
       box.append(inner);
+    }
+    // FR-738: the tapped box's contract card (what it does, in and out, who calls it, what it keeps, choices).
+    const pk = ui.picked && a.components.find((x) => x.id === ui.picked);
+    if (pk) {
+      const row = (k, v) => (v && (!Array.isArray(v) || v.length) ? el('div', '', null, el('span', 'color: #8B95A3', null, `${k} `), Array.isArray(v) ? v.join('; ') : v) : null);
+      const cd = pk.card;
+      box.append(el('div', `padding: 12px 14px; border-top: 1px solid #262D37; font-family: ${MONO}; font-size: 12px; line-height: 1.55; color: #E6EAF0; display: flex; flex-direction: column; gap: 4px`, { 'data-role': 'piece-card', 'data-piece': pk.id },
+        el('div', 'color: #6FD3AE; font-weight: 700', null, pk.label),
+        ...(cd ? [row('does', cd.does), row('in', cd.inputs), row('out', cd.outputs), row('called by', cd.calledBy), row('keeps', cd.keeps), row('choices', cd.choices)] : [el('div', 'color: #8B95A3', null, 'no card yet: spec cards drafts one for every box')]),
+        row('runs on', pk.where), row('why', pk.why), row('alternative', pk.alternative)));
     }
     if (a.note && a.components.length) box.append(el('div', `padding: 10px 14px; border-top: 1px solid #262D37; font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { 'data-role': 'arch-note' }, a.note));
     sec.append(box);

@@ -214,3 +214,15 @@ describe('quiet answer log (FR-734)', () => {
     expect(await first.locator('div').first().isVisible()).toBe(true);
   });
 });
+
+describe('contract cards on the graph (FR-738)', () => {
+  // R: FR-738
+  it('tapping a box opens its card panel, tapping again closes it', async () => {
+    const box = page.locator('[data-card]').first();
+    const id = await box.getAttribute('data-card');
+    await box.click();
+    await page.waitForSelector(`[data-role="piece-card"][data-piece="${id}"]`);
+    await page.locator(`[data-card="${id}"]`).click();
+    expect(await page.locator('[data-role="piece-card"]').count()).toBe(0);
+  });
+});

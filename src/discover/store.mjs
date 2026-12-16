@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeWrite, sweepStaleTmp } from './safe-write.mjs';
 import { renderV2, applyAnswer } from './v2.mjs';
+import { withCards } from './cards.mjs';
 
 const slugOf = (idea) => String(idea).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 6).join('-') || 'spec';
 
@@ -50,7 +51,7 @@ function renderLog(state) {
 export function saveState(dir, state) {
   mkdirSync(dir, { recursive: true });
   safeWrite(dir, 'state.json', JSON.stringify(state, null, 2) + '\n');
-  safeWrite(dir, 'spec.md', renderV2(state) + '\n');
+  safeWrite(dir, 'spec.md', withCards(renderV2(state), state, dir) + '\n');
   safeWrite(dir, 'question-log.md', renderLog(state));
   return state;
 }

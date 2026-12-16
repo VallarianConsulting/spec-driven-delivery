@@ -48,7 +48,7 @@ function saveState(dir, state) {
   return next;
 }
 
-const BOOL_FLAGS = ['redraft'];
+const BOOL_FLAGS = ['show', 'redraft'];
 const VALUE_FLAGS = ['to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
 
 function parse(argv) {
@@ -416,6 +416,31 @@ export async function main(argv, opts = {}) {
         return 0;
       }
 
+      case 'cards': { // FR-738: one contract card per graph piece; --show prints them without drafting
+        const dir = dirOf();
+        const { cardsText, draftCards } = await import('./cards.mjs');
+        if (flags.show) { out(cardsText(loadState(dir), dir)); return 0; }
+        const { model: m } = model();
+        const r = await draftCards({ state: loadState(dir), dir, model: m, budget: budget() });
+        saveState(dir, r.state);
+        if (!r.ok) { err(`!! ${r.note}`); return 4; }
+        recordVersion(dir, { by: actor, trigger: 'cards' }); // FR-716
+        out(`Drafted ${Object.keys(r.state.cards.byId).length} card(s) into Build components.${r.missing.length ? ` !! no card for: ${r.missing.join(', ')}` : ''}`);
+        return 0;
+      }
+
+      case 'bind': { // FR-740: which real machine or service fills a graph role in this setup
+        const dir = dirOf();
+        const { applyBinding } = await import('./cards.mjs');
+        const [id, ...where] = rest;
+        let st;
+        try { st = applyBinding(loadState(dir), dir, id, where.join(' ')); } catch (e) { err(`spec bind: ${e.message}`); return 2; }
+        saveState(dir, st);
+        recordVersion(dir, { by: actor, trigger: `bind ${id}` });
+        out(`Bound ${id} -> ${st.bindings[id]} (Where it runs, this setup).`);
+        return 0;
+      }
+
       case 'done': {
         const dir = dirOf();
         let st = loadState(dir);
@@ -494,7 +519,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {
