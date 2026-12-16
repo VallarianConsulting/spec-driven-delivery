@@ -1,7 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
-import { statSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { statSync, writeFileSync, readFileSync, existsSync, readdirSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, chmodSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startDashboard } from '../src/dashboard/server.mjs';
@@ -79,34 +81,61 @@ os.execvpe(sys.argv[1], sys.argv[1:], e)`;
   });
 
   // R: FR-737
-  it('keeps the same token across starts with token_file, creating it mode 0600', async () => {
-    const repo = makeRepo();
-    const cfg = { dashboard: { token_file: '.spec-dashboard-token' } };
-    const a = await start(repo, cfg);
-    const f = join(repo.root, '.spec-dashboard-token');
-    expect(statSync(f).mode & 0o777).toBe(0o600);
-    expect(readFileSync(f, 'utf8').trim()).toBe(a.token);
-    await a.close(); open.pop();
-    const b = await start(repo, cfg);
-    expect(b.token).toBe(a.token);
-    expect((await req(b.port, { path: '/api/view', headers: authed(b) })).status).toBe(200);
-  });
+  describe('persist_token', () => {
+    const cfg = { dashboard: { persist_token: true } };
+    const stateEnv = () => ({ XDG_STATE_HOME: realpathSync(mkdtempSync(join(tmpdir(), 'state-'))) });
+    const tokPath = (env, root) => join(env.XDG_STATE_HOME, 'spec-dashboard', createHash('sha256').update(root).digest('hex').slice(0, 16), 'token');
+    const go = (repo, env, extra = {}) => start(repo, cfg, { env, ...extra });
 
-  // R: FR-737
-  it('refuses a short or non-base64url token file and leaves it alone', async () => {
-    const repo = makeRepo();
-    const f = join(repo.root, 'tok');
-    for (const bad of ['short', 'x'.repeat(40) + ' with space!!', '']) {
-      writeFileSync(f, bad);
-      await expect(startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: { dashboard: { token_file: 'tok' } }, env: {}, model: null })).rejects.toThrow(/token_file/);
-      expect(readFileSync(f, 'utf8')).toBe(bad);
-    }
-    expect(existsSync(f)).toBe(true);
-  });
+    it('keeps the same token across starts, stored outside the repo mode 0600, nothing written under the repo', async () => {
+      const repo = makeRepo(); const env = stateEnv();
+      const before = readdirSync(repo.root).sort();
+      const a = await go(repo, env);
+      const f = tokPath(env, repo.root);
+      expect(statSync(f).mode & 0o777).toBe(0o600);
+      expect(readFileSync(f, 'utf8').trim()).toBe(a.token);
+      await a.close(); open.pop();
+      const b = await go(repo, env);
+      expect(b.token).toBe(a.token);
+      expect((await req(b.port, { path: '/api/view', headers: authed(b) })).status).toBe(200);
+      expect(readdirSync(repo.root).sort()).toEqual(before);
+    });
 
-  // R: FR-737
-  it('refuses a token_file that points outside the repo', async () => {
-    const repo = makeRepo();
-    await expect(startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: { dashboard: { token_file: '../escape' } }, env: {}, model: null })).rejects.toThrow(/token_file/);
+    it('refuses a symlinked token file', async () => {
+      const repo = makeRepo(); const env = stateEnv(); const f = tokPath(env, repo.root);
+      mkdirSync(dirname(f), { recursive: true });
+      const real = join(env.XDG_STATE_HOME, 'real'); writeFileSync(real, 'a'.repeat(40) + '\n', { mode: 0o600 });
+      symlinkSync(real, f);
+      await expect(startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: cfg, env, model: null })).rejects.toThrow(/token file/);
+    });
+
+    it('refuses a wrong mode, a short token, and does not repair them', async () => {
+      const repo = makeRepo(); const env = stateEnv(); const f = tokPath(env, repo.root);
+      mkdirSync(dirname(f), { recursive: true });
+      writeFileSync(f, 'a'.repeat(40) + '\n', { mode: 0o644 }); chmodSync(f, 0o644);
+      await expect(startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: cfg, env, model: null })).rejects.toThrow(/0600/);
+      expect(statSync(f).mode & 0o777).toBe(0o644);
+      writeFileSync(f, 'short\n'); chmodSync(f, 0o600);
+      await expect(startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: cfg, env, model: null })).rejects.toThrow(/32/);
+      expect(readFileSync(f, 'utf8')).toBe('short\n');
+    });
+
+    it('rotateToken replaces the token', async () => {
+      const repo = makeRepo(); const env = stateEnv();
+      const a = await go(repo, env); const t = a.token;
+      await a.close(); open.pop();
+      const b = await go(repo, env, { rotateToken: true });
+      expect(b.token).not.toBe(t);
+      await b.close(); open.pop();
+      const c = await go(repo, env);
+      expect(c.token).toBe(b.token);
+    });
+
+    it('without persist_token a fresh token each start and no state file', async () => {
+      const repo = makeRepo(); const env = stateEnv();
+      const a = await start(repo, {}, { env }); const b = await start(repo, {}, { env });
+      expect(a.token).not.toBe(b.token);
+      expect(existsSync(join(env.XDG_STATE_HOME, 'spec-dashboard'))).toBe(false);
+    });
   });
 });

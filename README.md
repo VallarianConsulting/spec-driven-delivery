@@ -290,7 +290,7 @@ Opens a local browser dashboard for the newest spec: the current question (A/B/C
 
 ## Run on demand
 
-The dashboard can sit idle on a box and start only when someone opens the link. Three settings in `spec.config.json` under `dashboard`: `port` (the fixed port), `idle_minutes` (exit once no page is open and no request arrived for that long; 0 or unset = never), and `token_file` (e.g. `.spec-dashboard-token`, relative to the repo root: the token is kept in that file, created mode 0600, so the link survives restarts; it must hold at least 32 base64url characters or the dashboard refuses to start). `.spec-dashboard-token` is gitignored; treat it like a password.
+The dashboard can sit idle on a box and start only when someone opens the link. Three settings in `spec.config.json` under `dashboard`: `port` (the fixed port), `idle_minutes` (exit once no page is open and no request arrived for that long; 0 or unset = never), and `persist_token` (`true` keeps the token across restarts so the link stays the same). The token is stored outside the repo, in `$XDG_STATE_HOME/spec-dashboard/<id>/token` (`~/.local/state` if unset), opened without following symlinks, and must be owned by you with mode exactly 0600 and at least 32 base64url characters, or the dashboard refuses to start (it never repairs the file silently). `spec dashboard --rotate-token` deletes and recreates it; every old link stops working. Treat the token like a password.
 
 When started by systemd socket activation (`LISTEN_FDS`), the dashboard serves on the inherited socket instead of opening its own port. A matching pair:
 

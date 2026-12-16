@@ -116,4 +116,4 @@
 - [x] T-709 (FR-732) dashboard public_origin + port: src/dashboard/server.mjs; test/dashboard-public-origin.test.mjs, red first.
 - [x] T-710 (FR-733) coverage fills sections in lead/agent mode, plain text, accumulates without reopening dependents: src/discover/ai-question.mjs; test/lead-mode.test.mjs (3 new), red first.
 - [x] T-711 (FR-734) quiet answer log: src/dashboard/public/app.js; test/spec-dashboard-ui.test.mjs (Playwright, cannot run on kira-prime) plus a live check in the headed browser on beelink.
-- [x] T-712 (FR-735, FR-736, FR-737) dashboard on demand: socket activation, idle exit, stable token file: src/dashboard/server.mjs, src/discover/spec-cli.mjs, .gitignore, README.md; test/dashboard-on-demand.test.mjs (7, red first), test/helpers/dash-child.mjs.
+- [x] T-712 (FR-735, FR-736, FR-737) dashboard on demand: socket activation, idle exit, stable token file: src/dashboard/server.mjs, src/discover/spec-cli.mjs, README.md; test/dashboard-on-demand.test.mjs (7, red first), test/helpers/dash-child.mjs.

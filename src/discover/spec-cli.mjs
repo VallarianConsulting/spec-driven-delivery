@@ -482,8 +482,9 @@ export async function main(argv, opts = {}) {
         const dir = dirOf();
         const { startDashboard } = await import('../dashboard/server.mjs');
         const { model: m } = model();
-        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs, onIdle: () => { out('Dashboard idle; exiting.'); exit(0); } });
+        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs, rotateToken: argv.includes('--rotate-token'), onIdle: () => { out('Dashboard idle; exiting.'); exit(0); } });
         if (onServer) onServer(d);
+        if (argv.includes('--rotate-token')) out('Dashboard token rotated: every old link and bookmark stops working.');
         out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);
         out(`Bound to 127.0.0.1 only; the token in the URL is required. Answering as ${flags.as || config().human_name || '(nobody: pass --as <name> or set human_name to answer)'}. Ctrl+C stops it.`);
         if (!pos.includes('--no-open') && !argv.includes('--no-open')) {
