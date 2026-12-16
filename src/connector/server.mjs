@@ -26,6 +26,8 @@ const TOOLS = {
     id: noDash, answer: z.string(), evidence: z.array(z.string()).optional(),
   }, (a) => ['answer', opt('evidence', (a.evidence || []).join(',')), [a.id, a.answer]]],
   spec_graph: ['Show the current architecture graph: each piece, whether it is assumed or confirmed, why it was picked, one alternative, and the connections. The same graph a person sees on the dashboard.', {}, () => ['graph', [], []]],
+  spec_versions: ['List every saved version of this spec: number, time, what triggered it, and what changed in the graph.', {}, () => ['versions', [], []]],
+  spec_undo: ['Go back to an earlier version (default: one step back). The undo is saved as a new version, so it can be undone too.', { to: z.number().int().optional() }, (a) => ['undo', opt('to', a.to), []]],
   spec_status: ['Show answers done, size tier and every approval blocker.', {}, () => ['status', [], []]],
   spec_approve: ['Approve the spec as the agent. Refused unless answer_mode is agent and nothing blocks; a named human approves in the CLI or the dashboard.', {}, () => ['approve', [], []]],
   spec_plan: ['Build the plan from an approved spec. Refuses on an unapproved spec.', {}, () => ['plan', [], []]],
