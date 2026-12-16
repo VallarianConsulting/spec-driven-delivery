@@ -20,7 +20,7 @@
   const sv = (tag, attrs) => { const e = document.createElementNS(S, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; };
   const clamp = (x) => Math.max(0, Math.min(1, x));
 
-  const ui = { view: null, selected: null, custom: '', chat: '', error: '', live: false, anim: null, sig: {} };
+  const ui = { view: null, selected: null, custom: '', chat: '', pending: null, error: '', live: false, anim: null, sig: {} };
 
   // ---- data ----
   async function api(path, body) {
@@ -77,10 +77,40 @@
     act('/api/answer', { qid: v.question.id, input });
   }
 
+  // ---- the session chat (FR-719, Eric 2026-12-16: at the top, a real chat) ----
+  function chatBlock(v) {
+    const who = (m) => (m.from === 'spec-model' ? 'spec model' : m.from === 'agent' ? 'lead agent' : (m.who || 'you'));
+    const mine = (m) => m.from === 'human';
+    const bubble = (m, faded) => el('div', `display: flex; flex-direction: column; align-items: ${mine(m) ? 'flex-end' : 'flex-start'}; gap: 3px; opacity: ${faded ? 0.6 : 1}`, null,
+      el('span', `font-family: ${MONO}; font-size: 11px; color: ${m.from === 'spec-model' ? '#6FD3AE' : m.from === 'agent' ? '#E3A73B' : '#8B95A3'}`, null, who(m)),
+      el('div', `max-width: 88%; padding: 9px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; background: ${mine(m) ? '#1B2430' : m.from === 'agent' ? '#2A2115' : '#12251F'}; border: 1px solid #262D37`, null, m.text));
+    const msgs = (v.chat || []).map((m) => bubble(m, false));
+    if (ui.pending) msgs.push(bubble({ from: 'human', who: v.header.human, text: ui.pending }, true), el('div', `font-family: ${MONO}; font-size: 12px; color: #6FD3AE`, { 'data-thinking': true }, 'spec model is thinking…'));
+    if (!msgs.length) msgs.push(el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, 'Talk to the spec model: ask why a piece is there, correct it, or add something.'));
+    const log = el('div', 'display: flex; flex-direction: column; gap: 10px; max-height: 46vh; min-height: 120px; overflow-y: auto; padding: 4px 2px', { 'data-role': 'chat-log', 'aria-live': 'polite' }, ...msgs);
+    const chatIn = el('textarea', `font-family: inherit; font-size: 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #262D37; background: #0B0E12; color: #E6EAF0; min-height: 44px; max-height: 140px; resize: vertical; box-sizing: border-box; flex: 1; min-width: 0`, { id: 'chat', rows: '2', placeholder: 'message the spec model… (Enter sends, Shift+Enter new line)', autocomplete: 'off', disabled: ui.pending ? true : null });
+    chatIn.value = ui.chat;
+    chatIn.addEventListener('input', () => { ui.chat = chatIn.value; });
+    const sendChat = async () => {
+      const t = ui.chat.trim(); if (!t || ui.pending) return;
+      ui.chat = ''; ui.pending = t; renderLeft();
+      try { ui.error = ''; const view = await api('/api/chat', { text: t }); ui.pending = null; ui.focusChat = true; apply(view); } catch (e) { ui.pending = null; ui.chat = t; ui.error = e.message; renderLeft(); }
+    };
+    chatIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+    const sendBtn = el('button', `font-family: ${MONO}; font-size: 13px; font-weight: 700; padding: 11px 16px; border-radius: 8px; border: 0; background: #6FD3AE; color: #0B0E12; cursor: pointer; min-height: 44px; align-self: flex-end`, { type: 'button', 'data-action': 'chat', disabled: ui.pending ? true : null }, 'send');
+    sendBtn.addEventListener('click', sendChat);
+    const box = el('div', 'display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #262D37; padding-bottom: 16px', { 'data-role': 'chat' },
+      el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3; letter-spacing: 0.04em`, null, 'SESSION CHAT'),
+      log,
+      el('div', 'display: flex; gap: 8px; align-items: flex-end', null, chatIn, sendBtn));
+    return box;
+  }
+
   function renderLeft() {
     const v = ui.view; if (!v) return;
     const q = v.question;
-    const sec = el('section', 'flex: 1 1 340px; max-width: 420px; min-width: 0; background: #0E1116; padding: 20px; display: flex; flex-direction: column; gap: 16px', { 'aria-label': 'Questions' });
+    const sec = el('section', 'flex: 1 1 380px; max-width: 520px; min-width: 0; background: #0E1116; padding: 20px; display: flex; flex-direction: column; gap: 16px', { 'aria-label': 'Questions' });
+    sec.append(chatBlock(v));
     if (q) {
       if (ui.selected == null || ui.qid !== q.id) { ui.selected = q.recommended; ui.qid = q.id; }
       sec.append(
@@ -110,20 +140,6 @@
         el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, v.blockers.length ? '' : 'Approval is a human act: spec approve --by "<name>"'));
     }
     if (ui.error) sec.append(el('div', `font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { role: 'alert', 'data-error': true }, ui.error));
-    // ---- the session chat (FR-719): under the pinned question card ----
-    const who = (m) => (m.from === 'spec-model' ? 'spec model' : m.from === 'agent' ? 'lead agent' : (m.who || 'you'));
-    const colour = (m) => (m.from === 'spec-model' ? '#6FD3AE' : m.from === 'agent' ? '#E3A73B' : '#E6EAF0');
-    const chatIn = el('input', `font-family: ${MONO}; font-size: 13px; padding: 11px 12px; border-radius: 8px; border: 1px solid #262D37; background: #0B0E12; color: #E6EAF0; min-height: 44px; box-sizing: border-box; flex: 1; min-width: 0`, { id: 'chat', type: 'text', placeholder: 'say something…', autocomplete: 'off' });
-    chatIn.value = ui.chat;
-    chatIn.addEventListener('input', () => { ui.chat = chatIn.value; });
-    const sendChat = () => { const t = ui.chat.trim(); if (!t) return; ui.chat = ''; act('/api/chat', { text: t }); };
-    chatIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
-    const sendBtn = el('button', `font-family: ${MONO}; font-size: 13px; padding: 11px 16px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 44px`, { type: 'button', 'data-action': 'chat' }, 'send');
-    sendBtn.addEventListener('click', sendChat);
-    sec.append(el('div', `margin-top: 8px; border-top: 1px solid #262D37; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.5`, { 'data-role': 'chat' },
-      el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, 'chat'),
-      ...(v.chat || []).slice(-12).map((m) => el('div', '', null, el('span', `font-family: ${MONO}; font-size: 12px; color: ${colour(m)}`, null, who(m)), ` ${m.text}`)),
-      el('div', 'display: flex; gap: 8px', null, chatIn, sendBtn)));
     sec.append(el('div', `margin-top: 8px; border-top: 1px solid #262D37; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; font-family: ${MONO}; font-size: 12px; line-height: 1.5`, { 'data-role': 'log' },
       el('div', 'color: #8B95A3', null, 'answer log'),
       ...v.answerLog.slice(-12).map((l) => el('div', '', null,
@@ -134,6 +150,8 @@
     const focusedId = document.activeElement && ['custom', 'chat'].includes(document.activeElement.id) ? document.activeElement.id : null;
     if (old) old.replaceWith(sec); else mainEl().append(sec);
     if (focusedId) { const i = sec.querySelector('#' + focusedId); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    const lg = sec.querySelector('[data-role="chat-log"]'); if (lg) lg.scrollTop = lg.scrollHeight;
+    if (!ui.pending && ui.focusChat) { ui.focusChat = false; const c = sec.querySelector('#chat'); if (c) c.focus(); }
   }
 
   function mainEl() {
