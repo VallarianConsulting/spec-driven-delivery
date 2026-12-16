@@ -150,7 +150,8 @@ describe('model-generated options', () => {
     const dir = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);
     expect(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).optionsCache.fullScope.options[0].text).toBe(good.options[0]);
     await cli(root, ['next'], model);
-    expect(model.calls.length).toBe(1);
+    // options are asked once and cached; start also draws the graph (FR-713), a separate task
+    expect(model.calls.filter((c) => c.task === 'options').length).toBe(1);
   });
 
   // R: FR-684

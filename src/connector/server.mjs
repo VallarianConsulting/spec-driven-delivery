@@ -25,6 +25,7 @@ const TOOLS = {
   spec_answer: ['Record an agent answer (A, B, C, recommended or free text) with evidence. Always answers as the agent: human-owned questions are refused. A person answers those in the CLI or the dashboard.', {
     id: noDash, answer: z.string(), evidence: z.array(z.string()).optional(),
   }, (a) => ['answer', opt('evidence', (a.evidence || []).join(',')), [a.id, a.answer]]],
+  spec_graph: ['Show the current architecture graph: each piece, whether it is assumed or confirmed, why it was picked, one alternative, and the connections. The same graph a person sees on the dashboard.', {}, () => ['graph', [], []]],
   spec_status: ['Show answers done, size tier and every approval blocker.', {}, () => ['status', [], []]],
   spec_approve: ['Approve the spec as the agent. Refused unless answer_mode is agent and nothing blocks; a named human approves in the CLI or the dashboard.', {}, () => ['approve', [], []]],
   spec_plan: ['Build the plan from an approved spec. Refuses on an unapproved spec.', {}, () => ['plan', [], []]],

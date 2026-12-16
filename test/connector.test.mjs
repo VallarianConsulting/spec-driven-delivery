@@ -44,7 +44,7 @@ describe('connector tools (FR-640)', () => {
   it('lists every verb as a tool', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'spec_allow_thin', 'spec_ambition', 'spec_answer', 'spec_approve', 'spec_compare',
+      'spec_allow_thin', 'spec_ambition', 'spec_answer', 'spec_approve', 'spec_compare', 'spec_graph',
       'spec_next', 'spec_plan', 'spec_start', 'spec_status', 'spec_tier',
     ]);
   });
