@@ -100,3 +100,4 @@
 - [x] T-692 (FR-707) the cut-off error carries the returned usage: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
 - [x] T-693 (FR-708) `model.extra_body` passthrough with a denylist: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
 - [x] T-694 (FR-709) per-task reasoning effort for OpenRouter: src/discover/model.mjs; test/model-reasoning.test.mjs, red first.
+- [x] T-695 (FR-705, FR-706) model fetch passes an undici Agent dispatcher whose headersTimeout/bodyTimeout follow the call timeout (injectable `limits` for tests), so a call configured past 300 s no longer dies at 5m0.8s; src/discover/model.mjs; test/model-dispatcher-timeout.test.mjs, red first.

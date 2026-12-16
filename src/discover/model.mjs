@@ -7,6 +7,7 @@
 //                  loud "skipped: no model configured" the callers must print
 //                  and record. A gate never passes because the model was absent.
 import { readFileSync } from 'node:fs';
+import { Agent } from 'undici';
 
 export const NO_MODEL_MESSAGE = 'skipped: no model configured';
 
@@ -112,7 +113,28 @@ const timeoutOf = (task, t) => {
 export class TimeoutError extends Error {
   constructor(task, ms) { super(`model timed out after ${+(ms / 1000).toFixed(2)}s (task ${task})`); this.timedOut = true; this.timeoutMs = ms; this.task = task; }
 }
-const isTimeout = (e) => e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+// undici's own timeout errors, from the fetch failure's cause (FR-706: a
+// timeout — whichever layer reports it — is one plain, retryable failure).
+const UNDICI_TIMEOUT_CODES = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+const isTimeout = (e) => e && (e.name === 'TimeoutError' || e.name === 'AbortError'
+  || e.name === 'HeadersTimeoutError' || e.name === 'BodyTimeoutError'
+  || (e.cause && UNDICI_TIMEOUT_CODES.has(e.cause.code)));
+
+// The dispatcher limits (FR-705). Node's fetch carries undici's 300 s
+// headersTimeout/bodyTimeout, which the AbortSignal below cannot lift: a call
+// configured for longer than 300 s died at 5m0.8s with "fetch failed"
+// (recording sdd-e2e4-cluster-plan.txt, 2026-12-15). Every fetch in this
+// module therefore passes an undici Agent whose limits follow the call's own
+// timeout. `limits` is injectable (tests use a tiny limit so they run in
+// seconds); the default is the call timeout.
+const checkLimits = (limits) => {
+  if (limits === null || limits === undefined) return null;
+  if (typeof limits !== 'object' || Array.isArray(limits)) throw new Error('limits must be an object of {headersTimeout, bodyTimeout} in ms');
+  for (const k of ['headersTimeout', 'bodyTimeout']) {
+    if (k in limits && !(typeof limits[k] === 'number' && limits[k] > 0)) throw new Error(`limits.${k} must be a positive number of ms`);
+  }
+  return limits;
+};
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-fable-5-2';
 
 // Only the HTTP status and a short fixed reason ever leave this module in an
@@ -152,12 +174,13 @@ function parseJsonReply(who, text) {
 }
 
 export class AnthropicModel {
-  constructor({ apiKey, model = process.env.SPEC_MODEL || DEFAULT_ANTHROPIC_MODEL, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null } = {}) {
+  constructor({ apiKey, model = process.env.SPEC_MODEL || DEFAULT_ANTHROPIC_MODEL, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null, limits = null } = {}) {
     this.maxTokens = maxTokens;
     this.apiKey = apiKey;
     this.model = model;
     this.fetch = f;
     this.timeoutMs = timeoutMs;
+    this.limits = checkLimits(limits);
     this.timeoutFor = (task) => timeoutOf(task, this.timeoutMs);
     this.lastUsage = null;
   }
@@ -165,22 +188,28 @@ export class AnthropicModel {
     this.lastUsage = null;
     const limit = maxTokens || limitFor(task, this.maxTokens);
     const timeout = timeoutMs || this.timeoutFor(task);
-    const res = await this.fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      signal: AbortSignal.timeout(timeout),
-      headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: this.model,
-        max_tokens: limit,
-        system: SYSTEM[task] || 'Reply with JSON only.',
-        messages: [{ role: 'user', content: JSON.stringify(input) }],
-      }),
-    });
-    if (!res.ok) throw httpError('anthropic', res.status);
-    const body = await res.json();
-    if (body.usage) this.lastUsage = { input_tokens: body.usage.input_tokens || 0, output_tokens: body.usage.output_tokens || 0 };
-    if (body.stop_reason === 'max_tokens') throw new CutOffError(task, limit, { output_tokens: body.usage?.output_tokens, content_chars: (body.content || []).map((c) => c.text || '').join('').length });
-    return parseJsonReply('anthropic', (body.content || []).map((c) => c.text || '').join(''));
+    const agent = new Agent(this.limits || { headersTimeout: timeout, bodyTimeout: timeout });
+    try {
+      const res = await this.fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeout),
+        dispatcher: agent,
+        headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({
+          model: this.model,
+          max_tokens: limit,
+          system: SYSTEM[task] || 'Reply with JSON only.',
+          messages: [{ role: 'user', content: JSON.stringify(input) }],
+        }),
+      });
+      if (!res.ok) throw httpError('anthropic', res.status);
+      const body = await res.json();
+      if (body.usage) this.lastUsage = { input_tokens: body.usage.input_tokens || 0, output_tokens: body.usage.output_tokens || 0 };
+      if (body.stop_reason === 'max_tokens') throw new CutOffError(task, limit, { output_tokens: body.usage?.output_tokens, content_chars: (body.content || []).map((c) => c.text || '').join('').length });
+      return parseJsonReply('anthropic', (body.content || []).map((c) => c.text || '').join(''));
+    } finally {
+      agent.close().catch(() => {});
+    }
   }
 }
 
@@ -208,7 +237,7 @@ function checkReasoning(x) {
 }
 
 export class OpenAICompatibleModel {
-  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null, extraBody = null, reasoningParam = null, reasoning = null } = {}) {
+  constructor({ baseUrl, name, apiKey = null, fetch: f = globalThis.fetch, timeoutMs = null, maxTokens = null, extraBody = null, reasoningParam = null, reasoning = null, limits = null } = {}) {
     this.maxTokens = maxTokens;
     this.extraBody = checkExtraBody(extraBody);
     this.reasoningParam = checkReasoningParam(reasoningParam);
@@ -221,6 +250,7 @@ export class OpenAICompatibleModel {
     this.fetch = f;
     this.timeoutMs = timeoutMs;
     this.timeoutFor = (task) => timeoutOf(task, this.timeoutMs);
+    this.limits = checkLimits(limits);
     this.lastUsage = null;
   }
   effortFor(task) { return (this.reasoning && this.reasoning[task]) || DEFAULT_EFFORT[task] || null; }
@@ -230,25 +260,31 @@ export class OpenAICompatibleModel {
     const timeout = timeoutMs || this.timeoutFor(task);
     const headers = { 'content-type': 'application/json' };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
-    const res = await this.fetch(`${this.baseUrl}/chat/completions`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(timeout),
-      headers,
-      body: JSON.stringify({
-        ...(this.reasoningParam === 'openrouter' && this.effortFor(task) ? { reasoning: { effort: this.effortFor(task) } } : {}),
-        ...(this.extraBody || {}),
-        model: this.name,
-        max_tokens: limit,
-        messages: [{ role: 'system', content: SYSTEM[task] || 'Reply with JSON only.' }, { role: 'user', content: JSON.stringify(input) }],
-      }),
-    });
-    if (!res.ok) throw httpError('model server', res.status);
-    const body = await res.json();
-    if (body.usage) this.lastUsage = { input_tokens: body.usage.prompt_tokens || 0, output_tokens: body.usage.completion_tokens || 0 };
-    if (body.choices?.[0]?.finish_reason === 'length') {
-      throw new CutOffError(task, limit, { completion_tokens: body.usage?.completion_tokens, reasoning_tokens: body.usage?.completion_tokens_details?.reasoning_tokens, content_chars: String(body.choices[0].message?.content ?? '').length });
+    const agent = new Agent(this.limits || { headersTimeout: timeout, bodyTimeout: timeout });
+    try {
+      const res = await this.fetch(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeout),
+        dispatcher: agent,
+        headers,
+        body: JSON.stringify({
+          ...(this.reasoningParam === 'openrouter' && this.effortFor(task) ? { reasoning: { effort: this.effortFor(task) } } : {}),
+          ...(this.extraBody || {}),
+          model: this.name,
+          max_tokens: limit,
+          messages: [{ role: 'system', content: SYSTEM[task] || 'Reply with JSON only.' }, { role: 'user', content: JSON.stringify(input) }],
+        }),
+      });
+      if (!res.ok) throw httpError('model server', res.status);
+      const body = await res.json();
+      if (body.usage) this.lastUsage = { input_tokens: body.usage.prompt_tokens || 0, output_tokens: body.usage.completion_tokens || 0 };
+      if (body.choices?.[0]?.finish_reason === 'length') {
+        throw new CutOffError(task, limit, { completion_tokens: body.usage?.completion_tokens, reasoning_tokens: body.usage?.completion_tokens_details?.reasoning_tokens, content_chars: String(body.choices[0].message?.content ?? '').length });
+      }
+      return parseJsonReply('model server', body.choices?.[0]?.message?.content ?? '');
+    } finally {
+      agent.close().catch(() => {});
     }
-    return parseJsonReply('model server', body.choices?.[0]?.message?.content ?? '');
   }
 }
 
