@@ -117,4 +117,25 @@ describe('lead mode fills the written spec (FR-733)', () => {
     expect(st.answers.v1slice).toBe('The single recorded loop ships first, catalogue later');
     expect(st.log.filter((e) => e.ev === 'reopen')).toEqual([]);
   });
+
+  // R: FR-733
+  it('applyCoverage: an append still runs the gates and clears approval', async () => {
+    const { applyCoverage } = await import('../src/discover/ai-question.mjs');
+    const m = mk();
+    await agent(['start', IDEA], m);
+    const base = read();
+    const st = {
+      ...base, approved: true,
+      answers: { ...base.answers, fullScope: 'A recipe catalogue that re-runs demos on every merge', 'ai-q9': 'Per-language versions too' },
+      meta: { ...base.meta, fullScope: { by: 'agent', coveredBy: 'ai-q1' }, 'ai-q9': { by: 'agent', rationale: 'r' } },
+      aiMeta: { ...(base.aiMeta || {}), 'ai-q9': { covers: ['fullScope'] } },
+      followUpMeta: { ...base.followUpMeta, 'ai-q9': 'ai' },
+      pendingFollowUps: [...base.pendingFollowUps, { id: 'ai-q9', prompt: 'x' }],
+    };
+    const lead = applyCoverage(st, 'ai-q9', { by: 'agent' });
+    expect(lead.answers.fullScope).toMatch(/Per-language/);
+    expect(lead.approved).toBe(false);
+    const human = applyCoverage({ ...st, answerMode: 'human' }, 'ai-q9', { by: 'agent' });
+    expect(human.answers.fullScope).toBe(st.answers.fullScope);
+  });
 });
