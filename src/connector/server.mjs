@@ -22,9 +22,9 @@ const TOOLS = {
     idea: z.string(), paths: z.string().optional(),
   }, (a) => ['start', opt('paths', a.paths), [a.idea]]],
   spec_next: ['Show the next open question, or what still blocks approval.', {}, () => ['next', [], []]],
-  spec_answer: ['Record an agent answer (A, B, C, recommended or free text) with evidence. Always answers as the agent: human-owned questions are refused. A person answers those in the CLI or the dashboard.', {
-    id: noDash, answer: z.string(), evidence: z.array(z.string()).optional(),
-  }, (a) => ['answer', opt('evidence', (a.evidence || []).join(',')), [a.id, a.answer]]],
+  spec_answer: ['Record an agent answer (A, B, C, recommended or free text) with evidence. Always answers as the agent: human-owned questions are refused, except in answer_mode lead, where the lead agent answers every question with a reason. A person can overrule in the CLI or the dashboard.', {
+    id: noDash, answer: z.string(), evidence: z.array(z.string()).optional(), reason: z.string().optional().describe('lead/agent mode: why this answer (the rationale stored with it)'),
+  }, (a) => ['answer', [...opt('evidence', (a.evidence || []).join(',')), ...opt('reason', a.reason)], [a.id, a.answer]]],
   spec_graph: ['Show the current architecture graph: each piece, whether it is assumed or confirmed, why it was picked, one alternative, and the connections. The same graph a person sees on the dashboard.', {}, () => ['graph', [], []]],
   spec_versions: ['List every saved version of this spec: number, time, what triggered it, and what changed in the graph.', {}, () => ['versions', [], []]],
   spec_undo: ['Go back to an earlier version (default: one step back). The undo is saved as a new version, so it can be undone too.', { to: z.number().int().optional() }, (a) => ['undo', opt('to', a.to), []]],

@@ -163,7 +163,7 @@ export async function main(argv, opts = {}) {
         const idea = rest.join(' ').trim();
         if (!idea) { err('usage: spec start "<idea>"'); return 2; }
         const answerMode = forcedBy ? (configMode() || 'human') : (flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human');
-        if (!['human', 'evidence', 'agent'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence or agent`); return 2; }
+        if (!['human', 'evidence', 'agent', 'lead'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence, agent or lead`); return 2; }
         const packText = !forcedBy && flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
         const { dir, name } = createSpecDir(root, idea);
         saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
@@ -229,7 +229,7 @@ export async function main(argv, opts = {}) {
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
         let after;
         try {
-          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots() });
+          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots(), rationale: flags.reason || null });
         } catch (e) {
           if (e instanceof RefusalError) saveState(dir, e.state); // the refusal is logged (FR-604)
           throw e;
