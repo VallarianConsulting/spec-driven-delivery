@@ -101,7 +101,8 @@ export async function main(argv, opts = {}) {
 
   // Challenge the stack, save everything, write the plan files, report.
   const runStackVerb = async (dir, state, m) => {
-    const r = await runStack(state, m, { maxRounds: maxRounds(), budget: budget() });
+    const c = config();
+    const r = await runStack(state, m, { maxRounds: maxRounds(), budget: budget(), concurrency: c.stack_concurrency ?? undefined, onProgress: (s) => saveState(dir, s) });
     saveState(dir, r.state);
     if (r.skipped) { err(`!! stack challenge ${r.skipped}: the plan stays a draft`); return 4; }
     writePlanFiles(dir, r.state);

@@ -3,12 +3,13 @@
 // carries one decision. Full rounds repeat over the whole stack until one adds
 // nothing new (quiescence) or the round cap is hit, which is a recorded
 // blocker, never a pass. All model calls go through the budget caps.
-import { metered, BudgetError, RefusalError } from './v2.mjs';
+import { metered, BudgetError, RefusalError, DEFAULT_BUDGET } from './v2.mjs';
 import { componentProblems, normalizeComponent, totalCost } from './plan.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { agentRefusal } from './identity.mjs';
 
 export const DEFAULT_MAX_STACK_ROUNDS = 5;
+export const DEFAULT_STACK_CONCURRENCY = 3;
 
 export const STACK_QUESTIONS = [
   { key: 'security', ask: 'Does this component open any new security hole?' },
@@ -97,7 +98,28 @@ function withdrawApproval(state, why) {
   return { ...state, approved: false, approvedBy: null, approvedOn: null, log: [...state.log, { ev: 'approval-withdrawn', why }] };
 }
 
-export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROUNDS, budget } = {}) {
+// Sum what parallel metered calls spent, each measured against the same starting usage.
+function mergeUsage(base, states) {
+  const b = base || { calls: 0, usd: 0, maxCall: 0 };
+  const out = { ...b };
+  for (const s of states) {
+    const u = s.usage || b;
+    for (const k of ['calls', 'usd', 'inTok', 'outTok']) if (Number.isFinite(u[k])) out[k] = (out[k] || 0) + u[k] - (b[k] || 0);
+    for (const k of ['maxCall', 'maxInTok', 'maxOutTok']) if (Number.isFinite(u[k])) out[k] = Math.max(out[k] || 0, u[k]);
+  }
+  out.usd = Math.round(out.usd * 1e6) / 1e6;
+  return out;
+}
+
+// What is already on the record for one component, so the model can see what "a repeat" is (FR-627).
+function onRecord(cur, id) {
+  return {
+    questions: cur.stack.questions.filter((q) => q.component === id).map((q) => q.prompt),
+    growth: cur.stack.growth.filter((g) => g.component === id).map((g) => g.text),
+  };
+}
+
+export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROUNDS, budget, concurrency = DEFAULT_STACK_CONCURRENCY, onProgress = null } = {}) {
   if (!state.plan) throw new Error('there is no plan to challenge: run `spec plan` first');
   if (!model) {
     return { state: { ...state, log: [...state.log, { ev: 'stack-skipped', note: NO_MODEL_MESSAGE }] }, skipped: NO_MODEL_MESSAGE };
@@ -112,18 +134,36 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
   for (let r = 0; r < cap; r++) {
     const n = cur.stack.rounds.length + 1;
     const round = { n, entries: [], added: 0 };
-    for (const id of cur.plan.components.map((c) => c.id)) {
+    const ids = cur.plan.components.map((c) => c.id);
+    const width = Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1;
+    // FR-711: components are challenged `width` at a time; replies are applied in plan order, and the state is
+    // handed to onProgress after every batch, so a stop part-way loses nothing.
+    for (let i = 0; i < ids.length; i += width) {
+      // Never let a batch overshoot the caps (FR-630): no wider than the calls left, and one at a time once the
+      // dollar cap is within reach, so metered() itself decides the last call.
+      const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
+      const u = cur.usage || { calls: 0, usd: 0, maxCall: 0 };
+      let w = Math.max(1, Math.min(width, b.maxCalls - u.calls));
+      const free = (b.pricing?.in ?? 0) === 0 && (b.pricing?.out ?? 0) === 0;
+      if (!free && (u.usd || 0) + w * (u.maxCall || 0) > b.maxCostUsd) w = 1;
+      const batch = ids.slice(i, i + w);
+      i += w - width;
+      const start = cur;
+      const settled = await Promise.allSettled(batch.map((id) => metered(start, model, 'stack-challenge', { idea: start.idea, round: n, component: start.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(start, id), plan: { components: start.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: start.plan.connections } }, budget)));
+      cur = { ...cur, usage: mergeUsage(start.usage, settled.filter((x) => x.status === 'fulfilled').map((x) => x.value.state)) };
+      let halt = false;
+      for (let j = 0; j < batch.length && !halt; j++) {
+      const id = batch[j];
       const comp = cur.plan.components.find((c) => c.id === id);
-      let m;
-      try {
-        m = await metered(cur, model, 'stack-challenge', { idea: cur.idea, round: n, component: comp, questions: STACK_QUESTIONS, plan: { components: cur.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: cur.plan.connections } }, budget);
-      } catch (e) {
+      const res = settled[j];
+      if (res.status === 'rejected') {
+        const e = res.reason;
         if (!(e instanceof BudgetError)) throw e;
         pushPartial(round);
         stop('budget', e.message);
         break rounds;
       }
-      cur = m.state;
+      const m = res.value;
       if (m.err) { pushPartial(round); stop('model', `the model failed challenging ${id}: ${m.err.message}`); break rounds; }
       const read = readReply(m.result, comp);
       if (read.problems.length) { pushPartial(round); stop('model', `the challenge reply for ${id} is malformed (${read.problems.join('; ')}); nothing from it was applied`); break rounds; }
@@ -170,8 +210,11 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
         if (entry.new) { round.added++; if (a.decision === 'add-question' || a.decision === 'grow-final-form') opened = true; }
         round.entries.push(entry);
       }
+      }
+      if (onProgress) onProgress(cur);
     }
     cur = { ...cur, stack: { ...cur.stack, rounds: [...cur.stack.rounds, round] } };
+    if (onProgress) onProgress(cur);
     if (round.added === 0) { cur = { ...cur, stack: { ...cur.stack, quiescent: true }, log: [...cur.log, { ev: 'stack-quiescent', rounds: cur.stack.rounds.length }] }; break; }
   }
 
