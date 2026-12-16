@@ -42,21 +42,21 @@
 
 ## Stage 3: the live dashboard
 
-- [ ] T-650 (FR-660) `spec dashboard` verb starts the server and prints the tokenized URL: src/discover/spec-cli.mjs; test/spec-dashboard-server.test.mjs, red first.
-- [ ] T-651 (FR-661, FR-662, FR-670) loopback bind, token, Origin and Host refusal, path containment: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first.
-- [ ] T-652 (FR-663, FR-664, FR-676, FR-677) human answers through the engine, skip: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first.
-- [ ] T-653 (FR-665) folder watch pushed over SSE: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first.
-- [ ] T-654 (FR-666, FR-667, FR-668) arch-draft model task, arch.json cache, budget, no-model state: src/dashboard/arch.mjs, src/discover/model.mjs; test/spec-dashboard-arch.test.mjs, red first.
-- [ ] T-655 (FR-669) diagram from stack.json and elkjs layout: src/dashboard/layout.mjs; test/spec-dashboard-arch.test.mjs, red first.
-- [ ] T-656 (FR-671, FR-672, FR-673) the page, tokens, fonts, three columns: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.
-- [ ] T-657 (FR-674, FR-675) convergence animation, glyph decode, waiting-on-you: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first.
+- [x] T-650 (FR-660) `spec dashboard` verb starts the server and prints the tokenized URL: src/discover/spec-cli.mjs; test/spec-dashboard-server.test.mjs, red first. (built e3edcd8)
+- [x] T-651 (FR-661, FR-662, FR-670) loopback bind, token, Origin and Host refusal, path containment: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first. (built ce09922)
+- [x] T-652 (FR-663, FR-664, FR-676, FR-677) human answers through the engine, skip: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first. (built 2e2d5f3)
+- [x] T-653 (FR-665) folder watch pushed over SSE: src/dashboard/server.mjs; test/spec-dashboard-server.test.mjs, red first. (built 57028cd)
+- [x] T-654 (FR-666, FR-667, FR-668) arch-draft model task, arch.json cache, budget, no-model state: src/dashboard/arch.mjs, src/discover/model.mjs; test/spec-dashboard-arch.test.mjs, red first. (built e157061)
+- [x] T-655 (FR-669) diagram from stack.json and elkjs layout: src/dashboard/layout.mjs; test/spec-dashboard-arch.test.mjs, red first. (built 3048fe2)
+- [x] T-656 (FR-671, FR-672, FR-673) the page, tokens, fonts, three columns: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first. (built db636ba)
+- [x] T-657 (FR-674, FR-675) convergence animation, glyph decode, waiting-on-you: src/dashboard/public; test/spec-dashboard-ui.test.mjs, red first. (built 035138d)
 
 ## Stage 3 follow-up (review nits)
 
-- [ ] T-658 (FR-678, FR-681) SSE headers; token to a same-origin cookie and a clean URL: src/dashboard/server.mjs, src/dashboard/public; test/spec-dashboard-nits.test.mjs, red first.
-- [ ] T-659 (FR-679) skip needs the human name and logs it: src/dashboard/server.mjs, src/discover/v2.mjs; test/spec-dashboard-nits.test.mjs, red first.
-- [ ] T-660 (FR-680) one safe-write helper that refuses a symlink, used at every spec-folder write: src/discover/safe-write.mjs, store.mjs, plan-store.mjs, src/dashboard/arch.mjs; test/spec-dashboard-nits.test.mjs, red first.
-- [ ] T-661 (FR-681) README "Who is acting": README.md.
+- [x] T-658 (FR-678, FR-681) SSE headers; token to a same-origin cookie and a clean URL: src/dashboard/server.mjs, src/dashboard/public; test/spec-dashboard-nits.test.mjs, red first. (built 82f610d)
+- [x] T-659 (FR-679) skip needs the human name and logs it: src/dashboard/server.mjs, src/discover/v2.mjs; test/spec-dashboard-nits.test.mjs, red first. (built f33795d)
+- [x] T-660 (FR-680) one safe-write helper that refuses a symlink, used at every spec-folder write: src/discover/safe-write.mjs, store.mjs, plan-store.mjs, src/dashboard/arch.mjs; test/spec-dashboard-nits.test.mjs, red first. (built 3c4972e)
+- [x] T-661 (FR-681) README "Who is acting": README.md. (built e6b7d2a)
 
 ## Dogfood fixes (2026-12-15)
 
