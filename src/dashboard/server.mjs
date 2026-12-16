@@ -48,7 +48,7 @@ function budgetOf(config) {
   };
 }
 
-export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000 } = {}) {
+export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000 } = {}) {
   const realRoot = realpathSync(root);
   const dir = realpathSync(specDir);
   if (!inside(realRoot, dir)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
@@ -67,9 +67,12 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   const serial = (fn) => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
   const layoutCache = new Map();
 
-  const hostsOk = (p) => [`127.0.0.1:${p}`, `localhost:${p}`];
+  // FR-732: an optional https origin a private proxy (e.g. tailscale serve) fronts the loopback server with,
+  // so a person can watch from a phone. The token is still required; only that exact origin is added.
+  const pub = (() => { const o = config.dashboard && config.dashboard.public_origin; if (!o) return null; const u = new URL(o); if (u.protocol !== 'https:') throw new Error('dashboard.public_origin must be https'); return u; })();
+  const hostsOk = (p) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub ? [pub.host] : [])];
   let boundPort = 0;
-  const originsOk = () => hostsOk(boundPort).map((h) => `http://${h}`);
+  const originsOk = () => [`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`, ...(pub ? [pub.origin] : [])];
 
   async function view() {
     const state = loadState(dir);
