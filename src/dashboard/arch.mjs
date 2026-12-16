@@ -43,7 +43,7 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const prev = readArch(dir);
   let m;
   try {
-    m = await metered(state, model, 'arch-draft', { idea: state.idea, answers: state.answers, previous: prev ? { components: prev.components.map(({ id, label }) => ({ id, label })), edges: prev.edges } : null }, budget);
+    m = await metered(state, model, 'arch-draft', { idea: state.idea, answers: state.answers, chat: (state.chat || []).slice(-20).map(({ from, text }) => ({ from, text })), previous: prev ? { components: prev.components.map(({ id, label }) => ({ id, label })), edges: prev.edges } : null }, budget);
   } catch (e) {
     if (e instanceof BudgetError) return { state, note: `diagram not redrawn: ${e.message}` };
     throw e;

@@ -19,6 +19,7 @@ import { makeNotifier, emit } from '../discover/events.mjs';
 import { basename } from 'node:path';
 import { buildView } from './view.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
+import { chatTurn } from '../discover/chat.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
@@ -113,6 +114,23 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     });
   }
 
+  async function postChat({ text }) {
+    return serial(async () => {
+      let r;
+      try { r = await chatTurn(loadState(dir), { text, from: 'human', who: human, model, budget: budgetOf(config), dir }); } catch (e) { throw Object.assign(e, { status: 400 }); }
+      saveState(dir, r.state);
+      archNote = r.note;
+      if (r.redraw) {
+        const drafted = await draftArch({ state: loadState(dir), dir, model, budget: budgetOf(config), qid: 'chat' });
+        archNote = drafted.note;
+        saveState(dir, drafted.state);
+      }
+      recordVersion(dir, { by: human, trigger: 'chat' }); // FR-716
+      if (r.questionId) await notifyAbout('question', { id: r.questionId, text: r.questionId, spec: basename(dir) });
+      return view();
+    });
+  }
+
   async function postUndo({ to = null }) {
     return serial(async () => {
       try { undoTo(dir, { to, by: human, save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: 400 }); }
@@ -191,6 +209,13 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return undefined;
+      }
+      if (method === 'POST' && p === '/api/chat') {
+        if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        const body = await readBody(req);
+        if (typeof body.text !== 'string' || !body.text.trim()) return fail(res, 400, 'text is required');
+        return send(res, 200, await postChat(body));
       }
       if (method === 'POST' && p === '/api/undo') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');

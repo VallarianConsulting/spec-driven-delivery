@@ -297,7 +297,11 @@ export function nextItem(state) {
   const qs = v2Questions(state);
   const open = qs.filter((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && x.required);
   // A skipped question (stage 3) goes behind the others; when only skipped ones remain, the first comes back.
-  const q = open.find((x) => !(state.skipped || []).includes(x.id)) || open[0];
+  // A question the chat opened goes first (FR-720): it is what the person is talking about right now.
+  const chatFirst = (x) => (state.followUpMeta || {})[x.id] === 'chat';
+  // Newest chat question first: it is the one being talked about.
+  const queue = [...open.filter(chatFirst).reverse(), ...open.filter((x) => !chatFirst(x))];
+  const q = queue.find((x) => !(state.skipped || []).includes(x.id)) || queue[0];
   if (q) return { kind: 'question', q, route: routeFor(state, q) };
   return { kind: 'done' };
 }
