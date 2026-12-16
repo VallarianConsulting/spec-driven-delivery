@@ -21,6 +21,7 @@ import { draftArch, graphText } from '../dashboard/arch.mjs';
 import { recordVersion, undo as undoTo, versionsText } from './versions.mjs';
 import { chatTurn, latestText } from './chat.mjs';
 import { aiNextQuestion, applyCoverage } from './ai-question.mjs';
+import { suggestReviews, runReview, reviewsText, reviewKind } from './reviews.mjs';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -113,6 +114,16 @@ export async function main(argv, opts = {}) {
       if (r.note) err(`!! ${r.note}`);
     } catch (e) { err(`!! no AI question: ${e.message}`); }
   };
+  // FR-726: when the graph changed, the spec model suggests the reviews this project needs; never blocks.
+  const suggest = async (dir, force = false) => {
+    const { model: m } = model();
+    if (!m) return;
+    try {
+      const r = await suggestReviews(loadState(dir), { model: m, budget: budget(), dir, force });
+      saveState(dir, r.state);
+      if (r.note) err(`!! ${r.note}`);
+    } catch (e) { err(`!! no review suggestions: ${e.message}`); }
+  };
   const configMode = () => (serverAnswerMode !== undefined ? serverAnswerMode : config().answer_mode || null);
   const budget = () => {
     const c = config();
@@ -158,6 +169,7 @@ export async function main(argv, opts = {}) {
         saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
         await redraw(dir, 'start'); // FR-713: the graph exists from the first message
         await askNext(dir); // FR-723
+        await suggest(dir); // FR-726
         recordVersion(dir, { by: forcedBy ? 'agent' : 'human', trigger: 'start' }); // FR-716
         out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
         return await main(['next', '--spec', dir], opts);
@@ -226,6 +238,7 @@ export async function main(argv, opts = {}) {
         saveState(dir, applyCoverage(loadState(dir), qid, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human' })); // FR-724
         await redraw(dir, qid); // FR-714: any answer, from any surface, redraws the graph
         await askNext(dir); // FR-723
+        await suggest(dir); // FR-726
         recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
         const reopened = after.reopened.slice(before.reopened.length);
@@ -371,6 +384,7 @@ export async function main(argv, opts = {}) {
         saveState(dir, r.state);
         if (r.redraw) await redraw(dir, 'chat');
         await askNext(dir); // FR-723
+        await suggest(dir); // FR-726
         recordVersion(dir, { by: actor, trigger: 'chat' });
         if (r.reply) out(`Spec model: ${r.reply}`);
         if (r.note) err(`!! ${r.note}`);
@@ -380,6 +394,62 @@ export async function main(argv, opts = {}) {
 
       case 'latest': {
         out(latestText(loadState(dirOf())));
+        return 0;
+      }
+
+      case 'reviews': {
+        out(reviewsText(loadState(dirOf())));
+        return 0;
+      }
+
+      case 'review': {
+        const dir = dirOf();
+        const kind = reviewKind(rest[0]);
+        if (!kind) { err(`usage: spec review <security|cost|lock-in|outage|think-bigger> (got "${rest[0] || ''}")`); return 2; }
+        const { model: m } = model();
+        const r = await runReview(loadState(dir), kind, { model: m, budget: budget(), dir, by: actor });
+        saveState(dir, r.state);
+        if (r.note) { err(`!! ${r.note}`); return 4; }
+        await askNext(dir);
+        recordVersion(dir, { by: actor, trigger: `review ${kind}` }); // FR-716
+        out(r.summary);
+        return 0;
+      }
+
+      case 'done': {
+        const dir = dirOf();
+        let st = loadState(dir);
+        // FR-730: Done approves the spec, so the lead agent may press it only in agent mode.
+        const no = agentRefusal(st, 'press done', actor);
+        if (no) return refuse(dir, st, 'done', no);
+        await suggest(dir, true); // the final suggestions
+        st = loadState(dir);
+        const who = actor === 'agent' ? 'agent' : (flags.by || flags.as || config().human_name || '');
+        const r = approve(st, who);
+        if (!r.approved) {
+          saveState(dir, { ...st, log: [...st.log, { ev: 'done-refused', by: who || actor, blockers: r.blockers.length }] });
+          err(`Not done yet. ${r.blockers.length} thing(s) still open:`);
+          for (const b of r.blockers) err(`  - ${b}`);
+          const sug = (st.reviews?.suggested || []);
+          if (sug.length) err(`Suggested reviews before done: ${sug.map((x) => x.kind).join(', ')}`);
+          return 1;
+        }
+        saveState(dir, r.state);
+        recordVersion(dir, { by: who, trigger: 'done' });
+        const { model: m } = model();
+        try {
+          const p = await draftPlan(r.state, m, { budget: budget() });
+          saveState(dir, p.state);
+          if (p.skipped) { err(`!! plan ${p.skipped}: approved, but no plan was written`); return 4; }
+          if (p.blocker) { err(`!! plan stopped: ${p.blocker.message}`); return 5; }
+        } catch (e) {
+          if (e instanceof PlanRefusal) { if (e.state) saveState(dir, e.state); err(`approved, but the plan was refused: ${e.message}`); return 1; }
+          throw e;
+        }
+        recordVersion(dir, { by: who, trigger: 'plan' });
+        out(`Done. Approved by ${r.state.approvedBy}. The build plan is in plan.md, plan.json and diagram.mmd.`);
+        const left = (loadState(dir).reviews?.suggested || []);
+        if (left.length) out(`Reviews still suggested (optional): ${left.map((x) => x.kind).join(', ')}`);
         return 0;
       }
 
@@ -424,7 +494,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {

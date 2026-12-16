@@ -83,6 +83,18 @@ SYSTEM['next-question'] = [
   'Reply with ONE JSON object and nothing else: {"question":"...","why":"one line: the gap","piece":"component id or null","covers":["id"],"options":[{"text":"..."},{"text":"..."},{"text":"..."}],"recommended":"A","reason":"..."}.',
 ].join('\n');
 
+SYSTEM['review-suggest'] = [
+  'You are the spec model. The input holds the idea, the written spec, the architecture graph, the review kinds on the menu (with what each asks), and the kinds already run.',
+  'Suggest only the reviews THIS project needs now, each with a one-line reason pointing at a piece of the graph or a fact in the spec. Suggest none rather than padding. Never suggest a kind already run.',
+  'Reply with ONE JSON object and nothing else: {"suggestions":[{"kind":"security","reason":"..."}]} using only the kind names given.',
+].join('\n');
+
+SYSTEM.review = [
+  'You are the spec model running ONE review of the architecture graph. The input holds the idea, the written spec, the graph, and the review kind with the question it asks.',
+  'Look at every piece once for this kind. For a piece that is fine, say why in one line. For a real gap, write ONE plain question the person must answer.',
+  'Reply with ONE JSON object and nothing else: {"findings":[{"piece":"component id","decision":"accept","answer":"one line"},{"piece":"id","decision":"add-question","answer":"the gap in one line","question":"..."}]}. decision is accept, add-question, change (a better tool: put it in the question) or grow (a bigger final form: ask about it in the question). At most 20 findings; no padding.',
+].join('\n');
+
 // Concrete options for one scoping question (FR-682). The engine validates the reply (FR-683).
 SYSTEM.options = [
   'You write the answer choices for ONE scoping question about a specific software idea. The input holds the idea, the question and the answers given so far.',
@@ -99,7 +111,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'chat-turn': 2000, 'next-question': 3000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'chat-turn': 2000, 'next-question': 3000, 'review-suggest': 2000, review: 6000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);
@@ -117,7 +129,7 @@ export const SYSTEM_PROMPTS = SYSTEM;
 
 // Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
 export const DEFAULT_TIMEOUT_MS = 90000;
-const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'chat-turn': 120000, 'next-question': 120000 };
+const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
 const timeoutOf = (task, t) => {
   if (typeof t === 'number' && t > 0) return t;
   const o = t && typeof t === 'object' ? Number(t[task]) : 0;

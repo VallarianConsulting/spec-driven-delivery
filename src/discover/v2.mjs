@@ -302,7 +302,9 @@ export function nextItem(state) {
   // Newest chat question first: it is the one being talked about.
   // Then the question the AI wrote from the graph (FR-723), then the checklist.
   const aiNext = (x) => (state.followUpMeta || {})[x.id] === 'ai';
-  const queue = [...open.filter(chatFirst).reverse(), ...open.filter(aiNext), ...open.filter((x) => !chatFirst(x) && !aiNext(x))];
+  // A question a review opened (FR-727) comes after the chat's and before the AI's own.
+  const reviewNext = (x) => (state.followUpMeta || {})[x.id] === 'review';
+  const queue = [...open.filter(chatFirst).reverse(), ...open.filter(reviewNext), ...open.filter(aiNext), ...open.filter((x) => !chatFirst(x) && !aiNext(x) && !reviewNext(x))];
   const q = queue.find((x) => !(state.skipped || []).includes(x.id)) || queue[0];
   if (q) return { kind: 'question', q, route: routeFor(state, q) };
   return { kind: 'done' };

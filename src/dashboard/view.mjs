@@ -1,6 +1,7 @@
 // Spec 006 stage 3 — everything the page shows, derived from the plain files.
 import { readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
+import { REVIEW_KINDS } from '../discover/reviews.mjs';
 import {
   v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers, DEFAULT_BUDGET,
 } from '../discover/v2.mjs';
@@ -82,6 +83,12 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
     done: item.kind === 'done',
     blockers: item.kind === 'done' ? approvalBlockers(state) : [],
     answerLog,
+    reviews: {
+      suggested: (state.reviews?.suggested || []).map((x) => ({ kind: x.kind, label: REVIEW_KINDS[x.kind]?.label || x.kind, reason: x.reason })),
+      run: (state.reviews?.run || []).map((x) => ({ kind: x.kind, label: REVIEW_KINDS[x.kind]?.label || x.kind, questions: x.questions.length })),
+      menu: Object.entries(REVIEW_KINDS).map(([kind, v]) => ({ kind, label: v.label })),
+    },
+    approved: !!state.approved,
     chat: (state.chat || []).slice(-30).map(({ from, who, text, at }) => ({ from, who: who || null, text, at })),
     open: qs.filter((q) => !(q.id in state.answers)).map((q) => q.id),
     arch,
