@@ -448,7 +448,7 @@ export function isCitation(e, opts = {}) {
   });
 }
 
-export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null } = {}) {
+export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null, extend = false } = {}) {
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
   if (by === 'agent') {
@@ -465,7 +465,9 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
   let cur = state;
   const prevText = state.answers[qid];
   const prevMeta = state.meta[qid];
-  const changed = prevText !== undefined && prevText !== parsed.text;
+  // extend (FR-733): the text grows by an added AI answer; every gate still runs and approval still clears,
+  // but it is not a changed decision, so nothing that depends on it reopens.
+  const changed = !extend && prevText !== undefined && prevText !== parsed.text;
   if (changed) {
     // The answer moved: its follow-ups and everything that depended on it reopen.
     for (const [fid, parent] of Object.entries(cur.followUpMeta)) {
@@ -484,7 +486,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
     }
   }
   let next = engineAnswer(cur, qid, parsed.text);
-  if (changed || prevText === undefined) next = { ...next, approved: false };
+  if (changed || prevText === undefined || (extend && prevText !== parsed.text)) next = { ...next, approved: false };
   const overruled = prevMeta?.by === 'agent' && by === 'human' && changed;
   next = {
     ...next,

@@ -98,5 +98,44 @@ describe('lead mode fills the written spec (FR-733)', () => {
     expect(st.answers.v1slice).toMatch(/Per-language/);
     expect(st.answers.goal).toBe('Make demos without anyone pressing go');
     expect(st.meta.goal.by).toBe('human');
+    expect(st.log.filter((e) => e.ev === 'reopen')).toEqual([]);
+  });
+
+  // R: FR-733
+  it('adding to an AI-filled section reopens nothing that depends on it', async () => {
+    const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => ({ components: [{ id: 'web', label: 'site' }], edges: [] }),
+      'next-question': () => ({ question: 'What is the final form?', why: 'w', piece: 'web', covers: ['fullScope'], options: [{ text: 'A recipe catalogue that re-runs demos on every merge' }, { text: 'One video per product, forever' }, { text: 'Nothing beyond v1' }], recommended: 'A', reason: 'r' }) });
+    await agent(['start', IDEA], m);
+    await agent(['answer', 'ai-q1', 'A', '--reason', 'first'], m);
+    expect(read().answers.fullScope).toMatch(/recipe catalogue/);
+    const v1 = await spec(['answer', 'v1slice', 'The single recorded loop ships first, catalogue later'], m);
+    expect(v1.code).toBe(0);
+    const second = Object.keys(read().aiMeta).find((k) => k !== 'ai-q1');
+    await agent(['answer', second, 'Per-language versions belong in the final form too', '--reason', 'second'], m);
+    const st = read();
+    expect(st.answers.fullScope).toMatch(/Per-language/);
+    expect(st.answers.v1slice).toBe('The single recorded loop ships first, catalogue later');
+    expect(st.log.filter((e) => e.ev === 'reopen')).toEqual([]);
+  });
+
+  // R: FR-733
+  it('applyCoverage: an append still runs the gates and clears approval', async () => {
+    const { applyCoverage } = await import('../src/discover/ai-question.mjs');
+    const m = mk();
+    await agent(['start', IDEA], m);
+    const base = read();
+    const st = {
+      ...base, approved: true,
+      answers: { ...base.answers, fullScope: 'A recipe catalogue that re-runs demos on every merge', 'ai-q9': 'Per-language versions too' },
+      meta: { ...base.meta, fullScope: { by: 'agent', coveredBy: 'ai-q1' }, 'ai-q9': { by: 'agent', rationale: 'r' } },
+      aiMeta: { ...(base.aiMeta || {}), 'ai-q9': { covers: ['fullScope'] } },
+      followUpMeta: { ...base.followUpMeta, 'ai-q9': 'ai' },
+      pendingFollowUps: [...base.pendingFollowUps, { id: 'ai-q9', prompt: 'x' }],
+    };
+    const lead = applyCoverage(st, 'ai-q9', { by: 'agent' });
+    expect(lead.answers.fullScope).toMatch(/Per-language/);
+    expect(lead.approved).toBe(false);
+    const human = applyCoverage({ ...st, answerMode: 'human' }, 'ai-q9', { by: 'agent' });
+    expect(human.answers.fullScope).toBe(st.answers.fullScope);
   });
 });
