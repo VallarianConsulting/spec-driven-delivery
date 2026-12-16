@@ -44,7 +44,8 @@ export async function aiNextQuestion(state, { model, budget, dir }) {
     cur = { ...cur, log: [...cur.log, { ev: 'ai-question-dropped', why: m.err ? m.err.message : 'malformed reply' }] };
     return { state: cur, questionId: null, note: m.err ? `no AI question: the model failed (${m.err.message})` : 'no AI question: the model reply was malformed' };
   }
-  const open = new Set(checklist.map((c) => c.id));
+  // FR-733: a section filled only by an earlier AI answer can still be covered (added to) by a later one.
+  const open = new Set([...checklist.map((c) => c.id), ...Object.keys(cur.meta || {}).filter((k) => cur.meta[k] && cur.meta[k].coveredBy)]);
   const covers = Array.isArray(r.covers) ? [...new Set(r.covers.filter((x) => typeof x === 'string' && open.has(x)))] : [];
   const n = Object.values(cur.followUpMeta || {}).filter((v) => v === 'ai').length + 1;
   const id = `ai-q${n}`;
@@ -64,12 +65,21 @@ export function applyCoverage(state, qid, { by = 'human' } = {}) {
   if (!isAi(state, qid) || !answered(state, qid)) return state;
   const covers = state.aiMeta?.[qid]?.covers || [];
   let cur = state;
+  // FR-733: an agent's covering answer carries its own reason (lead/agent mode refuse an agent answer
+  // without one), the section reads as the plain answer (provenance lives in meta.coveredBy), and a later AI
+  // answer covering a section that an earlier AI answer filled adds to it instead of being dropped.
+  const text = String(state.answers[qid]);
+  const why = state.meta?.[qid]?.rationale || `the answer to "${qid}" covers this`;
   for (const id of covers) {
-    if (answered(cur, id)) continue;
+    const prevBy = cur.meta?.[id]?.coveredBy;
+    if (answered(cur, id) && !prevBy) continue; // a person's (or a direct) answer is never overwritten
+    if (prevBy && [].concat(prevBy).includes(qid)) continue;
+    const next = prevBy ? `${cur.answers[id]}\n${text}` : text;
     try {
-      cur = applyAnswer(cur, id, `Covered by ${qid}: ${state.answers[qid]}`, { by });
+      cur = applyAnswer(cur, id, next, { by, rationale: why });
     } catch { continue; } // a checklist question that refuses this answer stays open for a person
-    cur = { ...cur, meta: { ...cur.meta, [id]: { ...cur.meta[id], coveredBy: qid } }, log: [...cur.log, { ev: 'covered', qid: id, by_question: qid }] };
+    const coveredBy = prevBy ? [...[].concat(prevBy), qid] : qid;
+    cur = { ...cur, meta: { ...cur.meta, [id]: { ...cur.meta[id], coveredBy } }, log: [...cur.log, { ev: 'covered', qid: id, by_question: qid }] };
   }
   return cur;
 }
