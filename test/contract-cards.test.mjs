@@ -67,6 +67,7 @@ describe('roles and bindings (FR-739, FR-740)', () => {
     expect(SYSTEM_PROMPTS['arch-draft']).toMatch(/role/i);
     expect(SYSTEM_PROMPTS['arch-draft']).toMatch(/never (a|the) (specific|named) machine/i);
     expect(SYSTEM_PROMPTS['card-draft']).toMatch(/role/i);
+    expect(SYSTEM_PROMPTS['arch-draft']).toMatch(/is NOT a box/);
   });
 
   // R: FR-740
