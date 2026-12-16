@@ -17,6 +17,7 @@
 // Exit codes: 0 ok (a final plan); 1 refused (approval, bad answer, malformed
 // plan); 2 usage; 3 later-stage verb; 4 a model step was skipped (no model
 // configured); 5 plan or stack handed to a human (blocker, open question, cap).
+import { draftArch, graphText } from '../dashboard/arch.mjs';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -89,6 +90,16 @@ export async function main(argv, opts = {}) {
   };
   const model = () => (injected ? { model: injected, note: null } : resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') }));
   const maxRounds = () => config().max_stack_rounds ?? DEFAULT_MAX_STACK_ROUNDS;
+  // FR-713/714: the spec model (re)draws the graph; a model problem never blocks the spec.
+  const redraw = async (dir, qid) => {
+    const { model: m } = model();
+    if (!m) return;
+    try {
+      const d = await draftArch({ state: loadState(dir), dir, model: m, budget: budget(), qid });
+      saveState(dir, d.state);
+      if (d.note) err(`!! ${d.note}`);
+    } catch (e) { err(`!! diagram not drawn: ${e.message}`); }
+  };
   const configMode = () => (serverAnswerMode !== undefined ? serverAnswerMode : config().answer_mode || null);
   const budget = () => {
     const c = config();
@@ -132,6 +143,7 @@ export async function main(argv, opts = {}) {
         const packText = !forcedBy && flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
         const { dir, name } = createSpecDir(root, idea);
         saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
+        await redraw(dir, 'start'); // FR-713: the graph exists from the first message
         out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
         return await main(['next', '--spec', dir], opts);
       }
@@ -196,6 +208,7 @@ export async function main(argv, opts = {}) {
           throw e;
         }
         saveState(dir, after);
+        await redraw(dir, qid); // FR-714: any answer, from any surface, redraws the graph
         out(`Recorded ${qid}: ${after.answers[qid]}`);
         const reopened = after.reopened.slice(before.reopened.length);
         if (reopened.length) out(`Reopened by this answer (answer them again): ${reopened.map((r) => r.qid).join(', ')}`);
@@ -330,6 +343,11 @@ export async function main(argv, opts = {}) {
         return 2;
       }
 
+      case 'graph': {
+        out(graphText(dirOf()));
+        return 0;
+      }
+
       case 'dashboard': {
         // The dashboard answers as a human, so only a person at the CLI may open it, never an agent caller (FR-663).
         if (forcedBy || flags.by === 'agent') { err('spec dashboard: an agent may not open the dashboard; it answers as a human'); return 1; }
@@ -348,7 +366,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|graph|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {
