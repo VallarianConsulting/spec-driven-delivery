@@ -66,3 +66,37 @@ describe('lead mode (FR-731)', () => {
     expect(d.text).toMatch(/agent may not/);
   });
 });
+
+describe('lead mode fills the written spec (FR-733)', () => {
+  // R: FR-733
+  it('a lead-agent answer to an AI question fills the checklist sections it covers', async () => {
+    const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => ({ components: [{ id: 'web', label: 'site' }], edges: [] }),
+      'next-question': () => ({ question: 'What ships in v1?', why: 'v1 unsettled', piece: 'web', covers: ['v1slice'], options: [{ text: 'All of the loop ships in v1, the rest later' }, { text: 'Only the recorder ships first' }, { text: 'Nothing ships until the final form' }], recommended: 'A', reason: 'the loop is the value' }) });
+    await agent(['start', IDEA], m);
+    const ai = Object.keys(read().aiMeta || {})[0];
+    expect(read().aiMeta[ai].covers).toContain('v1slice');
+    const r = await agent(['answer', ai, 'A', '--reason', 'the whole loop is the value'], m);
+    expect(r.code).toBe(0);
+    const st = read();
+    expect(st.answers.v1slice).toMatch(/All of the loop/);
+    expect(st.meta.v1slice).toMatchObject({ by: 'agent', coveredBy: ai });
+    expect(readFileSync(join(dir(), 'spec.md'), 'utf8')).not.toMatch(/## v1 slice\n_\(not named yet\)_/);
+  });
+
+  // R: FR-733
+  it('a later AI answer covering the same section adds to it, and a person\'s own answer is never overwritten', async () => {
+    const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => ({ components: [{ id: 'web', label: 'site' }], edges: [] }),
+      'next-question': () => ({ question: 'What ships?', why: 'w', piece: 'web', covers: ['v1slice', 'goal'], options: [{ text: 'The recorder and the cut ship first' }, { text: 'Only the recorder' }, { text: 'Nothing yet' }], recommended: 'A', reason: 'r' }) });
+    await agent(['start', IDEA], m);
+    await spec(['answer', 'goal', 'Make demos without anyone pressing go'], m);
+    await agent(['answer', 'ai-q1', 'A', '--reason', 'first'], m);
+    const second = Object.keys(read().aiMeta).find((k) => k !== 'ai-q1');
+    expect(second).toBeDefined();
+    await agent(['answer', second, 'Per-language versions come after the loop', '--reason', 'second'], m);
+    const st = read();
+    expect(st.answers.v1slice).toMatch(/recorder and the cut/);
+    expect(st.answers.v1slice).toMatch(/Per-language/);
+    expect(st.answers.goal).toBe('Make demos without anyone pressing go');
+    expect(st.meta.goal.by).toBe('human');
+  });
+});
