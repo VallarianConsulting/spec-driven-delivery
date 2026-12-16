@@ -65,7 +65,7 @@ function parse(argv) {
 }
 
 export async function main(argv, opts = {}) {
-  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null } = opts;
+  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null, exit = (c) => process.exit(c) } = opts;
   const { pos, flags } = parse(argv);
   if (forcedBy) flags.by = forcedBy; // identity set by the caller, outside argv, beats any --by in it
   const [verb, ...rest] = pos;
@@ -482,7 +482,7 @@ export async function main(argv, opts = {}) {
         const dir = dirOf();
         const { startDashboard } = await import('../dashboard/server.mjs');
         const { model: m } = model();
-        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs });
+        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs, onIdle: () => { out('Dashboard idle; exiting.'); exit(0); } });
         if (onServer) onServer(d);
         out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);
         out(`Bound to 127.0.0.1 only; the token in the URL is required. Answering as ${flags.as || config().human_name || '(nobody: pass --as <name> or set human_name to answer)'}. Ctrl+C stops it.`);

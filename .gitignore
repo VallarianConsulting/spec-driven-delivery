@@ -13,3 +13,5 @@ __pycache__/
 # OS / logs
 .DS_Store
 *.log
+# Dashboard token (dashboard.token_file)
+.spec-dashboard-token

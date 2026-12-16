@@ -5,7 +5,7 @@
 // identity comes from the server (--as or config), never from the request.
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync, realpathSync, existsSync, watch } from 'node:fs';
+import { readFileSync, realpathSync, existsSync, watch, writeFileSync, openSync, closeSync, constants as fsc } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -48,7 +48,7 @@ function budgetOf(config) {
   };
 }
 
-export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000 } = {}) {
+export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null } = {}) {
   const realRoot = realpathSync(root);
   const dir = realpathSync(specDir);
   if (!inside(realRoot, dir)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
@@ -58,7 +58,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   if (recorded !== configured) throw new Error(`refused: this spec was recorded with answer_mode=${recorded} but config is answer_mode=${configured}`);
   const evidenceRoots = checkEvidenceRoots(realRoot, config.evidence_roots); // FR-692
   const human = as || config.human_name || null;
-  const token = randomBytes(24).toString('base64url');
+  const token = dashboardToken(realRoot, config.dashboard && config.dashboard.token_file);
   const clients = new Set();
   const notifyAbout = (event, payload) => emit(makeNotifier({ root: realRoot, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   let archNote = null;
@@ -301,7 +301,9 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     }
   });
 
-  await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', ok); });
+  // FR-735: under systemd socket activation the listening socket arrives as fd 3 (LISTEN_FDS); serve on it.
+  const inherited = Number(env.LISTEN_FDS) > 0 && (env.LISTEN_PID === undefined || env.LISTEN_PID === '' || Number(env.LISTEN_PID) === process.pid);
+  await new Promise((ok, bad) => { server.once('error', bad); if (inherited) server.listen({ fd: 3 }, ok); else server.listen(port, '127.0.0.1', ok); });
   boundPort = server.address().port;
 
   // Live: watch the spec folder, push to every page. One timer, no polling.
@@ -319,9 +321,24 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   }
 
   const url = `http://127.0.0.1:${boundPort}/?t=${token}`;
-  return {
+  // FR-736: idle_minutes > 0 closes the dashboard once no page is connected and no request has arrived for that long.
+  const idleMs = Math.max(0, Number(config.dashboard && config.dashboard.idle_minutes) || 0) * 60000;
+  let lastSeen = Date.now();
+  let idleTimer = null;
+  let closed = false;
+  if (idleMs > 0) {
+    server.on('request', () => { lastSeen = Date.now(); });
+    idleTimer = setInterval(() => {
+      if (clients.size > 0) { lastSeen = Date.now(); return; }
+      if (Date.now() - lastSeen >= idleMs) { api.close().then(() => { if (onIdle) onIdle(); }); }
+    }, Math.max(10, Math.min(5000, idleMs / 4)));
+  }
+  const api = {
     server, port: boundPort, token, url, dir,
     async close() {
+      if (closed) return;
+      closed = true;
+      clearInterval(idleTimer);
       clearTimeout(timer);
       watcher.close();
       for (const c of clients) c.end();
@@ -329,4 +346,23 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       await new Promise((r) => server.close(r));
     },
   };
+  return api;
+}
+
+// FR-737: with dashboard.token_file the token survives restarts, so a bookmarked link keeps working. The file is
+// inside the repo, created mode 0600, and a present file must hold >= 32 chars of base64url or we refuse to start.
+const TOKEN_RE = /^[A-Za-z0-9_-]{32,}$/;
+function dashboardToken(realRoot, rel) {
+  if (!rel) return randomBytes(24).toString('base64url');
+  const file = resolve(realRoot, String(rel));
+  if (!inside(realRoot, file)) throw new Error(`dashboard.token_file must be inside the repo (${realRoot})`);
+  if (existsSync(file)) {
+    const t = readFileSync(file, 'utf8').trim();
+    if (!TOKEN_RE.test(t)) throw new Error(`dashboard.token_file ${rel} must hold at least 32 base64url characters; fix or delete it`);
+    return t;
+  }
+  const t = randomBytes(24).toString('base64url');
+  const fd = openSync(file, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL, 0o600);
+  try { writeFileSync(fd, t + '\n'); } finally { closeSync(fd); }
+  return t;
 }
