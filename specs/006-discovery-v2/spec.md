@@ -199,7 +199,7 @@ Layout, colors, fonts and motion are the design Eric approved on 2026-12-15 (moc
 - **FR-714**: When an answer is recorded through the CLI or the connector (which runs the CLI), the engine shall redraw the graph as the dashboard already does, so a lead agent and a person see the same graph; a model problem shall never block the answer.
 - **FR-715**: The CLI shall provide `spec graph` and the connector `spec_graph`, printing each piece with assumed or confirmed, why, its alternative, and the connections.
 - **FR-716**: After a spec starts and after every answer (CLI, connector or dashboard), the engine shall save the spec as a numbered version under versions/NNNN.json holding the state, the graph, who acted, what triggered it, and which graph pieces were added, removed or changed.
-- **FR-717**: `spec undo [--to N]`, the connector's `spec_undo` and the dashboard's undo shall restore a saved version (default: the one before the latest), record an `undo` log entry, and save the result as a new version, so an undo can itself be undone; undo with no earlier version is refused.
+- **FR-717**: `spec undo [--to N]`, the connector's `spec_undo` and the dashboard's undo shall restore a saved version (default: the one before the latest), append an `undo` entry to the CURRENT log (the log is never shortened), clear any approval (a restored spec must be approved again), and save the result as a new version, so an undo can itself be undone; undo with no earlier version is refused, and an agent may not undo outside answer_mode agent (FR-652).
 - **FR-718**: `spec versions` and the connector's `spec_versions` shall list every version with its number, time, trigger and graph changes.
 
 ## Proof of done (end to end, before any real project uses it)

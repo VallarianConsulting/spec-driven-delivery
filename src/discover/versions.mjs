@@ -49,7 +49,10 @@ export function undo(dir, { to = null, by = null, save }) {
   const target = to === null ? all.at(-2) : all.find((v) => v.n === Number(to));
   if (!target) throw new Error(to === null ? 'nothing to undo: this is the first version' : `no version ${to}`);
   if (target.n === cur.n) throw new Error(`already at version ${cur.n}`);
-  const state = { ...target.state, log: [...target.state.log, { ev: 'undo', to: target.n, from: cur.n, by }] };
+  // The log is append-only: keep the CURRENT log and add the undo to it, never the snapshot's shorter log.
+  // Approval is never restored from a snapshot: a restored spec must be approved again (the gate re-runs).
+  const now = readJson(join(dir, 'state.json')) || cur.state;
+  const state = { ...target.state, approved: false, approvedBy: null, approvedOn: null, log: [...(now.log || []), { ev: 'undo', to: target.n, from: cur.n, by }] };
   save(state);
   if (target.arch) safeWrite(dir, 'arch.json', JSON.stringify(target.arch, null, 2) + '\n');
   else if (existsSync(join(dir, 'arch.json'))) rmSync(join(dir, 'arch.json'));

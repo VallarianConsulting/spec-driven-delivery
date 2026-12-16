@@ -353,8 +353,12 @@ export async function main(argv, opts = {}) {
 
       case 'undo': {
         const dir = dirOf();
+        // An agent may not roll back a person's work unless the spec runs in agent mode (FR-652, FR-717).
+        const st = loadState(dir);
+        const no = agentRefusal(st, 'undo', actor);
+        if (no) return refuse(dir, st, 'undo', no);
         try {
-          const v = undoTo(dir, { to: flags.to ?? null, by: forcedBy ? 'agent' : 'human', save: (st) => saveState(dir, st) });
+          const v = undoTo(dir, { to: flags.to ?? null, by: actor, save: (x) => saveState(dir, x) });
           out(`Back to version ${v.trigger.replace('undo to ', '')}, saved as version ${v.n}.`);
           return 0;
         } catch (e) { err(`spec undo: ${e.message}`); return 1; }

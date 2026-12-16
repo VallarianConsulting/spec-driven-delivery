@@ -81,3 +81,40 @@ describe('versions and undo (FR-716..718)', () => {
     expect(existsSync(join(dir(), 'versions', '0002.json'))).toBe(false);
   });
 });
+
+describe('undo is safe (FR-717, FR-652)', () => {
+  // R: FR-717
+  it('the question log is never shortened by an undo: the undo is appended to the current log', async () => {
+    const m = await started();
+    const before = read('state.json').log.length;
+    await spec(['undo'], m);
+    const log = read('state.json').log;
+    expect(log.length).toBe(before + 1);
+    expect(log.at(-1)).toMatchObject({ ev: 'undo', to: 1, from: 2 });
+  });
+
+  // R: FR-717
+  it('an approval is never restored from a version: after any undo the spec is unapproved', async () => {
+    const m = await started();
+    const { writeFileSync } = await import('node:fs');
+    // Make version 1 look approved, as an old approved snapshot would.
+    const f = join(dir(), 'versions', '0001.json');
+    const v1 = JSON.parse(readFileSync(f, 'utf8'));
+    v1.state.approved = true; v1.state.approvedBy = 'Eric'; v1.state.approvedOn = '2026-12-16';
+    writeFileSync(f, JSON.stringify(v1));
+    await spec(['undo'], m);
+    const st = read('state.json');
+    expect(st.approved).toBe(false);
+    expect(st.approvedBy).toBeNull();
+  });
+
+  // R: FR-652
+  it('an agent (the connector) may not undo a person\'s work outside agent mode', async () => {
+    const m = await started();
+    const out = [];
+    const code = await main(['--root', root, 'undo'], { cwd: root, env: {}, model: m, forcedBy: 'agent', out: (s) => out.push(s), err: (s) => out.push(s) });
+    expect(code).toBe(1);
+    expect(out.join('\n')).toMatch(/agent may not undo/);
+    expect(versions()).toEqual(['0001.json', '0002.json']);
+  });
+});
