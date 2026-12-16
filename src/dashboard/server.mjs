@@ -20,6 +20,7 @@ import { basename } from 'node:path';
 import { buildView } from './view.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
 import { chatTurn } from '../discover/chat.mjs';
+import { aiNextQuestion, applyCoverage } from '../discover/ai-question.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
@@ -103,15 +104,27 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       }
       after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: human }] };
       after = { ...after, skipped: (after.skipped || []).filter((x) => x !== qid) };
+      after = applyCoverage(after, qid, { by: 'human' }); // FR-724
       after = await advance(after);
       const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
       archNote = drafted.note;
       saveState(dir, drafted.state);
+      await askNext(); // FR-723
       recordVersion(dir, { by: human, trigger: `answer ${qid}` }); // FR-716
       const item = nextItem(drafted.state);
       if (item.kind === 'question') await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
       return view();
     });
+  }
+
+  // FR-723: the spec model writes the next question from the graph and the written spec.
+  async function askNext() {
+    if (!model) return;
+    try {
+      const r = await aiNextQuestion(loadState(dir), { model, budget: budgetOf(config), dir });
+      saveState(dir, r.state);
+      // The AI-question note is not a diagram note: keep it off the graph, it is in the log.
+    } catch { /* a model problem must not stop the turn; the checklist question stays */ }
   }
 
   async function postChat({ text }) {
@@ -125,6 +138,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         archNote = drafted.note;
         saveState(dir, drafted.state);
       }
+      await askNext(); // FR-723
       recordVersion(dir, { by: human, trigger: 'chat' }); // FR-716
       if (r.questionId) await notifyAbout('question', { id: r.questionId, text: r.questionId, spec: basename(dir) });
       return view();

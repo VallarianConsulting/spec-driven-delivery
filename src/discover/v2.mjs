@@ -200,7 +200,7 @@ export async function ensureOptions(state, model, budget, qid) {
 
 export function decorate(q, state) {
   if (q.options) return q;
-  const cached = OPTION_IDS.includes(q.id) ? state.optionsCache?.[q.id] : null;
+  const cached = OPTION_IDS.includes(q.id) || (state.followUpMeta || {})[q.id] === 'ai' ? state.optionsCache?.[q.id] : null;
   const base = { ...q, ...(cached || { ...genericOptions(q, state.idea || 'this idea'), generic: true }) };
   base.owner = base.owner || (HUMAN_CORE.has(q.id) || q.group === 'pack' ? 'human' : 'evidence');
   base.required = q.required ?? (REQUIRED_CORE.includes(q.id) || q.group === 'pack');
@@ -300,7 +300,9 @@ export function nextItem(state) {
   // A question the chat opened goes first (FR-720): it is what the person is talking about right now.
   const chatFirst = (x) => (state.followUpMeta || {})[x.id] === 'chat';
   // Newest chat question first: it is the one being talked about.
-  const queue = [...open.filter(chatFirst).reverse(), ...open.filter((x) => !chatFirst(x))];
+  // Then the question the AI wrote from the graph (FR-723), then the checklist.
+  const aiNext = (x) => (state.followUpMeta || {})[x.id] === 'ai';
+  const queue = [...open.filter(chatFirst).reverse(), ...open.filter(aiNext), ...open.filter((x) => !chatFirst(x) && !aiNext(x))];
   const q = queue.find((x) => !(state.skipped || []).includes(x.id)) || queue[0];
   if (q) return { kind: 'question', q, route: routeFor(state, q) };
   return { kind: 'done' };
@@ -498,7 +500,9 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
 // Limits on model use (FR-615). Usage is kept in the state so the caps hold
 // across separate `spec next` runs. Cost is estimated from the token usage the
 // provider returns; the next call is estimated at the dearest call so far.
-export const DEFAULT_BUDGET = { maxCalls: 60, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
+// maxCalls 200 (was 60): graph-first adds a redraw and a next-question call per turn (FR-713, FR-723);
+// max_cost_usd stays the real guard.
+export const DEFAULT_BUDGET = { maxCalls: 200, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
 export class BudgetError extends Error {}
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
