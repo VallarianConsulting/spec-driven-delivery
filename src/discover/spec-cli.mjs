@@ -472,9 +472,19 @@ export async function main(argv, opts = {}) {
           throw e;
         }
         recordVersion(dir, { by: who, trigger: 'plan' });
-        out(`Done. Approved by ${r.state.approvedBy}. The build plan is in plan.md, plan.json and diagram.mmd.`);
+        const { writeReport } = await import('./report.mjs');
+        await writeReport(loadState(dir), dir); // FR-741
+        out(`Done. Approved by ${r.state.approvedBy}. The build plan is in plan.md, plan.json and diagram.mmd; the report (graph, stack, build prompt) is in report/.`);
         const left = (loadState(dir).reviews?.suggested || []);
         if (left.length) out(`Reviews still suggested (optional): ${left.map((x) => x.kind).join(', ')}`);
+        return 0;
+      }
+
+      case 'report': { // FR-741: (re)write the report from the record; assembled, no model call
+        const dir = dirOf();
+        const { writeReport } = await import('./report.mjs');
+        const files = await writeReport(loadState(dir), dir);
+        out(`Report written to ${dir.split(/[\\/]/).pop()}/report/: ${files.join(', ')}`);
         return 0;
       }
 
@@ -520,7 +530,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {

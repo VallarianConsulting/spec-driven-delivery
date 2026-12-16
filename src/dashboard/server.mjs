@@ -260,6 +260,15 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         return send(res, 200, html, 'text/html; charset=utf-8', okQuery && !okCookie ? { 'set-cookie': `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict` } : {});
       }
       if (method === 'GET' && p === '/api/view') return send(res, 200, await view());
+      // FR-741: the report files, written fresh from the record on each download (fixed names only, no paths).
+      const rp = /^\/api\/report\/(architecture\.svg|stack\.md|build-prompt\.md)$/.exec(p);
+      if (method === 'GET' && rp) {
+        const { writeReport } = await import('../discover/report.mjs');
+        await serial(async () => { await writeReport(loadState(dir), dir); });
+        const type = rp[1].endsWith('.svg') ? 'image/svg+xml' : 'text/markdown; charset=utf-8';
+        const { reportDir } = await import('../discover/report.mjs');
+        return send(res, 200, readFileSync(join(reportDir(dir), rp[1])), type, { 'content-disposition': `attachment; filename="${rp[1]}"`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
+      }
       if (method === 'GET' && p === '/api/events') {
         res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', { connection: 'keep-alive' }));
         res.write(`retry: 2000\n\nevent: hello\ndata: ${version}\n\n`);
