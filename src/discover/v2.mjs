@@ -288,6 +288,8 @@ const isAnswered = (state, id) => id in state.answers;
 // Which side answers a question, by answer_mode (B3).
 export function routeFor(state, q) {
   if ((state.agentDeclined || []).includes(q.id)) return 'human';
+  // FR-731: lead mode: the spec model never answers itself; the lead agent answers through the connector.
+  if (state.answerMode === 'lead') return 'lead';
   if (state.answerMode === 'agent') return 'agent';
   if (state.answerMode === 'evidence' && q.owner === 'evidence') return 'agent';
   return 'human';
@@ -450,9 +452,11 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
   if (by === 'agent') {
-    if (state.answerMode !== 'agent' && q.owner === 'human') throw new OwnershipError(qid, state);
-    // FR-698: in agent mode a judgment answer carries its rationale instead of evidence
-    if (!(state.answerMode === 'agent' && typeof rationale === 'string' && rationale.trim()) && !(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
+    // FR-731: in lead mode the lead agent answers every question, person-owned ones included, with a reason.
+    const judged = state.answerMode === 'agent' || state.answerMode === 'lead';
+    if (!judged && q.owner === 'human') throw new OwnershipError(qid, state);
+    // FR-698: in agent (and lead) mode a judgment answer carries its rationale instead of evidence
+    if (!(judged && typeof rationale === 'string' && rationale.trim()) && !(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
   }
   const parsed = parseAnswer(q, input);
   if (q.group === 'probe' && parsed.kind === 'custom' && parsed.text.split(/\s+/).filter(Boolean).length < 4) {
@@ -484,7 +488,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
   const overruled = prevMeta?.by === 'agent' && by === 'human' && changed;
   next = {
     ...next,
-    meta: { ...next.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys, ...(by === 'agent' && state.answerMode === 'agent' && rationale && String(rationale).trim() ? { rationale: String(rationale) } : {}), ...(overruled ? { overruled: true } : {}) } },
+    meta: { ...next.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys, ...(by === 'agent' && (state.answerMode === 'agent' || state.answerMode === 'lead') && rationale && String(rationale).trim() ? { rationale: String(rationale) } : {}), ...(overruled ? { overruled: true } : {}) } },
     log: [...next.log, { ev: 'answer', qid, by }],
   };
   // B4: an answer that opens new ground spawns a follow-up question.
