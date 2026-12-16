@@ -58,7 +58,7 @@ SYSTEM['stack-challenge'] = [
   '- "change": add "replacement": the full replacement component {"id" (the SAME id),"name","tool","reason","alternatives":[...],"monthlyCostUsd","costBasis"}.',
   '- "add-question": add "question": a new question the owner must answer in the spec, because this answer opened ground the spec does not cover.',
   '- "grow-final-form": add "growth": the more ambitious final form this component unlocks, in one sentence.',
-  'Be honest: answer "accept" only when you found nothing new. Do not repeat a question or growth already on the record; a repeat adds nothing.',
+  'Be honest: answer "accept" only when you found nothing new. "onRecord" in the input lists the questions and growth already raised for this component: do not raise them again, reworded or not; a repeat adds nothing, so answer "accept" for that question instead.',
 ].join('\n');
 
 // Stage 3 prompt: the dashboard's architecture diagram, redrawn after every answer.
