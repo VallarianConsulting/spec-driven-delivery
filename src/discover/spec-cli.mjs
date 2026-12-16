@@ -20,6 +20,7 @@
 import { draftArch, graphText } from '../dashboard/arch.mjs';
 import { recordVersion, undo as undoTo, versionsText } from './versions.mjs';
 import { chatTurn, latestText } from './chat.mjs';
+import { aiNextQuestion, applyCoverage } from './ai-question.mjs';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -102,6 +103,16 @@ export async function main(argv, opts = {}) {
       if (d.note) err(`!! ${d.note}`);
     } catch (e) { err(`!! diagram not drawn: ${e.message}`); }
   };
+  // FR-723: the spec model writes the next question from the graph and the written spec; never blocks.
+  const askNext = async (dir) => {
+    const { model: m } = model();
+    if (!m) return;
+    try {
+      const r = await aiNextQuestion(loadState(dir), { model: m, budget: budget(), dir });
+      saveState(dir, r.state);
+      if (r.note) err(`!! ${r.note}`);
+    } catch (e) { err(`!! no AI question: ${e.message}`); }
+  };
   const configMode = () => (serverAnswerMode !== undefined ? serverAnswerMode : config().answer_mode || null);
   const budget = () => {
     const c = config();
@@ -146,6 +157,7 @@ export async function main(argv, opts = {}) {
         const { dir, name } = createSpecDir(root, idea);
         saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
         await redraw(dir, 'start'); // FR-713: the graph exists from the first message
+        await askNext(dir); // FR-723
         recordVersion(dir, { by: forcedBy ? 'agent' : 'human', trigger: 'start' }); // FR-716
         out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
         return await main(['next', '--spec', dir], opts);
@@ -211,7 +223,9 @@ export async function main(argv, opts = {}) {
           throw e;
         }
         saveState(dir, after);
+        saveState(dir, applyCoverage(loadState(dir), qid, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human' })); // FR-724
         await redraw(dir, qid); // FR-714: any answer, from any surface, redraws the graph
+        await askNext(dir); // FR-723
         recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
         const reopened = after.reopened.slice(before.reopened.length);
@@ -356,6 +370,7 @@ export async function main(argv, opts = {}) {
         try { r = await chatTurn(loadState(dir), { text, from: actor, who: actor === 'human' ? (flags.as || config().human_name || null) : null, model: m, budget: budget(), dir }); } catch (e) { err(`spec chat: ${e.message}`); return 1; }
         saveState(dir, r.state);
         if (r.redraw) await redraw(dir, 'chat');
+        await askNext(dir); // FR-723
         recordVersion(dir, { by: actor, trigger: 'chat' });
         if (r.reply) out(`Spec model: ${r.reply}`);
         if (r.note) err(`!! ${r.note}`);

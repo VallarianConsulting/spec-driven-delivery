@@ -75,6 +75,14 @@ SYSTEM['chat-turn'] = [
   'Set "redraw":true only when the message clearly calls for a change to the architecture (a piece added, removed or swapped); the engine then redraws the graph. Set "question" to one plain question when the message opens something that needs a decision; otherwise null. Never open a question that repeats the one already waiting or one already answered. Never claim you already changed the graph: say what will change.',
 ].join('\n');
 
+SYSTEM['next-question'] = [
+  'You are the spec model, running a spec conversation with a person. The input holds the idea, the written spec so far, the architecture graph (pieces marked assumed, with why and an alternative), the answers, the recent chat, and the checklist of required topics not yet settled.',
+  'Pick the ONE gap whose answer would change the graph or the spec the most: prefer an assumed piece nobody confirmed, or an unsettled checklist topic. Never ask about something already answered.',
+  'Write ONE plain question tied to that piece or topic. Give exactly three options, each a concrete version of the outcome: one keeps what is assumed, one swaps to the alternative, one reshapes it. Recommend the option that best fits what was already said, and make the reason point at that earlier answer or at the idea.',
+  'In "covers" list the checklist ids your question settles (only ids from the checklist input; [] if none).',
+  'Reply with ONE JSON object and nothing else: {"question":"...","why":"one line: the gap","piece":"component id or null","covers":["id"],"options":[{"text":"..."},{"text":"..."},{"text":"..."}],"recommended":"A","reason":"..."}.',
+].join('\n');
+
 // Concrete options for one scoping question (FR-682). The engine validates the reply (FR-683).
 SYSTEM.options = [
   'You write the answer choices for ONE scoping question about a specific software idea. The input holds the idea, the question and the answers given so far.',
@@ -91,7 +99,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'chat-turn': 2000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'chat-turn': 2000, 'next-question': 3000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);
@@ -109,7 +117,7 @@ export const SYSTEM_PROMPTS = SYSTEM;
 
 // Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
 export const DEFAULT_TIMEOUT_MS = 90000;
-const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'chat-turn': 120000 };
+const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'chat-turn': 120000, 'next-question': 120000 };
 const timeoutOf = (task, t) => {
   if (typeof t === 'number' && t > 0) return t;
   const o = t && typeof t === 'object' ? Number(t[task]) : 0;

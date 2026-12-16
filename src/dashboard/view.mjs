@@ -2,7 +2,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import {
-  v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers,
+  v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers, DEFAULT_BUDGET,
 } from '../discover/v2.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
@@ -10,8 +10,9 @@ const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } ca
 // The question the page shows. `skipped` ids go to the back of the line.
 export function pickQuestion(state) {
   const skipped = state.skipped || [];
-  const qs = v2Questions(state).filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));
-  const q = qs.find((x) => !skipped.includes(x.id)) || qs[0] || null;
+  // One ordering for every surface: the engine's (chat questions, then the AI question, then the checklist).
+  const item = nextItem(state);
+  const q = item.kind === 'question' ? item.q : null;
   if (!q) return null;
   const all = v2Questions(state).filter((x) => x.required);
   return {
@@ -74,7 +75,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
       mode: state.answerMode,
       answered: answeredIds.length, total: qs.length,
       stackRounds: stack?.challenge?.rounds?.length || 0,
-      usd: u.usd || 0, maxUsd: config.max_cost_usd ?? 2.0, calls: u.calls || 0, maxCalls: config.max_model_calls ?? 60,
+      usd: u.usd || 0, maxUsd: config.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, calls: u.calls || 0, maxCalls: config.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
       human: human || null,
     },
     question: pickQuestion(state),
