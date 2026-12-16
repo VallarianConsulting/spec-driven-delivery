@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { loadState, saveState as saveStateFile } from '../discover/store.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
-import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
+import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, approve, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
 import { draftArch, archView, stackRows } from './arch.mjs';
 import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
@@ -21,6 +21,8 @@ import { buildView } from './view.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
 import { chatTurn } from '../discover/chat.mjs';
 import { aiNextQuestion, applyCoverage } from '../discover/ai-question.mjs';
+import { suggestReviews, runReview, reviewKind } from '../discover/reviews.mjs';
+import { draftPlan } from '../discover/plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
@@ -123,8 +125,43 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     try {
       const r = await aiNextQuestion(loadState(dir), { model, budget: budgetOf(config), dir });
       saveState(dir, r.state);
+      const g = await suggestReviews(loadState(dir), { model, budget: budgetOf(config), dir }); // FR-726
+      saveState(dir, g.state);
       // The AI-question note is not a diagram note: keep it off the graph, it is in the log.
     } catch { /* a model problem must not stop the turn; the checklist question stays */ }
+  }
+
+  // FR-727: one review, one pass.
+  async function postReview({ kind }) {
+    return serial(async () => {
+      if (!reviewKind(kind)) throw Object.assign(new Error('unknown review kind'), { status: 400 });
+      const r = await runReview(loadState(dir), kind, { model, budget: budgetOf(config), dir, by: human });
+      saveState(dir, r.state);
+      if (r.note) archNote = r.note;
+      else { await askNext(); recordVersion(dir, { by: human, trigger: `review ${reviewKind(kind)}` }); }
+      return view();
+    });
+  }
+
+  // FR-729: the Done button, pressed by the named person: final suggestions, approve, draft the plan.
+  async function postDone() {
+    return serial(async () => {
+      if (model) { try { saveState(dir, (await suggestReviews(loadState(dir), { model, budget: budgetOf(config), dir, force: true })).state); } catch { /* suggestions never block */ } }
+      const st = loadState(dir);
+      const r = approve(st, human);
+      if (!r.approved) {
+        saveState(dir, { ...st, log: [...st.log, { ev: 'done-refused', by: human, blockers: r.blockers.length }] });
+        return { ...(await view()), doneRefused: r.blockers };
+      }
+      saveState(dir, r.state);
+      recordVersion(dir, { by: human, trigger: 'done' });
+      try {
+        const p = await draftPlan(r.state, model, { budget: budgetOf(config) });
+        saveState(dir, p.state);
+        recordVersion(dir, { by: human, trigger: 'plan' });
+      } catch (e) { archNote = `approved, but the plan was not drafted: ${e.message}`; }
+      return view();
+    });
   }
 
   async function postChat({ text }) {
@@ -223,6 +260,14 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return undefined;
+      }
+      if (method === 'POST' && (p === '/api/review' || p === '/api/done')) {
+        if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        const body = await readBody(req);
+        if (p === '/api/done') return send(res, 200, await postDone());
+        if (typeof body.kind !== 'string') return fail(res, 400, 'kind is required');
+        return send(res, 200, await postReview(body));
       }
       if (method === 'POST' && p === '/api/chat') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');

@@ -31,7 +31,7 @@
   }
   async function refresh() { apply(await api('/api/view')); }
   async function act(path, body) {
-    try { ui.error = ''; apply(await api(path, body)); } catch (e) { ui.error = e.message; renderLeft(); }
+    try { ui.error = ''; const r = await api(path, body); if (path === '/api/done') ui.doneRefused = r.doneRefused || null; apply(r); } catch (e) { ui.error = e.message; renderLeft(); }
   }
 
   // ---- header ----
@@ -77,6 +77,29 @@
     act('/api/answer', { qid: v.question.id, input });
   }
 
+  // ---- reviews + the Done button (FR-726..729): suggestions with reasons, a menu, one pass each ----
+  function reviewsBlock(v) {
+    const r = v.reviews || { suggested: [], run: [], menu: [] };
+    const btn = (label, onClick, attrs = {}, strong = false) => {
+      const b = el('button', `font-family: ${MONO}; font-size: 12px; padding: 8px 12px; border-radius: 8px; border: ${strong ? '0' : '1px solid #262D37'}; background: ${strong ? '#6FD3AE' : 'transparent'}; color: ${strong ? '#0B0E12' : '#E6EAF0'}; font-weight: ${strong ? 700 : 400}; cursor: pointer; min-height: 36px`, { type: 'button', ...attrs }, label);
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const run = (kind) => act('/api/review', { kind });
+    const box = el('div', 'display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid #262D37; padding-bottom: 16px', { 'data-role': 'reviews' },
+      el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3; letter-spacing: 0.04em`, null, 'REVIEWS'),
+      ...(r.suggested.length ? r.suggested.map((x) => el('div', 'display: flex; gap: 10px; align-items: center', { 'data-suggested': x.kind },
+        el('div', 'flex: 1; font-size: 13px; line-height: 1.45', null, el('span', `font-family: ${MONO}; color: #6FD3AE`, null, `suggested · ${x.label}`), ` ${x.reason}`),
+        btn('run', () => run(x.kind)))) : [el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, 'no reviews suggested right now')]),
+      el('div', 'display: flex; flex-wrap: wrap; gap: 6px', { 'data-role': 'review-menu' }, ...r.menu.map((m) => btn(m.label, () => run(m.kind), { 'data-review': m.kind }))),
+      ...(r.run.length ? [el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, `run: ${r.run.map((x) => `${x.label} (${x.questions} q)`).join(', ')}`)] : []),
+      ...(!v.approved && ui.doneRefused && ui.doneRefused.length ? [el('div', `font-family: ${MONO}; font-size: 12px; line-height: 1.5; color: #E3A73B`, { role: 'alert', 'data-done-refused': true }, `Not done yet: ${ui.doneRefused.join(' · ')}`)] : []),
+      el('div', 'display: flex; justify-content: flex-end', null, v.approved
+        ? el('span', `font-family: ${MONO}; font-size: 12px; color: #6FD3AE`, { 'data-done': true }, 'DONE · approved, plan drafted')
+        : btn('Done', () => act('/api/done', {}), { 'data-action': 'done' }, true)));
+    return box;
+  }
+
   // ---- the session chat (FR-719, Eric 2026-12-16: at the top, a real chat) ----
   function chatBlock(v) {
     const who = (m) => (m.from === 'spec-model' ? 'spec model' : m.from === 'agent' ? 'lead agent' : (m.who || 'you'));
@@ -110,7 +133,7 @@
     const v = ui.view; if (!v) return;
     const q = v.question;
     const sec = el('section', 'flex: 1 1 380px; max-width: 520px; min-width: 0; background: #0E1116; padding: 20px; display: flex; flex-direction: column; gap: 16px', { 'aria-label': 'Questions' });
-    sec.append(chatBlock(v));
+    sec.append(chatBlock(v), reviewsBlock(v));
     if (q) {
       if (ui.selected == null || ui.qid !== q.id) { ui.selected = q.recommended; ui.qid = q.id; }
       sec.append(
