@@ -121,3 +121,4 @@
 - [x] T-714 (FR-741) Done report: src/discover/report.mjs, src/discover/spec-cli.mjs, src/connector/server.mjs, src/dashboard/server.mjs, src/dashboard/public/app.js; test/done-report.test.mjs (4, red first), test/connector.test.mjs.
 - [x] T-715 (FR-742) tickets under an epic: src/discover/tickets.mjs, src/discover/spec-cli.mjs; test/done-tickets.test.mjs (3, red first).
 - [x] T-716 (FR-743) lead-mode Done ratifies the lead's answers: src/discover/v2.mjs; test/lead-mode.test.mjs, red first.
+- [x] T-717 (FR-744) lead decides, person presses Done: src/discover/identity.mjs; test/lead-mode.test.mjs, red first.

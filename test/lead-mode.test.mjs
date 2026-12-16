@@ -156,3 +156,16 @@ describe('lead mode Done ratifies the lead agent answers (FR-743)', () => {
     expect(approve(st, 'agent').approved).toBe(false);
   });
 });
+
+describe('lead mode: the lead decides, a person still presses Done (FR-744)', () => {
+  // R: FR-744
+  it('allows the lead agent to decide and allow-thin in lead mode, but never to press done or undo', async () => {
+    const { agentRefusal } = await import('../src/discover/identity.mjs');
+    const lead = { answerMode: 'lead' };
+    for (const v of ['ambition decide', 'compare decide', 'allow-thin', 'stack resolve']) expect(agentRefusal(lead, v, 'agent')).toBeNull();
+    expect(agentRefusal(lead, 'press done', 'agent')).toMatch(/a human decides/);
+    expect(agentRefusal(lead, 'undo', 'agent')).toMatch(/a human decides/);
+    expect(agentRefusal({ answerMode: 'human' }, 'ambition decide', 'agent')).toMatch(/a human decides/);
+    expect(agentRefusal(lead, 'ambition decide', 'human')).toBeNull();
+  });
+});
