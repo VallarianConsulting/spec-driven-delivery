@@ -81,6 +81,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
     done: item.kind === 'done',
     blockers: item.kind === 'done' ? approvalBlockers(state) : [],
     answerLog,
+    chat: (state.chat || []).slice(-30).map(({ from, who, text, at }) => ({ from, who: who || null, text, at })),
     open: qs.filter((q) => !(q.id in state.answers)).map((q) => q.id),
     arch,
     stack: { rows },

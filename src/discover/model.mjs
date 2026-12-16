@@ -63,10 +63,16 @@ SYSTEM['stack-challenge'] = [
 
 // Stage 3 prompt: the dashboard's architecture diagram, redrawn after every answer.
 SYSTEM['arch-draft'] = [
-  'You draw the architecture of a software idea from its spec so far. The input holds the idea, the answers given so far and the previous diagram (if any).',
+  'You draw the architecture of a software idea from its spec so far. The input holds the idea, the answers given so far, the recent chat (a chat message can call for a change too) and the previous diagram (if any).',
   'Reply with ONE JSON object and nothing else: {"components":[{"id":"lowercase-dash-id","label":"short lowercase name","new":true,"external":true,"assumed":true,"why":"one line","alternative":"one other choice"}],"edges":[["from id","to id"]]}.',
   'Draw the literal pieces from the very first message: the framework, the hosting platform, the domain, storage, and any outside service the idea implies (payments, messaging, calendar, CRM). The label names the CONCRETE tool you pick ("next.js site", "vercel", "postgres", "stripe", "twilio"), never a generic category ("hosting platform", "payment provider"); the alternative is a different concrete tool. A piece the idea or the answers imply but nobody has confirmed is "assumed":true, with "why" (one line: why you picked it) and "alternative" (one other choice); a piece an answer confirmed is "assumed":false.',
   'Rules: never add a piece neither the idea nor the answers imply; keep the ids of the previous diagram stable; set "external":true only on an outside service the system calls but does not build (a voice API, a copy bot), and leave it out otherwise; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
+].join('\n');
+
+SYSTEM['chat-turn'] = [
+  'You are the spec model, building a spec together with a person or a lead agent. The input holds the idea, the answers so far, the current architecture graph, the recent chat (the last message is the one to answer) and the question waiting.',
+  'Reply with ONE JSON object and nothing else: {"reply":"a short plain-English answer","redraw":false,"question":null}.',
+  'Set "redraw":true only when the message clearly calls for a change to the architecture (a piece added, removed or swapped); the engine then redraws the graph. Set "question" to one plain question when the message opens something that needs a decision; otherwise null. Never open a question that repeats the one already waiting or one already answered. Never claim you already changed the graph: say what will change.',
 ].join('\n');
 
 // Concrete options for one scoping question (FR-682). The engine validates the reply (FR-683).
@@ -85,7 +91,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'chat-turn': 2000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);
@@ -103,7 +109,7 @@ export const SYSTEM_PROMPTS = SYSTEM;
 
 // Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
 export const DEFAULT_TIMEOUT_MS = 90000;
-const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000 };
+const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'chat-turn': 120000 };
 const timeoutOf = (task, t) => {
   if (typeof t === 'number' && t > 0) return t;
   const o = t && typeof t === 'object' ? Number(t[task]) : 0;

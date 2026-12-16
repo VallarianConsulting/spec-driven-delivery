@@ -19,6 +19,7 @@
 // configured); 5 plan or stack handed to a human (blocker, open question, cap).
 import { draftArch, graphText } from '../dashboard/arch.mjs';
 import { recordVersion, undo as undoTo, versionsText } from './versions.mjs';
+import { chatTurn, latestText } from './chat.mjs';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -346,6 +347,27 @@ export async function main(argv, opts = {}) {
         return 2;
       }
 
+      case 'chat': {
+        const dir = dirOf();
+        const text = rest.join(' ').trim();
+        if (!text) { err('usage: spec chat "<message>"'); return 2; }
+        const { model: m } = model();
+        let r;
+        try { r = await chatTurn(loadState(dir), { text, from: actor, who: actor === 'human' ? (flags.as || config().human_name || null) : null, model: m, budget: budget(), dir }); } catch (e) { err(`spec chat: ${e.message}`); return 1; }
+        saveState(dir, r.state);
+        if (r.redraw) await redraw(dir, 'chat');
+        recordVersion(dir, { by: actor, trigger: 'chat' });
+        if (r.reply) out(`Spec model: ${r.reply}`);
+        if (r.note) err(`!! ${r.note}`);
+        if (r.questionId) out(`New question ${r.questionId} is next.`);
+        return 0;
+      }
+
+      case 'latest': {
+        out(latestText(loadState(dirOf())));
+        return 0;
+      }
+
       case 'versions': {
         out(versionsText(dirOf()));
         return 0;
@@ -387,7 +409,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|graph|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {

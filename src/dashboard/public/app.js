@@ -20,7 +20,7 @@
   const sv = (tag, attrs) => { const e = document.createElementNS(S, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; };
   const clamp = (x) => Math.max(0, Math.min(1, x));
 
-  const ui = { view: null, selected: null, custom: '', error: '', live: false, anim: null, sig: {} };
+  const ui = { view: null, selected: null, custom: '', chat: '', error: '', live: false, anim: null, sig: {} };
 
   // ---- data ----
   async function api(path, body) {
@@ -110,6 +110,20 @@
         el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, v.blockers.length ? '' : 'Approval is a human act: spec approve --by "<name>"'));
     }
     if (ui.error) sec.append(el('div', `font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { role: 'alert', 'data-error': true }, ui.error));
+    // ---- the session chat (FR-719): under the pinned question card ----
+    const who = (m) => (m.from === 'spec-model' ? 'spec model' : m.from === 'agent' ? 'lead agent' : (m.who || 'you'));
+    const colour = (m) => (m.from === 'spec-model' ? '#6FD3AE' : m.from === 'agent' ? '#E3A73B' : '#E6EAF0');
+    const chatIn = el('input', `font-family: ${MONO}; font-size: 13px; padding: 11px 12px; border-radius: 8px; border: 1px solid #262D37; background: #0B0E12; color: #E6EAF0; min-height: 44px; box-sizing: border-box; flex: 1; min-width: 0`, { id: 'chat', type: 'text', placeholder: 'say something…', autocomplete: 'off' });
+    chatIn.value = ui.chat;
+    chatIn.addEventListener('input', () => { ui.chat = chatIn.value; });
+    const sendChat = () => { const t = ui.chat.trim(); if (!t) return; ui.chat = ''; act('/api/chat', { text: t }); };
+    chatIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
+    const sendBtn = el('button', `font-family: ${MONO}; font-size: 13px; padding: 11px 16px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 44px`, { type: 'button', 'data-action': 'chat' }, 'send');
+    sendBtn.addEventListener('click', sendChat);
+    sec.append(el('div', `margin-top: 8px; border-top: 1px solid #262D37; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.5`, { 'data-role': 'chat' },
+      el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, 'chat'),
+      ...(v.chat || []).slice(-12).map((m) => el('div', '', null, el('span', `font-family: ${MONO}; font-size: 12px; color: ${colour(m)}`, null, who(m)), ` ${m.text}`)),
+      el('div', 'display: flex; gap: 8px', null, chatIn, sendBtn)));
     sec.append(el('div', `margin-top: 8px; border-top: 1px solid #262D37; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; font-family: ${MONO}; font-size: 12px; line-height: 1.5`, { 'data-role': 'log' },
       el('div', 'color: #8B95A3', null, 'answer log'),
       ...v.answerLog.slice(-12).map((l) => el('div', '', null,
@@ -117,9 +131,9 @@
         l.because ? el('span', 'color: #8B95A3', null, ` · ${l.because}`) : null)),
       v.open.length ? el('div', '', null, el('span', 'color: #E3A73B', null, 'open'), ` ${v.open.slice(0, 8).join(', ')}${v.open.length > 8 ? ` +${v.open.length - 8}` : ''}`) : null));
     const old = root.querySelector('section[aria-label="Questions"]');
-    const focused = document.activeElement && document.activeElement.id === 'custom';
+    const focusedId = document.activeElement && ['custom', 'chat'].includes(document.activeElement.id) ? document.activeElement.id : null;
     if (old) old.replaceWith(sec); else mainEl().append(sec);
-    if (focused) { const i = sec.querySelector('#custom'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    if (focusedId) { const i = sec.querySelector('#' + focusedId); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   }
 
   function mainEl() {
