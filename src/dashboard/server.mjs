@@ -4,8 +4,9 @@
 // and Host check on every request, paths pinned inside the repo, and the human
 // identity comes from the server (--as or config), never from the request.
 import http from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync, realpathSync, existsSync, watch } from 'node:fs';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
+import { readFileSync, realpathSync, existsSync, watch, writeFileSync, openSync, closeSync, fstatSync, fchmodSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -48,7 +49,7 @@ function budgetOf(config) {
   };
 }
 
-export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000 } = {}) {
+export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, rotateToken = false } = {}) {
   const realRoot = realpathSync(root);
   const dir = realpathSync(specDir);
   if (!inside(realRoot, dir)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
@@ -58,7 +59,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   if (recorded !== configured) throw new Error(`refused: this spec was recorded with answer_mode=${recorded} but config is answer_mode=${configured}`);
   const evidenceRoots = checkEvidenceRoots(realRoot, config.evidence_roots); // FR-692
   const human = as || config.human_name || null;
-  const token = randomBytes(24).toString('base64url');
+  const token = dashboardToken(realRoot, config.dashboard && config.dashboard.persist_token, env, rotateToken);
   const clients = new Set();
   const notifyAbout = (event, payload) => emit(makeNotifier({ root: realRoot, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   let archNote = null;
@@ -301,7 +302,9 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     }
   });
 
-  await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', ok); });
+  // FR-735: under systemd socket activation the listening socket arrives as fd 3 (LISTEN_FDS); serve on it.
+  const inherited = Number(env.LISTEN_FDS) > 0 && (env.LISTEN_PID === undefined || env.LISTEN_PID === '' || Number(env.LISTEN_PID) === process.pid);
+  await new Promise((ok, bad) => { server.once('error', bad); if (inherited) server.listen({ fd: 3 }, ok); else server.listen(port, '127.0.0.1', ok); });
   boundPort = server.address().port;
 
   // Live: watch the spec folder, push to every page. One timer, no polling.
@@ -319,9 +322,24 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   }
 
   const url = `http://127.0.0.1:${boundPort}/?t=${token}`;
-  return {
+  // FR-736: idle_minutes > 0 closes the dashboard once no page is connected and no request has arrived for that long.
+  const idleMs = Math.max(0, Number(config.dashboard && config.dashboard.idle_minutes) || 0) * 60000;
+  let lastSeen = Date.now();
+  let idleTimer = null;
+  let closed = false;
+  if (idleMs > 0) {
+    server.on('request', () => { lastSeen = Date.now(); });
+    idleTimer = setInterval(() => {
+      if (clients.size > 0) { lastSeen = Date.now(); return; }
+      if (Date.now() - lastSeen >= idleMs) { api.close().then(() => { if (onIdle) onIdle(); }); }
+    }, Math.max(10, Math.min(5000, idleMs / 4)));
+  }
+  const api = {
     server, port: boundPort, token, url, dir,
     async close() {
+      if (closed) return;
+      closed = true;
+      clearInterval(idleTimer);
       clearTimeout(timer);
       watcher.close();
       for (const c of clients) c.end();
@@ -329,4 +347,41 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       await new Promise((r) => server.close(r));
     },
   };
+  return api;
+}
+
+// FR-737: with dashboard.persist_token the token survives restarts, so a bookmarked link keeps working. It lives
+// OUTSIDE the working tree, in $XDG_STATE_HOME/spec-dashboard/<sha256(repo) first 16 hex>/token (~/.local/state
+// fallback). It is opened O_NOFOLLOW and must be a regular file owned by us, mode exactly 0600, holding at least 32
+// base64url characters; anything else is refused, never silently repaired. rotate deletes and recreates it.
+const TOKEN_RE = /^[A-Za-z0-9_-]{32,}$/;
+export function tokenPath(realRoot, env = process.env) {
+  const base = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
+  return join(base, 'spec-dashboard', createHash('sha256').update(realRoot).digest('hex').slice(0, 16), 'token');
+}
+function dashboardToken(realRoot, persist, env, rotate) {
+  if (!persist) return randomBytes(24).toString('base64url');
+  const file = tokenPath(realRoot, env);
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  if (rotate) { try { unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+  let fd;
+  try { fd = openSync(file, fsc.O_RDONLY | fsc.O_NOFOLLOW); } catch (e) {
+    if (e.code === 'ELOOP') throw new Error(`dashboard token file ${file} is a symlink; refusing to use it`);
+    if (e.code !== 'ENOENT') throw e;
+  }
+  if (fd !== undefined) {
+    try {
+      const st = fstatSync(fd);
+      if (!st.isFile()) throw new Error(`dashboard token file ${file} is not a regular file`);
+      if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw new Error(`dashboard token file ${file} is owned by uid ${st.uid}, not this user; refusing to use it`);
+      if ((st.mode & 0o777) !== 0o600) throw new Error(`dashboard token file ${file} has mode ${(st.mode & 0o777).toString(8)}, must be exactly 0600; fix or delete it`);
+      const t = readFileSync(fd, 'utf8').trim();
+      if (!TOKEN_RE.test(t)) throw new Error(`dashboard token file ${file} must hold at least 32 base64url characters; fix or delete it`);
+      return t;
+    } finally { closeSync(fd); }
+  }
+  const t = randomBytes(24).toString('base64url');
+  const w = openSync(file, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL | fsc.O_NOFOLLOW, 0o600);
+  try { fchmodSync(w, 0o600); writeFileSync(w, t + '\n'); } finally { closeSync(w); }
+  return t;
 }

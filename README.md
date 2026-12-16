@@ -288,6 +288,26 @@ bug-report path, and we answer within 2 business days.
 
 Opens a local browser dashboard for the newest spec: the current question (A/B/C, the recommended option, a custom answer), the architecture diagram redrawn after every answer, the running tech-stack table and the live spec.md with sections still "waiting on you" in amber. It binds to 127.0.0.1 on a random port; the URL carries a one-time token, and every API call needs it. Answers from the page are recorded as `by: human` under the `--as` name (or `human_name` in spec.config.json). With no model configured the diagram shows the last `arch.json`, or a plain "no model configured" panel. Pass `--no-open` to skip launching the browser. Fonts are self-hosted; the page loads nothing from the internet.
 
+## Run on demand
+
+The dashboard can sit idle on a box and start only when someone opens the link. Three settings in `spec.config.json` under `dashboard`: `port` (the fixed port), `idle_minutes` (exit once no page is open and no request arrived for that long; 0 or unset = never), and `persist_token` (`true` keeps the token across restarts so the link stays the same). The token is stored outside the repo, in `$XDG_STATE_HOME/spec-dashboard/<id>/token` (`~/.local/state` if unset), opened without following symlinks, and must be owned by you with mode exactly 0600 and at least 32 base64url characters, or the dashboard refuses to start (it never repairs the file silently). `spec dashboard --rotate-token` deletes and recreates it; every old link stops working. Treat the token like a password.
+
+When started by systemd socket activation (`LISTEN_FDS`), the dashboard serves on the inherited socket instead of opening its own port. A matching pair:
+
+    # ~/.config/systemd/user/spec-dashboard.socket
+    [Socket]
+    ListenStream=127.0.0.1:8447
+    Accept=no
+    [Install]
+    WantedBy=sockets.target
+
+    # ~/.config/systemd/user/spec-dashboard.service
+    [Service]
+    WorkingDirectory=/path/to/spec/repo
+    ExecStart=/usr/bin/npm run spec -- dashboard --as "<your name>" --no-open
+
+Enable only the socket (`systemctl --user enable --now spec-dashboard.socket`). The first connection starts the service; when it has been idle for `idle_minutes` it exits and the socket waits for the next one. For a phone, front the port with a private https proxy such as `tailscale serve` and set `dashboard.public_origin` to its https origin (FR-732); the token is still required.
+
 ## Who is acting
 
 The dashboard trusts whoever launches it, exactly as the CLI does: whoever starts `spec dashboard --as "<name>"` is the human it answers as. An agent with a shell can open it, so a person must launch it themselves. An agent connected through the MCP connector cannot (the verb refuses a connector caller), but nothing in the dashboard can tell a person from a script that holds the URL and the token. Treat the URL like a password and do not paste it where an agent can read it.
