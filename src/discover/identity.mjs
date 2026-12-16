@@ -3,8 +3,13 @@
 // grant allow-thin. Returns the refusal text, or null when allowed.
 import { TIERS, estimateFloor } from './v2.mjs';
 
+// FR-744: in lead mode the lead agent decides the spec's calls too (ambition/compare items, tier, allow-thin,
+// stack resolve); the named person who presses Done ratifies them (FR-743). Pressing Done and undo stay a person's.
+const LEAD_PERSON_ONLY = new Set(['press done', 'undo']);
+
 export function agentRefusal(state, verb, by, { tier = null } = {}) {
   if (by !== 'agent' || state.answerMode === 'agent') return null;
+  if (state.answerMode === 'lead' && !LEAD_PERSON_ONLY.has(verb)) return null;
   const why = `the agent may not ${verb} unless answer_mode is agent (it is ${state.answerMode}): a human decides`;
   if (verb === 'tier') {
     const floor = estimateFloor(state).tier;
