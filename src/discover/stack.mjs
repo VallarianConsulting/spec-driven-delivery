@@ -3,7 +3,7 @@
 // carries one decision. Full rounds repeat over the whole stack until one adds
 // nothing new (quiescence) or the round cap is hit, which is a recorded
 // blocker, never a pass. All model calls go through the budget caps.
-import { metered, BudgetError, RefusalError, DEFAULT_BUDGET } from './v2.mjs';
+import { metered, pricedUsage, BudgetError, RefusalError, DEFAULT_BUDGET } from './v2.mjs';
 import { componentProblems, normalizeComponent, totalCost } from './plan.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { agentRefusal } from './identity.mjs';
@@ -148,7 +148,8 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
       if (!free && (u.usd || 0) + w * (u.maxCall || 0) > b.maxCostUsd) w = 1;
       const batch = ids.slice(i, i + w);
       i += w - width;
-      const start = cur;
+      // Price the base the way each metered() call will (FR-710), so the merged deltas add up.
+      const start = cur.usage ? { ...cur, usage: pricedUsage(cur.usage, budget) } : cur;
       const settled = await Promise.allSettled(batch.map((id) => metered(start, model, 'stack-challenge', { idea: start.idea, round: n, component: start.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(start, id), plan: { components: start.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: start.plan.connections } }, budget)));
       cur = { ...cur, usage: mergeUsage(start.usage, settled.filter((x) => x.status === 'fulfilled').map((x) => x.value.state)) };
       let halt = false;

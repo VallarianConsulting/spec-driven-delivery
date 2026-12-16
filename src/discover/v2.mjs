@@ -498,7 +498,9 @@ export const DEFAULT_BUDGET = { maxCalls: 60, maxCostUsd: 2.0, pricing: { in: 3,
 export class BudgetError extends Error {}
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
-export async function metered(state, model, task, input, budget) {
+// The spend so far, priced at the CURRENT pricing (FR-710). metered() starts from this, and anything that adds
+// several metered() results together (the parallel stack challenge, FR-711) must use it as the base too.
+export function pricedUsage(usage, budget) {
   const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
   const pin = b.pricing?.in ?? 0; const pout = b.pricing?.out ?? 0;
   const costOf = (use) => (use ? ((use.input_tokens || 0) * pin + (use.output_tokens || 0) * pout) / 1e6 : 0);
@@ -506,13 +508,23 @@ export async function metered(state, model, task, input, budget) {
   // to 0 for a free local model) re-prices everything already spent. A state saved before token counts were kept
   // has only a dollar figure: that figure stands, except that it counts as 0 when the current pricing is free.
   const free = pin === 0 && pout === 0;
-  const u0 = state.usage || { calls: 0, usd: 0, maxCall: 0 };
+  const u0 = usage || { calls: 0, usd: 0, maxCall: 0 };
   const hasTok = Number.isFinite(u0.inTok) && Number.isFinite(u0.outTok);
   const u = {
     ...u0,
     usd: hasTok ? round6(costOf({ input_tokens: u0.inTok, output_tokens: u0.outTok })) : (free ? 0 : u0.usd),
     maxCall: hasTok ? costOf({ input_tokens: u0.maxInTok || 0, output_tokens: u0.maxOutTok || 0 }) : (free ? 0 : u0.maxCall),
   };
+  return u;
+}
+
+export async function metered(state, model, task, input, budget) {
+  const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
+  const pin = b.pricing?.in ?? 0; const pout = b.pricing?.out ?? 0;
+  const costOf = (use) => (use ? ((use.input_tokens || 0) * pin + (use.output_tokens || 0) * pout) / 1e6 : 0);
+  const u0 = state.usage || { calls: 0, usd: 0, maxCall: 0 };
+  const hasTok = Number.isFinite(u0.inTok) && Number.isFinite(u0.outTok);
+  const u = pricedUsage(state.usage, budget);
   if (u.calls >= b.maxCalls) throw new BudgetError(`stopped before the next model call: max_model_calls (${b.maxCalls}) reached; a human takes over`);
   if (u.usd + u.maxCall > b.maxCostUsd || u.usd >= b.maxCostUsd) throw new BudgetError(`stopped before the next model call: it would pass max_cost_usd (${b.maxCostUsd}); spent about $${u.usd.toFixed(4)}; a human takes over`);
   let usage = { calls: u.calls, usd: u.usd, maxCall: u.maxCall, inTok: hasTok ? u0.inTok : 0, outTok: hasTok ? u0.outTok : 0, maxInTok: hasTok ? (u0.maxInTok || 0) : 0, maxOutTok: hasTok ? (u0.maxOutTok || 0) : 0 };
