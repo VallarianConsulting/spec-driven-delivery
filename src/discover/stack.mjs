@@ -150,8 +150,24 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
       i += w - width;
       // Price the base the way each metered() call will (FR-710), so the merged deltas add up.
       const start = cur.usage ? { ...cur, usage: pricedUsage(cur.usage, budget) } : cur;
-      const settled = await Promise.allSettled(batch.map((id) => metered(start, model, 'stack-challenge', { idea: start.idea, round: n, component: start.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(start, id), plan: { components: start.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: start.plan.connections } }, budget)));
+      const inputFor = (st, id) => ({ idea: st.idea, round: n, component: st.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(st, id), plan: { components: st.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: st.plan.connections } });
+      const settled = await Promise.allSettled(batch.map((id) => metered(start, model, 'stack-challenge', inputFor(start, id), budget)));
       cur = { ...cur, usage: mergeUsage(start.usage, settled.filter((x) => x.status === 'fulfilled').map((x) => x.value.state)) };
+      // FR-712: a reply that comes back incomplete (malformed) is asked again once, on its own, under the same caps.
+      for (let j = 0; j < batch.length; j++) {
+        const res = settled[j];
+        if (res.status !== 'fulfilled' || res.value.err) continue;
+        const comp = start.plan.components.find((c) => c.id === batch[j]);
+        const first = readReply(res.value.result, comp);
+        if (!first.problems.length) continue;
+        cur = { ...cur, log: [...cur.log, { ev: 'stack-retry', component: batch[j], round: n, why: first.problems.join('; ') }] };
+        const base = { ...cur, usage: pricedUsage(cur.usage, budget) };
+        try {
+          const again = await metered(base, model, 'stack-challenge', inputFor(start, batch[j]), budget);
+          cur = { ...cur, usage: again.state.usage };
+          settled[j] = { status: 'fulfilled', value: again };
+        } catch (e) { settled[j] = { status: 'rejected', reason: e }; }
+      }
       let halt = false;
       for (let j = 0; j < batch.length && !halt; j++) {
       const id = batch[j];
