@@ -2,7 +2,7 @@
 // stack, and one self-contained build prompt a builder agent can be handed cold. Everything is ASSEMBLED from
 // what the spec recorded (answers, graph, cards, bindings, plan); no model writes any of it, so nothing new is
 // invented at the end.
-import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeWrite } from './safe-write.mjs';
 import { readArch } from '../dashboard/arch.mjs';
@@ -67,11 +67,27 @@ export function buildPromptMd(state, dir, arch) {
   return L.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
 }
 
+// The report folder: a real directory inside the spec folder, never a symlink (a symlinked report/ could send
+// writes, and dashboard downloads, outside the spec). `sub` is a fixed child name (e.g. 'tickets').
+export function reportDir(dir, sub = null) {
+  const parts = sub ? ['report', sub] : ['report'];
+  let p = dir;
+  for (const part of parts) {
+    p = join(p, part);
+    let st = null;
+    try { st = lstatSync(p); } catch { /* missing: created below */ }
+    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new Error(`${parts.join('/')} must be a real folder inside the spec, not a link or a file`);
+    if (!st) mkdirSync(p);
+  }
+  const real = realpathSync(p);
+  if (!real.startsWith(realpathSync(dir) + '/')) throw new Error('the report folder resolves outside the spec folder');
+  return real;
+}
+
 // Writes report/{architecture.svg, stack.md, build-prompt.md, README.md} into the spec folder.
 export async function writeReport(state, dir) {
   const arch = readArch(dir);
-  mkdirSync(join(dir, 'report'), { recursive: true });
-  const rd = join(dir, 'report');
+  const rd = reportDir(dir);
   safeWrite(rd, 'architecture.svg', await graphSvg(arch));
   safeWrite(rd, 'stack.md', stackMd(state, arch));
   safeWrite(rd, 'build-prompt.md', buildPromptMd(state, dir, arch));

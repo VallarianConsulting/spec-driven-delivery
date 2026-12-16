@@ -266,7 +266,8 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         const { writeReport } = await import('../discover/report.mjs');
         await serial(async () => { await writeReport(loadState(dir), dir); });
         const type = rp[1].endsWith('.svg') ? 'image/svg+xml' : 'text/markdown; charset=utf-8';
-        return send(res, 200, readFileSync(join(dir, 'report', rp[1])), type, { 'content-disposition': `attachment; filename="${rp[1]}"`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
+        const { reportDir } = await import('../discover/report.mjs');
+        return send(res, 200, readFileSync(join(reportDir(dir), rp[1])), type, { 'content-disposition': `attachment; filename="${rp[1]}"`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
       }
       if (method === 'GET' && p === '/api/events') {
         res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', { connection: 'keep-alive' }));

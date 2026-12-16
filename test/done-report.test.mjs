@@ -65,6 +65,20 @@ describe('done report (FR-741)', () => {
   });
 });
 
+describe('report folder safety (FR-741)', () => {
+  // R: FR-741
+  it('refuses a report folder that is a symlink, so nothing is written or served outside the spec', async () => {
+    const { symlinkSync, mkdtempSync: mk2 } = await import('node:fs');
+    const m = mk();
+    await run(['start', IDEA], m);
+    const outside = mk2(join(tmpdir(), 'outside-'));
+    symlinkSync(outside, join(dir(), 'report'));
+    const r = await run(['report'], m);
+    expect(r.code).not.toBe(0);
+    expect(readdirSync(outside)).toEqual([]);
+  });
+});
+
 describe('report downloads on the dashboard (FR-741)', () => {
   // R: FR-741
   it('serves the three report files with the token, as downloads, and nothing else', async () => {
