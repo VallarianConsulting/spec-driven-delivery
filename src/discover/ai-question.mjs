@@ -74,10 +74,14 @@ export function applyCoverage(state, qid, { by = 'human' } = {}) {
     const prevBy = cur.meta?.[id]?.coveredBy;
     if (answered(cur, id) && !prevBy) continue; // a person's (or a direct) answer is never overwritten
     if (prevBy && [].concat(prevBy).includes(qid)) continue;
-    const next = prevBy ? `${cur.answers[id]}\n${text}` : text;
-    try {
-      cur = applyAnswer(cur, id, next, { by, rationale: why });
-    } catch { continue; } // a checklist question that refuses this answer stays open for a person
+    if (prevBy) {
+      // Adding to an AI-filled section is not a changed decision: append in place, reopen nothing (FR-733).
+      cur = { ...cur, answers: { ...cur.answers, [id]: `${cur.answers[id]}\n${text}` } };
+    } else {
+      try {
+        cur = applyAnswer(cur, id, text, { by, rationale: why });
+      } catch { continue; } // a checklist question that refuses this answer stays open for a person
+    }
     const coveredBy = prevBy ? [...[].concat(prevBy), qid] : qid;
     cur = { ...cur, meta: { ...cur.meta, [id]: { ...cur.meta[id], coveredBy } }, log: [...cur.log, { ev: 'covered', qid: id, by_question: qid }] };
   }
