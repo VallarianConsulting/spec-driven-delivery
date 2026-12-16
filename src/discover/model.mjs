@@ -168,6 +168,15 @@ function balancedObjects(text) {
   }
   return out;
 }
+// A chat is a conversation: when the model answers chat-turn in plain prose, that prose IS the reply
+// (no graph change, no new question). Every other task fails closed on a reply with no JSON.
+function readReply(task, who, text) {
+  try { return parseJsonReply(who, text); } catch (e) {
+    const prose = String(text).trim();
+    if (task === 'chat-turn' && prose && !/^[{[]/.test(prose)) return { reply: prose.slice(0, 4000), redraw: false, question: null };
+    throw e;
+  }
+}
 function parseJsonReply(who, text) {
   text = String(text);
   const fenced = [...text.matchAll(/```(?:json)?[ \t]*\r?\n([\s\S]*?)```/gi)].map((m) => m[1].trim()).filter((b) => b.startsWith('{'));
@@ -213,7 +222,7 @@ export class AnthropicModel {
       const body = await res.json();
       if (body.usage) this.lastUsage = { input_tokens: body.usage.input_tokens || 0, output_tokens: body.usage.output_tokens || 0 };
       if (body.stop_reason === 'max_tokens') throw new CutOffError(task, limit, { output_tokens: body.usage?.output_tokens, content_chars: (body.content || []).map((c) => c.text || '').join('').length });
-      return parseJsonReply('anthropic', (body.content || []).map((c) => c.text || '').join(''));
+      return readReply(task, 'anthropic', (body.content || []).map((c) => c.text || '').join(''));
     } finally {
       agent.close().catch(() => {});
     }
@@ -288,7 +297,7 @@ export class OpenAICompatibleModel {
       if (body.choices?.[0]?.finish_reason === 'length') {
         throw new CutOffError(task, limit, { completion_tokens: body.usage?.completion_tokens, reasoning_tokens: body.usage?.completion_tokens_details?.reasoning_tokens, content_chars: String(body.choices[0].message?.content ?? '').length });
       }
-      return parseJsonReply('model server', body.choices?.[0]?.message?.content ?? '');
+      return readReply(task, 'model server', body.choices?.[0]?.message?.content ?? '');
     } finally {
       agent.close().catch(() => {});
     }
