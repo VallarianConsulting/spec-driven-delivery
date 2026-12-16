@@ -18,6 +18,7 @@
 // plan); 2 usage; 3 later-stage verb; 4 a model step was skipped (no model
 // configured); 5 plan or stack handed to a human (blocker, open question, cap).
 import { draftArch, graphText } from '../dashboard/arch.mjs';
+import { recordVersion, undo as undoTo, versionsText } from './versions.mjs';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,7 +46,7 @@ function saveState(dir, state) {
 }
 
 const BOOL_FLAGS = ['redraft'];
-const VALUE_FLAGS = ['mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
+const VALUE_FLAGS = ['to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
 
 function parse(argv) {
   const pos = [];
@@ -144,6 +145,7 @@ export async function main(argv, opts = {}) {
         const { dir, name } = createSpecDir(root, idea);
         saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
         await redraw(dir, 'start'); // FR-713: the graph exists from the first message
+        recordVersion(dir, { by: forcedBy ? 'agent' : 'human', trigger: 'start' }); // FR-716
         out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
         return await main(['next', '--spec', dir], opts);
       }
@@ -209,6 +211,7 @@ export async function main(argv, opts = {}) {
         }
         saveState(dir, after);
         await redraw(dir, qid); // FR-714: any answer, from any surface, redraws the graph
+        recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
         const reopened = after.reopened.slice(before.reopened.length);
         if (reopened.length) out(`Reopened by this answer (answer them again): ${reopened.map((r) => r.qid).join(', ')}`);
@@ -343,6 +346,24 @@ export async function main(argv, opts = {}) {
         return 2;
       }
 
+      case 'versions': {
+        out(versionsText(dirOf()));
+        return 0;
+      }
+
+      case 'undo': {
+        const dir = dirOf();
+        // An agent may not roll back a person's work unless the spec runs in agent mode (FR-652, FR-717).
+        const st = loadState(dir);
+        const no = agentRefusal(st, 'undo', actor);
+        if (no) return refuse(dir, st, 'undo', no);
+        try {
+          const v = undoTo(dir, { to: flags.to ?? null, by: actor, save: (x) => saveState(dir, x) });
+          out(`Back to version ${v.trigger.replace('undo to ', '')}, saved as version ${v.n}.`);
+          return 0;
+        } catch (e) { err(`spec undo: ${e.message}`); return 1; }
+      }
+
       case 'graph': {
         out(graphText(dirOf()));
         return 0;
@@ -366,7 +387,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|graph|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|graph|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {

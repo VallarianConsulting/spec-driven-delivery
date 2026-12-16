@@ -97,9 +97,11 @@
           el('label', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, { for: 'custom' }, 'D · custom (free text, or A+C)'), input),
         el('div', 'display: flex; gap: 8px; flex-wrap: wrap', null,
           el('button', `font-family: ${MONO}; font-size: 13px; font-weight: 700; padding: 11px 16px; border-radius: 8px; border: 0; background: #6FD3AE; color: #0B0E12; cursor: pointer; min-height: 44px`, { type: 'button', 'data-action': 'answer' }, 'answer ⏎'),
-          el('button', `font-family: ${MONO}; font-size: 13px; padding: 11px 16px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 44px`, { type: 'button', 'data-action': 'skip' }, 'skip')));
+          el('button', `font-family: ${MONO}; font-size: 13px; padding: 11px 16px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 44px`, { type: 'button', 'data-action': 'skip' }, 'skip'),
+          el('button', `font-family: ${MONO}; font-size: 13px; padding: 11px 16px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 44px`, { type: 'button', 'data-action': 'undo' }, 'undo')));
       sec.querySelector('[data-action="answer"]').addEventListener('click', submit);
       sec.querySelector('[data-action="skip"]').addEventListener('click', () => act('/api/skip', { qid: q.id }));
+      sec.querySelector('[data-action="undo"]').addEventListener('click', () => act('/api/undo', {}));
     } else {
       sec.append(
         el('div', `font-family: ${MONO}; font-size: 12px; color: #6FD3AE; letter-spacing: 0.04em`, { 'data-done': true }, 'ALL REQUIRED QUESTIONS ANSWERED'),

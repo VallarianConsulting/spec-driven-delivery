@@ -18,6 +18,7 @@ import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
 import { basename } from 'node:path';
 import { buildView } from './view.mjs';
+import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, 'public');
@@ -105,8 +106,16 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
       archNote = drafted.note;
       saveState(dir, drafted.state);
+      recordVersion(dir, { by: human, trigger: `answer ${qid}` }); // FR-716
       const item = nextItem(drafted.state);
       if (item.kind === 'question') await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
+      return view();
+    });
+  }
+
+  async function postUndo({ to = null }) {
+    return serial(async () => {
+      try { undoTo(dir, { to, by: human, save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: 400 }); }
       return view();
     });
   }
@@ -182,6 +191,13 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return undefined;
+      }
+      if (method === 'POST' && p === '/api/undo') {
+        if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        const body = await readBody(req);
+        if (body.to !== undefined && body.to !== null && !Number.isInteger(body.to)) return fail(res, 400, 'to must be a version number');
+        return send(res, 200, await postUndo(body));
       }
       if (method === 'POST' && (p === '/api/answer' || p === '/api/skip')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');

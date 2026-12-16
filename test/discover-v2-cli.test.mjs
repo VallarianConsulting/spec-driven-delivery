@@ -35,7 +35,7 @@ describe('spec CLI (FR-614)', () => {
     const r = await spec(['start', IDEA, '--mode', 'human']);
     expect(r.code).toBe(0);
     expect(readdirSync(join(root, 'specs'))[0]).toMatch(/^001-add-a-refund-button/);
-    expect(readdirSync(specDir()).sort()).toEqual(['question-log.md', 'spec.md', 'state.json']);
+    expect(readdirSync(specDir()).sort()).toEqual(['question-log.md', 'spec.md', 'state.json', 'versions']);
     expect(r.text).toMatch(/\[fullScope\]/);
     expect(r.text).toMatch(/Recommended because/);
     expect(r.text).toMatch(/D\) Custom/);
