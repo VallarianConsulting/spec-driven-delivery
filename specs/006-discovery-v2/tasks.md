@@ -114,4 +114,4 @@
 - [x] T-707 (FR-726, FR-727, FR-728, FR-729, FR-730) review suggestions, one-pass reviews, reviews menu, the Done button (approve + plan, no stack loop): src/discover/reviews.mjs, src/discover/spec-cli.mjs, src/discover/v2.mjs, src/discover/model.mjs, src/connector/server.mjs, src/dashboard/server.mjs, src/dashboard/view.mjs, src/dashboard/public/app.js; test/reviews-done.test.mjs, red first.
 - [x] T-708 (FR-731) answer_mode lead: routeFor returns lead (no self-answer), agent answers with a reason on person-owned questions, CLI --reason, connector spec_answer reason: src/discover/v2.mjs, src/discover/spec-cli.mjs, src/connector/server.mjs; test/lead-mode.test.mjs, red first.
 - [x] T-709 (FR-732) dashboard public_origin + port: src/dashboard/server.mjs; test/dashboard-public-origin.test.mjs, red first.
-- [x] T-710 (FR-733) coverage fills sections in lead/agent mode, plain text, accumulates: src/discover/ai-question.mjs; test/lead-mode.test.mjs (2 new), red first.
+- [x] T-710 (FR-733) coverage fills sections in lead/agent mode, plain text, accumulates without reopening dependents: src/discover/ai-question.mjs; test/lead-mode.test.mjs (3 new), red first.
