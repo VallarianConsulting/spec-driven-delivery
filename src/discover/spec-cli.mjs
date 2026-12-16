@@ -48,7 +48,7 @@ function saveState(dir, state) {
   return next;
 }
 
-const BOOL_FLAGS = ['show', 'redraft'];
+const BOOL_FLAGS = ['push', 'show', 'redraft'];
 const VALUE_FLAGS = ['to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
 
 function parse(argv) {
@@ -474,6 +474,7 @@ export async function main(argv, opts = {}) {
         recordVersion(dir, { by: who, trigger: 'plan' });
         const { writeReport } = await import('./report.mjs');
         await writeReport(loadState(dir), dir); // FR-741
+        { const { buildTickets, writeTicketFiles } = await import('./tickets.mjs'); const ts = buildTickets(loadState(dir), dir); if (ts) writeTicketFiles(ts, dir); } // FR-742: files only; a tracker push is an explicit spec tickets --push
         out(`Done. Approved by ${r.state.approvedBy}. The build plan is in plan.md, plan.json and diagram.mmd; the report (graph, stack, build prompt) is in report/.`);
         const left = (loadState(dir).reviews?.suggested || []);
         if (left.length) out(`Reviews still suggested (optional): ${left.map((x) => x.kind).join(', ')}`);
@@ -485,6 +486,22 @@ export async function main(argv, opts = {}) {
         const { writeReport } = await import('./report.mjs');
         const files = await writeReport(loadState(dir), dir);
         out(`Report written to ${dir.split(/[\\/]/).pop()}/report/: ${files.join(', ')}`);
+        return 0;
+      }
+
+      case 'tickets': { // FR-742: the epic and its tickets from the plan; --push creates them in config.tracker
+        const dir = dirOf();
+        const { buildTickets, writeTicketFiles, pushTickets, trackerClient } = await import('./tickets.mjs');
+        const ts = buildTickets(loadState(dir), dir);
+        if (!ts) { err('no plan yet: tickets come from the plan Done writes (spec done, or spec plan)'); return 4; }
+        const n = writeTicketFiles(ts, dir);
+        if (!flags.push) { out(`Wrote ${n} ticket file(s) (1 epic + ${ts.tickets.length}) to report/tickets/. Nothing was created in a tracker: add --push to do that.`); return 0; }
+        let client;
+        const runCmd = async (cmd, args) => { const { execFile } = await import('node:child_process'); return new Promise((ok, bad) => execFile(cmd, args, { cwd, env, maxBuffer: 1 << 20 }, (e, so, se) => (e ? bad(new Error(`${cmd} failed: ${String(se || e.message).trim()}`)) : ok(String(so))))); };
+        try { client = opts.trackerClient || trackerClient(config().tracker, { env, run: runCmd }); } catch (e) { err(`spec tickets --push: ${e.message}`); return 2; }
+        if (!client) { err('spec tickets --push: no tracker set (spec.config.json tracker: {"kind":"github","repo":"owner/name"} or {"kind":"linear","team":"<id>"})'); return 2; }
+        const made = await pushTickets(ts, dir, client);
+        out(`Created in the tracker: epic ${made.EPIC} with ${ts.tickets.length} ticket(s). Ids are in report/tickets.json; a rerun creates nothing twice.`);
         return 0;
       }
 
@@ -530,7 +547,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {
