@@ -913,7 +913,9 @@ export function approvalBlockers(state) {
   }
   for (const q of v2Questions(state)) {
     const m = state.meta[q.id];
-    if (m?.by === 'agent' && q.owner === 'human' && state.answerMode !== 'agent') blockers.push(`${q.id} is a human-owned question answered by an agent: a human must answer it`);
+    // FR-743: in lead mode the lead agent answers person-owned questions by design (FR-731); the named person who
+    // presses Done ratifies them (approve() records it), so they are not blockers there.
+    if (m?.by === 'agent' && q.owner === 'human' && state.answerMode !== 'agent' && state.answerMode !== 'lead') blockers.push(`${q.id} is a human-owned question answered by an agent: a human must answer it`);
   }
   blockers.push(...stepBlockers(state));
   if (state.stack?.blocker) blockers.push(`stack challenge: ${state.stack.blocker.message}`);
@@ -933,7 +935,8 @@ export function approve(state, by, { date = new Date().toISOString().slice(0, 10
   if (!who) blockers.unshift('approval needs the name of the human approving it');
   else if (/^(agent|ai|claude|model|bot)$/i.test(who) && state.answerMode !== 'agent') blockers.unshift(`the agent may not approve unless answer_mode is agent (it is ${state.answerMode}): a named human approves`);
   if (blockers.length) return { approved: false, blockers, state };
-  const next = { ...state, approved: true, approvedBy: who, approvedOn: date, log: [...state.log, { ev: 'approved', by: who, date }] };
+  const ratified = state.answerMode === 'lead' ? v2Questions(state).filter((q) => q.owner === 'human' && state.meta[q.id]?.by === 'agent').map((q) => q.id) : [];
+  const next = { ...state, approved: true, approvedBy: who, approvedOn: date, ...(ratified.length ? { ratifiedBy: who, ratified } : {}), log: [...state.log, { ev: 'approved', by: who, date, ...(ratified.length ? { ratified: ratified.length } : {}) }] };
   const gate = checkApproval(next);
   if (!gate.approved) return { approved: false, blockers: [gate.reason], state };
   return { approved: true, blockers: [], state: next };

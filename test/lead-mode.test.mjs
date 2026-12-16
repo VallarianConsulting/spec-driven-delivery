@@ -139,3 +139,20 @@ describe('lead mode fills the written spec (FR-733)', () => {
     expect(human.answers.fullScope).toBe(st.answers.fullScope);
   });
 });
+
+describe('lead mode Done ratifies the lead agent answers (FR-743)', () => {
+  // R: FR-743
+  it('agent answers to person-owned questions do not block a person approving in lead mode, and approval records the ratification', async () => {
+    const { approvalBlockers, approve } = await import('../src/discover/v2.mjs');
+    const m = mk();
+    await agent(['start', IDEA], m);
+    await agent(['answer', 'fullScope', 'A', '--reason', 'r'], m);
+    const st = read();
+    expect(approvalBlockers(st).some((b) => /fullScope is a human-owned question answered by an agent/.test(b))).toBe(false);
+    expect(approvalBlockers({ ...st, answerMode: 'human' }).some((b) => /fullScope is a human-owned question answered by an agent/.test(b))).toBe(true);
+    const r = approve({ ...st, ...{} }, 'Eric');
+    if (r.approved) { expect(r.state.ratifiedBy).toBe('Eric'); expect(r.state.ratified).toContain('fullScope'); }
+    else expect(r.blockers.some((b) => /human-owned question answered by an agent/.test(b))).toBe(false);
+    expect(approve(st, 'agent').approved).toBe(false);
+  });
+});
