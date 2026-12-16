@@ -201,3 +201,16 @@ describe('answering and animation', () => {
     expect(real.length).toBeGreaterThan(0);
   });
 });
+
+describe('quiet answer log (FR-734)', () => {
+  // R: FR-734
+  it('shows one closed line per round, with the full answer only after a tap', async () => {
+    const rounds = await page.$$eval('[data-role="log"] details[data-round]', (ds) => ds.map((d) => ({ open: d.open, summary: d.querySelector('summary').textContent })));
+    expect(rounds.length).toBeGreaterThan(0);
+    expect(rounds.every((r) => !r.open && /^Round \d+ answered/.test(r.summary))).toBe(true);
+    const first = page.locator('[data-role="log"] details[data-round]').first();
+    expect(await first.locator('div').first().isVisible()).toBe(false);
+    await first.locator('summary').click();
+    expect(await first.locator('div').first().isVisible()).toBe(true);
+  });
+});
