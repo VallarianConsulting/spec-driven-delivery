@@ -171,6 +171,8 @@
           `Round ${n} answered · `, el('span', `color: ${l.by === 'agent' ? '#6FD3AE' : '#E6EAF0'}`, null, l.by)),
         el('div', 'padding: 4px 0 2px 14px; color: #E6EAF0; white-space: normal', null, `${l.qid} → ${l.choice}`,
           l.because ? el('div', 'color: #8B95A3', null, `because ${l.because}`) : null))),
+      el('div', '', { 'data-role': 'report' }, el('span', 'color: #8B95A3', null, 'report '),
+        ...[['architecture.svg', 'graph'], ['stack.md', 'stack'], ['build-prompt.md', 'build prompt']].flatMap(([f, t], i) => [i ? ' · ' : '', el('a', 'color: #6FD3AE', { href: `/api/report/${f}`, download: f }, t)])),
       v.open.length ? el('div', '', null, el('span', 'color: #E3A73B', null, 'open'), ` ${v.open.slice(0, 8).join(', ')}${v.open.length > 8 ? ` +${v.open.length - 8}` : ''}`) : null));
     const old = root.querySelector('section[aria-label="Questions"]');
     const focusedId = document.activeElement && ['custom', 'chat'].includes(document.activeElement.id) ? document.activeElement.id : null;
