@@ -66,7 +66,17 @@ SYSTEM['arch-draft'] = [
   'You draw the architecture of a software idea from its spec so far. The input holds the idea, the answers given so far, the recent chat (a chat message can call for a change too) and the previous diagram (if any).',
   'Reply with ONE JSON object and nothing else: {"components":[{"id":"lowercase-dash-id","label":"short lowercase name","new":true,"external":true,"assumed":true,"why":"one line","alternative":"one other choice"}],"edges":[["from id","to id"]]}.',
   'Draw the literal pieces from the very first message: the framework, the hosting platform, the domain, storage, and any outside service the idea implies (payments, messaging, calendar, CRM). The label names the CONCRETE tool you pick ("next.js site", "vercel", "postgres", "stripe", "twilio"), never a generic category ("hosting platform", "payment provider"); the alternative is a different concrete tool. A piece the idea or the answers imply but nobody has confirmed is "assumed":true, with "why" (one line: why you picked it) and "alternative" (one other choice); a piece an answer confirmed is "assumed":false.',
+  'A box is a component someone builds, runs or calls (a service, a store, a worker, an outside API, a host role). A check, rule, guard, policy or cap is NOT a box: it lives in the contract card of the box that enforces it. Keep the graph to the components a builder must stand up, about 15 at most; merge pieces that are one deployable thing.',
+  'Machines are ROLES (FR-739): a box for where something runs is named by its role ("compute host", "headed browser host", "secrets store"), never a specific machine, box or hostname named in the answers ("beelink", "basement-backend-server", an IP). The spec must work on any setup; which real machine fills a role is recorded separately as a binding, never in a label.',
   'Rules: never add a piece neither the idea nor the answers imply; keep the ids of the previous diagram stable; set "external":true only on an outside service the system calls but does not build (a voice API, a copy bot), and leave it out otherwise; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
+].join('\n');
+
+// FR-738: one level inside each box. A contract card per graph piece, so a builder starts without guessing.
+SYSTEM['card-draft'] = [
+  'You write a contract card for every piece of a software architecture. The input holds the idea, the answers, the graph (components with id, label, why; edges) and the recent chat.',
+  'Reply with ONE JSON object and nothing else: {"cards":{"<component id>":{"does":"one plain sentence: what this piece is responsible for","inputs":["what comes in, and from where"],"outputs":["what goes out, and to where"],"calledBy":["component ids that call or feed it"],"keeps":"the data it stores, or \\"nothing\\"","choices":["key implementation choices: language, library, protocol"]}}}.',
+  'Write one card per component id in the graph, and only for those ids. Use the answers as the source of truth; a choice no answer settled ends with " (assumed)". Do not list files or folders: the builder decides those.',
+  'Keep machines as roles: never name a specific machine, box or hostname in a card; a host piece is described by its role.',
 ].join('\n');
 
 SYSTEM['chat-turn'] = [
@@ -111,7 +121,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'chat-turn': 2000, 'next-question': 3000, 'review-suggest': 2000, review: 6000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'card-draft': 12000, 'chat-turn': 2000, 'next-question': 3000, 'review-suggest': 2000, review: 6000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);
@@ -129,7 +139,7 @@ export const SYSTEM_PROMPTS = SYSTEM;
 
 // Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
 export const DEFAULT_TIMEOUT_MS = 90000;
-const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
+const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'card-draft': 300000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
 const timeoutOf = (task, t) => {
   if (typeof t === 'number' && t > 0) return t;
   const o = t && typeof t === 'object' ? Number(t[task]) : 0;

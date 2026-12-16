@@ -77,7 +77,9 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
 
   async function view() {
     const state = loadState(dir);
-    const a = archView(dir, { hasModel: !!model, note: archNote });
+    const a0 = archView(dir, { hasModel: !!model, note: archNote });
+    // FR-738/740: each box carries its contract card and the machine bound to its role, for tap-to-open.
+    const a = { ...a0, components: a0.components.map((c) => ({ ...c, card: state.cards?.byId?.[c.id] || null, where: state.bindings?.[c.id] || null })) };
     const key = JSON.stringify([a.components.map((c) => [c.id, c.label]), a.edges]);
     if (!layoutCache.has(key)) { layoutCache.clear(); layoutCache.set(key, await layoutDiagram(a)); }
     a.layout = layoutCache.get(key);
