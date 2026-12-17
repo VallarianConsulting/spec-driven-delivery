@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { runFixture, checkApproval, createInterview, askNext, answer } from '../src/discover/engine.mjs';
+import { garbleOf } from '../src/discover/plain.mjs';
 
 const loadFixture = (name) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -13,6 +14,20 @@ describe('discovery agent — fixture to spec (FR-101)', () => {
     // Behavior-verb framing ("When <trigger>, the system <does>"), not an
     // implementation noun. A noun-framed spec lets a no-op satisfy it.
     expect(result.spec).toMatch(/When .+ the system /);
+
+    // VAL-1464 follow-up: the shape check above was SUFFICIENT-LOOKING but not
+    // sufficient. This fixture's spec used to read "the system When the nightly
+    // extraction run finishes, the system emails..." and still satisfied it,
+    // because the regex only checks that "the system" appears. Every generated
+    // requirement line is now also checked against the garble guard, so this test
+    // fails on a garble rather than merely on a missing shape.
+    const frLines = result.spec.match(/- \*\*FR-\d+\*\*: .*/g) || [];
+    expect(frLines.length).toBeGreaterThan(0);
+    for (const line of frLines) expect(garbleOf(line), line).toBeNull();
+    // At least one must be a REAL sentence. The guard turns an unclassifiable
+    // answer into a question, and a question has no garble either — so without
+    // this, "no garble" passes even if the tool gave up on every requirement.
+    expect(frLines.filter((l) => !/needs one plain sentence/.test(l) && /When .+ the system .+\.$/.test(l)).length).toBeGreaterThan(0);
 
     // Every field of the Build form is present, in order.
     const sections = [
