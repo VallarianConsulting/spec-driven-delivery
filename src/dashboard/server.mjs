@@ -66,7 +66,7 @@ function readRegular(file) {
   } finally { closeSync(fd); }
 }
 
-export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, rotateToken = false } = {}) {
+export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, trackerOptions = {}, rotateToken = false } = {}) {
   // Spec 009 FR-902: the dashboard checks its settings the same way the CLI does: the file is read by the one loader
   // when none is passed, and a passed object is validated, so a wrong key stops it before it binds anything.
   let config;
@@ -142,7 +142,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       const ids = pairs.map((x) => x[1]);
       let m;
       if (trackerStates) m = await trackerStates(t, ids);
-      else { const c = trackerClient(t, { env }); if (!c.states) throw new Error('this tracker cannot report states'); m = await c.states(ids); }
+      else { const c = trackerClient(t, { env, store: new ConnectionStore({ root: realRoot, env }), ...trackerOptions }); if (!c.states) throw new Error('this tracker cannot report states'); m = await c.states(ids); }
       return new Map(pairs.filter(([, tid]) => m.has(tid)).map(([id, tid]) => [id, m.get(tid)]));
     };
   }
