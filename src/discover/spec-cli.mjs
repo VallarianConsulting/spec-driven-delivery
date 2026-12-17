@@ -223,7 +223,10 @@ export async function main(argv, opts = {}) {
     }
   };
   const nameForAct = () => (actor === 'agent' ? null : (flags.as || (flags.by && !['human', 'agent'].includes(flags.by) ? flags.by : null) || config().human_name || null));
-  if (!loaded.ok && verb !== 'config' && verb !== 'connect') { err(loaded.error); return 2; }
+  if (!loaded.ok && verb !== 'config' && verb !== 'connect') { err(`${loaded.error}\nTo work without this file for now, run with SPEC_SAFE_MODE=1: the built-in defaults, with a person answering.`); return 2; }
+  // Spec 009 FR-960, FR-962: safe mode ignores spec.config.json for every command and logs each start in connections.log.
+  const safe = !!loaded.safeMode;
+  if (safe && verb !== undefined) new ConnectionStore({ root, env, uid: (opts.connect || {}).uid }).appendLog('safe-mode start', `spec ${verb}`);
   try {
     const what = verb ? changing() : null;
     if (what) {
@@ -236,7 +239,7 @@ export async function main(argv, opts = {}) {
         // verb through the MCP connector (forcedBy) is refused before anything is read or changed.
         if (forcedBy) { err('spec connect: connections are managed by a person at a terminal, not through the connector'); return 1; }
         const sub = rest[0];
-        const store = new ConnectionStore({ root, env });
+        const store = new ConnectionStore({ root, env, uid: (opts.connect || {}).uid });
         if (sub === 'status') { out(statusText(connectionStatuses(store))); return 0; }
         if (sub === 'linear') {
           // Spec 009 FR-930, FR-931: connect through the shared Linear app. `opts.connect` is how the tests stand in for the browser and Linear.
@@ -275,17 +278,18 @@ export async function main(argv, opts = {}) {
           // Spec 009 FR-940: tell the service to revoke, then delete the stored copy even if it could not be told.
           const co = opts.connect || {};
           if (rest[1] === 'linear') {
-            try { const r = await revokeLinear(store, { fetch: co.fetch, endpoints: co.endpoints }); out(r.message); return 0; } catch (e) { err(`spec connect revoke: ${e.message}`); return e.exit || 1; }
+            try { store.assertOwned(); const r = await revokeLinear(store, { fetch: co.fetch, endpoints: co.endpoints }); store.appendLog('revoke', 'linear'); out(r.message); return 0; } catch (e) { err(`spec connect revoke: ${e.message}`); return e.exit || 1; }
           }
-          if (rest[1] === 'github') { out(revokeGitHub(store).message); return 0; }
+          if (rest[1] === 'github') { try { store.assertOwned(); } catch (e) { err(`spec connect revoke: ${e.message}`); return 2; } const r = revokeGitHub(store); store.appendLog('revoke', 'github'); out(r.message); return 0; }
           err('usage: spec connect revoke <linear|github>'); return 2;
         }
         if (sub === 'reset') {
           // Spec 009 FR-960: deletes the stored connection and its key. Local only: no network, no valid spec.config.json needed.
           const what = rest[1];
-          if (what === 'all') store.removeAll();
-          else if (what === 'linear' || what === 'github') store.remove(what);
-          else { err('usage: spec connect reset <linear|github|all>'); return 2; }
+          if (!['all', 'linear', 'github'].includes(what)) { err('usage: spec connect reset <linear|github|all>'); return 2; }
+          try { store.assertOwned(); } catch (e) { err(`spec connect reset: ${e.message}`); return 2; }
+          if (what === 'all') store.removeAll(); else store.remove(what);
+          store.appendLog('reset', what);
           out(what === 'all' ? 'Deleted every stored connection and the connection key on this machine.' : `Deleted the stored ${what} connection on this machine.`);
           return 0;
         }
@@ -338,7 +342,7 @@ export async function main(argv, opts = {}) {
       case 'start': {
         const idea = rest.join(' ').trim();
         if (!idea) { err('usage: spec start "<idea>"'); return 2; }
-        const answerMode = forcedBy ? (configMode() || 'human') : (flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human');
+        const answerMode = safe ? 'human' : forcedBy ? (configMode() || 'human') : (flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human');
         if (!['human', 'evidence', 'agent', 'lead'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence, agent or lead`); return 2; }
         const packText = !forcedBy && flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
         if (flags.stakes !== undefined) { // answers the first question ("What is at stake?") up front
@@ -359,7 +363,7 @@ export async function main(argv, opts = {}) {
       case 'next': {
         const dir = dirOf();
         let state = loadState(dir);
-        if (state.answerMode !== 'human') {
+        if (state.answerMode !== 'human' && !safe) {
           const { model: m, note } = model();
           const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(), save: (st) => saveState(dir, st), remoteVerifier });
           state = r.state;

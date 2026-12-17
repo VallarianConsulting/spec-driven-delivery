@@ -56,7 +56,8 @@ describe('spec config check (FR-913)', () => {
     expect(r.text).toContain('2 problems');
     expect(r.text).toMatch(/Did you mean "max_cost_usd"/);
     const other = await cli(['status']);
-    expect(other.text).toBe(r.text);
+    expect(other.text.startsWith(r.text)).toBe(true); // every command gives the same message (plus how to get by with SPEC_SAFE_MODE=1)
+    expect(other.text).toMatch(/SPEC_SAFE_MODE=1/);
   });
 
   it('on a file that is not JSON exits 2 and names the line and column', async () => {

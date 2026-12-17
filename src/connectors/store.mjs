@@ -7,7 +7,7 @@
 // is the stronger choice.
 import * as nodeFs from 'node:fs';
 import { join, dirname } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { createHash, createCipheriv, createDecipheriv, randomBytes, hkdfSync } from 'node:crypto';
 
 const { constants: C } = nodeFs;
@@ -156,6 +156,30 @@ export class ConnectionStore {
   remove(service) {
     for (const f of [`${service}.enc`]) { try { this.io.unlinkSync(this.file(f)); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
     if (!SERVICES.some((s) => this.exists(s))) { try { this.io.unlinkSync(this.file('key')); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+  }
+
+  /**
+   * FR-961: the operator path is authorized only by owning the operating-system account that owns the state folder. A folder
+   * that is missing is fine (nothing to reset); one owned by another account is refused, and nothing in spec.config.json can
+   * change that.
+   */
+  assertOwned() {
+    let st;
+    try { st = this.io.lstatSync(this.dir); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    if (st.isSymbolicLink() || !st.isDirectory()) throw new StoreError(`the connection folder ${this.dir} is not a plain folder: remove it by hand`, 'UNSAFE');
+    if (this.uid !== null && st.uid !== this.uid) throw new StoreError(`the connection folder ${this.dir} belongs to another account: only that account can reset or revoke it`, 'NOT_OWNER');
+  }
+
+  /** FR-962: one line per reset, revoke and safe-mode start in connections.log: the time, the operating-system user, what was done. Never a secret. */
+  appendLog(action, detail = '') {
+    try {
+      this.ensureDir();
+      const user = (() => { try { return userInfo().username; } catch { return String(this.uid ?? 'unknown'); } })();
+      const clean = (x) => String(x).replace(/[\r\n]+/g, ' ').slice(0, 200);
+      const fd = this.io.openSync(this.file('connections.log'), C.O_WRONLY | C.O_CREAT | C.O_APPEND | C.O_NOFOLLOW, 0o600);
+      try { this.io.writeSync(fd, `${new Date(this.now()).toISOString()} user=${clean(user)} ${clean(action)}${detail ? ` ${clean(detail)}` : ''}\n`); } finally { this.io.closeSync(fd); }
+      return true;
+    } catch { return false; } // a log that cannot be written never stops the operator's way in
   }
 
   /** Delete every stored connection and the key file. */
