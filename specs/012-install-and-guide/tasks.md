@@ -33,4 +33,4 @@
 
 ## Lane E: acceptance
 
-- [ ] T-1240 (FR-1226) the acceptance run by a person who did not write the tool, from an empty folder to tickets pushed into an existing epic, recorded verbatim with every stop, and a stand-in replay of the same steps: docs/GUIDE-PROOF.md; test/guide-acceptance.test.mjs, red first.
+- [x] T-1240 (FR-1226) the acceptance run by a person who did not write the tool, from an empty folder to tickets pushed into an existing epic, recorded verbatim with every stop, and a stand-in replay of the same steps: docs/GUIDE-PROOF.md; test/guide-acceptance.test.mjs, red first.
