@@ -67,14 +67,14 @@ function saveState(dir, state) {
 
 const sessionOptsOf = (co = {}) => Object.fromEntries(['now', 'sleep', 'retries', 'backoffMs', 'lockWaitMs'].filter((k) => co[k] !== undefined).map((k) => [k, co[k]]));
 
-const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset';
+export const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discard-edits] [--connections]|start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset|auth allow|remove|list|sessions|revoke|link|reset|status';
 
 // `no-open` was never in either list: it was silently dropped into the positionals,
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
 // `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
 // so the flag is parsed rather than smuggled.
-const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link'];
-const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
+export const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link', 'yes', 'dry-run', 'discard-edits', 'connections', 'rotate-token'];
+export const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
 
 function parse(argv) {
   const pos = [];
@@ -97,7 +97,7 @@ function parse(argv) {
 }
 
 export async function main(argv, opts = {}) {
-  const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null, exit = (c) => process.exit(c) } = opts;
+  const { checkExec = undefined, nodeVersion = undefined, cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null, exit = (c) => process.exit(c) } = opts;
   // A bad flag is answered, not thrown: an uncaught parse error surfaces as a
   // rejected promise, which is a crash rather than a message an operator can read.
   let pos;
@@ -223,7 +223,7 @@ export async function main(argv, opts = {}) {
     }
   };
   const nameForAct = () => (actor === 'agent' ? null : (flags.as || (flags.by && !['human', 'agent'].includes(flags.by) ? flags.by : null) || config().human_name || null));
-  if (!loaded.ok && verb !== 'config' && verb !== 'connect') { err(`${loaded.error}\nTo work without this file for now, run with SPEC_SAFE_MODE=1: the built-in defaults, with a person answering.`); return 2; }
+  if (!loaded.ok && verb !== 'config' && verb !== 'connect' && verb !== 'doctor' && verb !== 'uninstall' && verb !== 'auth') { err(`${loaded.error}\nTo work without this file for now, run with SPEC_SAFE_MODE=1: the built-in defaults, with a person answering.`); return 2; }
   // Spec 009 FR-960, FR-962: safe mode ignores spec.config.json for every command and logs each start in connections.log.
   const safe = !!loaded.safeMode;
   if (safe && verb !== undefined) new ConnectionStore({ root, env, uid: (opts.connect || {}).uid }).appendLog('safe-mode start', `spec ${verb}`);
@@ -295,6 +295,31 @@ export async function main(argv, opts = {}) {
         }
         err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
         return 2;
+      }
+
+      case 'doctor': {
+        // Spec 012 FR-1212: the install's checks again, plus the record of what it wrote. Read only, offline, and it runs on a broken settings file because that is one of the things it checks.
+        const { runDoctor, formatCheck } = await import('../../kit/checks.mjs');
+        const { kitFiles } = await import('../../kit/install.mjs');
+        const results = await runDoctor({ cwd: root, dests: kitFiles(), exec: checkExec, nodeVersion });
+        for (const r of results) out(formatCheck(r));
+        const bad = results.filter((r) => !r.ok).length;
+        out(bad ? `${bad} problem${bad === 1 ? '' : 's'} found. Doctor changed nothing.` : 'Everything checked is in order. Doctor changed nothing.');
+        return bad ? 2 : 0;
+      }
+
+      case 'auth': {
+        // Spec 013 FR-1265..FR-1270: the operator's controls over who may sign in. Offline, and it runs on a broken settings file (the gate above lets it through).
+        const { runAuth } = await import('../auth/cli.mjs');
+        return runAuth({ rest, root, env, loaded, forcedBy, byAgent: flags.by === 'agent', out, err, now: opts.now, uid: (opts.auth || {}).uid });
+      }
+
+      case 'uninstall': {
+        // Spec 012 FR-1214..FR-1218: it deletes files, so a person at a terminal runs it, never an agent through the connector.
+        if (forcedBy) { err('spec uninstall: removing the install is done by a person at a terminal, not through the connector'); return 1; }
+        const { uninstall } = await import('../../kit/uninstall.mjs');
+        const ask = opts.ask || (process.stdin.isTTY ? async (q) => { const { createInterface } = await import('node:readline/promises'); const rl = createInterface({ input: process.stdin, output: process.stdout }); try { return await rl.question(q); } finally { rl.close(); } } : null);
+        return uninstall({ cwd: root, yes: !!flags.yes, dryRun: !!flags['dry-run'], discardEdits: !!flags['discard-edits'], connections: !!flags.connections, hooks: opts.uninstallHooks || {}, store: new ConnectionStore({ root, env, uid: (opts.connect || {}).uid }), ask, exec: checkExec, out, err });
       }
 
       case 'config': {
@@ -834,11 +859,12 @@ export async function main(argv, opts = {}) {
         const dir = dirOf();
         const { startDashboard } = await import('../dashboard/server.mjs');
         const { model: m } = model();
-        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs, rotateToken: argv.includes('--rotate-token'), onIdle: () => { out('Dashboard idle; exiting.'); exit(0); } });
+        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs, rotateToken: argv.includes('--rotate-token'), notice: out, auth: opts.dashAuth || {}, onIdle: () => { out('Dashboard idle; exiting.'); exit(0); } });
         if (onServer) onServer(d);
         if (argv.includes('--rotate-token')) out('Dashboard token rotated: every old link and bookmark stops working.');
         out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);
         out(`All specs: ${d.url.replace('/?t=', '/library?t=')}`);
+        if (d.publicPort !== d.port) out(`Public address (people sign in; it never takes the token): ${config().dashboard.public_origin}, served on 127.0.0.1:${d.publicPort} for your proxy to point at. The link above is a separate port that only this machine can reach.`);
         out(`Bound to 127.0.0.1 only; the token in the URL is required. Answering as ${flags.as || config().human_name || '(nobody: pass --as <name> or set human_name to answer)'}. Ctrl+C stops it.`);
         if (!pos.includes('--no-open') && !argv.includes('--no-open')) {
           const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';

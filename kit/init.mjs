@@ -2,11 +2,12 @@
 // Install kit (spec 006 FR-644..646): `init` in a
 // team's own repo. Writes plain files and assumes nothing else exists: no app,
 // no hosts, no keys. Existing files are kept unless --force.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, lstatSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { jsonSchema } from '../src/config/definition.mjs';
 import { settingsDoc } from '../src/config/doc.mjs';
+import { isLink, escapes } from './guard.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), 'templates');
 
@@ -26,29 +27,47 @@ const MAP = {
 // so a new install always carries the version that matches the tool it installed.
 const GENERATED = { 'spec.config.schema.json': jsonSchema, 'docs/SETTINGS.md': settingsDoc };
 
-const isLink = (p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
-// true when the nearest existing ancestor of dir resolves outside cwd (a symlinked directory)
-function escapes(cwd, dir) {
-  let probe = dir;
-  while (!existsSync(probe)) { const up = dirname(probe); if (up === probe) return false; probe = up; }
-  const base = realpathSync(cwd);
-  const real = realpathSync(probe);
-  return real !== base && !real.startsWith(base + sep);
+// `extra` (spec 012): more files for the same writer, as [dest, make] pairs. `init` run directly passes none, so it does what it always did.
+const sourcesOf = (extra = []) => [...Object.entries(MAP).map(([src, dest]) => [dest, () => readFileSync(join(TEMPLATES, src))]), ...Object.entries(GENERATED).map(([dest, make]) => [dest, make]), ...extra];
+
+/** Where every kit file lands in the team's repo, relative to it. The installer's link check and its file list read this. */
+export const plannedFiles = (extra = []) => sourcesOf(extra).map(([dest]) => dest);
+
+// Why a file would not be written: it is a link, it sits under a linked directory, or it already exists.
+const blocked = (cwd, target, force) => {
+  if (isLink(target)) return 'symlink';
+  if (escapes(cwd, dirname(target))) return 'escapes';
+  if (existsSync(target) && !force) return 'exists';
+  return null;
+};
+
+/** What `init` would do, file by file, without writing anything (spec 012). A kept file that exists is `unchanged` when it equals the template and `edited` when it does not. */
+export function plan({ cwd = process.cwd(), force = false, extra = [] } = {}) {
+  return sourcesOf(extra).map(([dest, content]) => {
+    const target = resolve(cwd, dest);
+    const why = blocked(cwd, target, force);
+    if (!why) return { dest, action: 'write' };
+    if (why !== 'exists') return { dest, action: 'keep', reason: why };
+    let same = false;
+    try { same = Buffer.compare(readFileSync(target), Buffer.from(content())) === 0; } catch { /* unreadable: treat as edited */ }
+    return { dest, action: 'keep', reason: same ? 'unchanged' : 'edited' };
+  });
 }
 
-export function init({ cwd = process.cwd(), force = false } = {}) {
+export function init({ cwd = process.cwd(), force = false, extra = [] } = {}) {
   const written = [];
   const skipped = [];
-  const sources = [...Object.entries(MAP).map(([src, dest]) => [dest, () => readFileSync(join(TEMPLATES, src))]), ...Object.entries(GENERATED).map(([dest, make]) => [dest, make])];
-  for (const [dest, content] of sources) {
+  const reasons = {}; // additive (spec 012): why each skipped file was kept
+  for (const [dest, content] of sourcesOf(extra)) {
     const target = resolve(cwd, dest);
-    if (isLink(target) || (existsSync(target) && !force) || escapes(cwd, dirname(target))) { skipped.push(dest); continue; }
+    const why = blocked(cwd, target, force);
+    if (why) { skipped.push(dest); reasons[dest] = why; continue; }
     mkdirSync(dirname(target), { recursive: true });
-    if (escapes(cwd, dirname(target))) { skipped.push(dest); continue; }
+    if (escapes(cwd, dirname(target))) { skipped.push(dest); reasons[dest] = 'escapes'; continue; }
     writeFileSync(target, content());
     written.push(dest);
   }
-  return { written, skipped };
+  return { written, skipped, reasons };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

@@ -4,12 +4,15 @@
 // and Host check on every request, paths pinned inside the repo, and the human
 // identity comes from the server (--as or config), never from the request.
 import http from 'node:http';
-import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
-import { readFileSync, realpathSync, existsSync, watch, writeFileSync, openSync, closeSync, fstatSync, fchmodSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
-import { homedir } from 'node:os';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFileSync, realpathSync, existsSync, watch, openSync, closeSync, fstatSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { stateDir, readChecked, createPrivate } from '../auth/statefile.mjs';
+import { createDoor } from '../auth/door.mjs';
+import { cookieValue } from '../auth/sessions.mjs';
 import { loadState, saveState as saveStateFile, beginSpec } from '../discover/store.mjs';
 import { listLibrary, resolveSpecId } from '../discover/library.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from '../discover/lifecycle.mjs';
@@ -67,7 +70,7 @@ function readRegular(file) {
   } finally { closeSync(fd); }
 }
 
-export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, trackerOptions = {}, rotateToken = false } = {}) {
+export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, trackerOptions = {}, rotateToken = false, auth: authOpts = {}, notice = () => {} } = {}) {
   // Spec 009 FR-902: the dashboard checks its settings the same way the CLI does: the file is read by the one loader
   // when none is passed, and a passed object is validated, so a wrong key stops it before it binds anything.
   let config;
@@ -82,7 +85,12 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   const recorded = loadState(dir0).answerMode;
   if (recorded !== configured) throw new Error(`refused: this spec was recorded with answer_mode=${recorded} but config is answer_mode=${configured}`);
   const evidenceRoots = checkEvidenceRoots(realRoot, config.evidence_roots); // FR-692
-  const human = as || config.human_name || null;
+  // Who answers. On a local request it is --as or human_name, as ever; on a public request it is the signed-in person, and ONLY the session says
+  // who that is (spec 013 FR-1262): the request body is never read for a name. The person travels with the request, not in a variable shared by all.
+  const humanBase = as || config.human_name || null;
+  const actors = new AsyncLocalStorage();
+  const humanNow = () => { const st = actors.getStore(); return st && st.person ? st.person.name : humanBase; };
+  const displayNow = () => { const st = actors.getStore(); return st && st.person && st.person.display ? st.person.display : null; };
   const token = dashboardToken(realRoot, config.dashboard && config.dashboard.persist_token, env, rotateToken);
   const clients = new Set();
   const notifyAbout = (event, payload) => emit(makeNotifier({ root: realRoot, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
@@ -95,9 +103,28 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // FR-732: an optional https origin a private proxy (e.g. tailscale serve) fronts the loopback server with,
   // so a person can watch from a phone. The token is still required; only that exact origin is added.
   const pub = (() => { const o = config.dashboard && config.dashboard.public_origin; if (!o) return null; const u = new URL(o); if (u.protocol !== 'https:') throw new Error('dashboard.public_origin must be https'); return u; })();
-  const hostsOk = (p) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub ? [pub.host] : [])];
-  let boundPort = 0;
-  const originsOk = () => [`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`, ...(pub ? [pub.origin] : [])];
+  // Spec 013 FR-1271: the one weaker mode, for a private network where the token is already the control. Set by the operator in the
+  // environment, never by a file a pull request can edit.
+  const weakerToken = !!pub && env.SPEC_DASHBOARD_PUBLIC_TOKEN === '1';
+  // Spec 013 FR-1250/FR-1252: with a public origin (and not the weaker mode) a public request needs a session; with none, there is no door at all.
+  const door = pub ? createDoor({ publicDir: PUBLIC, pub, realRoot, env, config, notice, tokenOnPublic: weakerToken, ...authOpts }) : null;
+  // Spec 013 FR-1273, FR-1272: at start, say how to add the first person, or which sign-in file is damaged and the fix.
+  if (door) {
+    if (weakerToken) {
+      notice('WARNING: SPEC_DASHBOARD_PUBLIC_TOKEN=1 is set: the dashboard token opens the public address without a session, so anyone who has the token is the operator. Use it only on a private network where the token is already the control.');
+      door.log.append('weaker mode on', 'the token opens the public address without a session (SPEC_DASHBOARD_PUBLIC_TOKEN=1)');
+    }
+    const problem = door.stateProblem();
+    if (problem) notice(`Sign-in is closed to public requests: ${problem.message}`);
+    else if (door.access.isEmpty()) notice('Nobody can sign in yet: the access list is empty. Add the first person with: spec auth allow <github-login>');
+  }
+  // Audit M3: with a public origin there are TWO listeners. The public-facing one (the configured port, or the socket systemd hands over) is where a
+  // proxy points; it NEVER takes the token, whatever the Host, the peer or the headers (the operator's weaker mode aside). The token-bearing local
+  // path is served on a listener of its own, a random port on 127.0.0.1 only. With no public origin there is one listener, as there always was.
+  const hostsOk = (p, kind) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub && kind === 'public' ? [pub.host] : [])];
+  let boundPort = 0; // the public-facing listener when there is a public origin; the only one otherwise
+  let localPort = 0; // the loopback-only token listener when there is a public origin
+  const originsOk = (p, kind) => [`http://127.0.0.1:${p}`, `http://localhost:${p}`, ...(pub && kind === 'public' ? [pub.origin] : [])];
 
   const watchers = new Map(); // folder -> { w, timer }
   function ensureWatch(folder) {
@@ -124,7 +151,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     const rows = stackRows(dir, a);
     // the tech stack chosen for each box (the stack table row named like the box), shown when its sheet opens
     a.components = a.components.map((c) => ({ ...c, tech: (rows.find((r) => r.component === c.label) || {}).chosen || null }));
-    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows, ephemeral: { version, hasModel: !!model, closed: state.closed ? closeOut(dir, state) : null, archived: !!state.archived } });
+    return buildView({ root: realRoot, dir, state, config, human: humanNow(), arch: a, rows, ephemeral: { version, hasModel: !!model, closed: state.closed ? closeOut(dir, state) : null, archived: !!state.archived } });
   }
 
   // ---- Spec 008: the library and the close-out ----
@@ -166,12 +193,12 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (r.pending) pending = true;
       return r.value ? { ...s, tickets: { ...s.tickets, done: summarize(local, r.value).done } } : s;
     });
-    return { specs, counts: l.counts, human: human || null, pending };
+    return { specs, counts: l.counts, human: humanNow() || null, pending };
   }
   async function postLifecycle(dir, verb) {
     return serial(async () => {
       const st = loadState(dir);
-      const who = { by: 'human', name: human, at: new Date().toISOString() };
+      const who = { by: 'human', name: humanNow(), at: new Date().toISOString() };
       try {
         if (verb === 'reopen') {
           const r = reopenSpec(dir, who);
@@ -180,7 +207,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         }
         const next = { close: closeSpec, archive: archiveSpec, unarchive: unarchiveSpec }[verb];
         saveState(dir, verb === 'close' ? next(st, dir, who) : next(st, who));
-        recordVersion(dir, { by: human, trigger: verb === 'close' ? 'closed' : verb });
+        recordVersion(dir, { by: humanNow(), trigger: verb === 'close' ? 'closed' : verb });
       } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       return view(dir);
     });
@@ -188,7 +215,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // FR-789: "+ New spec" goes through the same start path as `spec start`, as the person the dashboard answers as.
   async function postNewSpec({ idea }) {
     return serial(async () => {
-      const b = beginSpec(realRoot, { idea: idea.trim(), answerMode: config.answer_mode || 'human', by: 'human', name: human });
+      const b = beginSpec(realRoot, { idea: idea.trim(), answerMode: config.answer_mode || 'human', by: 'human', name: humanNow() });
       if (model) {
         try {
           const d = await draftArch({ state: loadState(b.dir), dir: b.dir, model, budget: budgetOf(config), qid: 'start' });
@@ -196,7 +223,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         } catch { /* the graph is drawn on the next turn */ }
         await askNext(b.dir);
       }
-      recordVersion(b.dir, { by: human, trigger: 'start' });
+      recordVersion(b.dir, { by: humanNow(), trigger: 'start' });
       const id = specIdFor(b.dir);
       return { id, name: b.name, url: id ? `/s/${id}` : '/' };
     });
@@ -226,16 +253,16 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         if (e instanceof RefusalError) { saveState(dir, e.state); await notifyAbout('approval-refused', { spec: basename(dir), blockers: [e.message] }); }
         throw Object.assign(e, { status: e.status || 400 });
       }
-      after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: human }] };
+      after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: humanNow(), ...(displayNow() ? { display: displayNow() } : {}) }] };
       after = { ...after, skipped: (after.skipped || []).filter((x) => x !== qid) };
       after = applyCoverage(after, qid, { by: 'human' }); // FR-724
       after = await advance(after, dir);
-      if (model && (after.reviews?.rerun || []).length) after = (await rerunReviews(after, { model, budget: budgetOf(config), dir, by: human })).state; // spec 007 B3
+      if (model && (after.reviews?.rerun || []).length) after = (await rerunReviews(after, { model, budget: budgetOf(config), dir, by: humanNow() })).state; // spec 007 B3
       const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
       archNote = drafted.note;
       saveState(dir, drafted.state);
       await askNext(dir); // FR-723
-      recordVersion(dir, { by: human, trigger: `answer ${qid}` }); // FR-716
+      recordVersion(dir, { by: humanNow(), trigger: `answer ${qid}` }); // FR-716
       const item = nextItem(drafted.state);
       if (item.kind === 'question') await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
       return view(dir);
@@ -258,10 +285,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postReview(dir, { kind }) {
     return serial(async () => {
       if (!reviewKind(kind)) throw Object.assign(new Error('unknown review kind'), { status: 400 });
-      const r = await runReview(loadState(dir), kind, { model, budget: budgetOf(config), dir, by: human });
+      const r = await runReview(loadState(dir), kind, { model, budget: budgetOf(config), dir, by: humanNow() });
       saveState(dir, r.state);
       if (r.note) archNote = r.note;
-      else { await askNext(dir); recordVersion(dir, { by: human, trigger: `review ${reviewKind(kind)}` }); }
+      else { await askNext(dir); recordVersion(dir, { by: humanNow(), trigger: `review ${reviewKind(kind)}` }); }
       return view(dir);
     });
   }
@@ -272,10 +299,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (!STAKES.includes(level)) throw Object.assign(new Error(`stakes must be one of ${STAKES.join(', ')}`), { status: 400 });
       let st = loadState(dir);
       st = applyAnswer(st.askStakes || 'f-stakes' in st.answers ? st : { ...st, askStakes: true }, 'f-stakes', { internal: 'A', customer: 'B', sensitive: 'C' }[level], { by: 'human' });
-      st = { ...st, log: [...st.log, { ev: 'dashboard-stakes', by: 'human', name: human, level }] };
-      if (model && (st.reviews?.rerun || []).length) st = (await rerunReviews(st, { model, budget: budgetOf(config), dir, by: human })).state;
+      st = { ...st, log: [...st.log, { ev: 'dashboard-stakes', by: 'human', name: humanNow(), ...(displayNow() ? { display: displayNow() } : {}), level }] };
+      if (model && (st.reviews?.rerun || []).length) st = (await rerunReviews(st, { model, budget: budgetOf(config), dir, by: humanNow() })).state;
       saveState(dir, st);
-      recordVersion(dir, { by: human, trigger: `stakes ${level}` });
+      recordVersion(dir, { by: humanNow(), trigger: `stakes ${level}` });
       return view(dir);
     });
   }
@@ -284,7 +311,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postCut(dir, { id, decision }) {
     return serial(async () => {
       let st;
-      try { st = decideCut(loadState(dir), id, decision, human); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { st = decideCut(loadState(dir), id, decision, humanNow()); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, st);
       return view(dir);
     });
@@ -296,17 +323,17 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (model) { try { saveState(dir, (await suggestReviews(loadState(dir), { model, budget: budgetOf(config), dir, force: true })).state); } catch { /* suggestions never block */ } }
       if (model) { try { const pr = await prepareForApproval(loadState(dir), { model, budget: budgetOf(config), dir }); saveState(dir, pr.state); } catch { /* the pass never blocks */ } }
       const st = loadState(dir);
-      const r = approve(st, human);
+      const r = approve(st, humanNow());
       if (!r.approved) {
-        saveState(dir, { ...st, log: [...st.log, { ev: 'done-refused', by: human, blockers: r.blockers.length }] });
+        saveState(dir, { ...st, log: [...st.log, { ev: 'done-refused', by: humanNow(), ...(displayNow() ? { display: displayNow() } : {}), blockers: r.blockers.length }] });
         return { ...(await view(dir)), doneRefused: r.blockers };
       }
       saveState(dir, r.state);
-      recordVersion(dir, { by: human, trigger: 'done' });
+      recordVersion(dir, { by: humanNow(), trigger: 'done' });
       try {
         const p = await draftPlan(r.state, model, { budget: budgetOf(config) });
         saveState(dir, p.state);
-        recordVersion(dir, { by: human, trigger: 'plan' });
+        recordVersion(dir, { by: humanNow(), trigger: 'plan' });
       } catch (e) { archNote = `approved, but the plan was not drafted: ${e.message}`; }
       return view(dir);
     });
@@ -315,7 +342,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postChat(dir, { text }) {
     return serial(async () => {
       let r;
-      try { r = await chatTurn(loadState(dir), { text, from: 'human', who: human, model, budget: budgetOf(config), dir }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { r = await chatTurn(loadState(dir), { text, from: 'human', who: humanNow(), model, budget: budgetOf(config), dir }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, r.state);
       archNote = r.note;
       if (r.redraw) {
@@ -324,7 +351,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         saveState(dir, drafted.state);
       }
       await askNext(dir); // FR-723
-      recordVersion(dir, { by: human, trigger: 'chat' }); // FR-716
+      recordVersion(dir, { by: humanNow(), trigger: 'chat' }); // FR-716
       if (r.questionId) await notifyAbout('question', { id: r.questionId, text: r.questionId, spec: basename(dir) });
       return view(dir);
     });
@@ -332,14 +359,14 @@ export async function startDashboard({ root, specDir, as = null, config: configI
 
   async function postUndo(dir, { to = null }) {
     return serial(async () => {
-      try { undoTo(dir, { to, by: human, save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { undoTo(dir, { to, by: humanNow(), save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       return view(dir);
     });
   }
 
   async function postSkip(dir, { qid }) {
     return serial(async () => {
-      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human', human)); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human', humanNow())); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       return view(dir);
     });
   }
@@ -348,7 +375,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postKind(dir, { id, kind }) {
     return serial(async () => {
       try { saveState(dir, setKind(loadState(dir), id, kind, 'human')); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
-      recordVersion(dir, { by: human, trigger: `kind ${id}` });
+      recordVersion(dir, { by: humanNow(), trigger: `kind ${id}` });
       return view(dir);
     });
   }
@@ -357,10 +384,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postKinds(dir) {
     return serial(async () => {
       let r;
-      try { r = await classifyKinds({ state: loadState(dir), dir, model, budget: budgetOf(config), by: 'human', name: human }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { r = await classifyKinds({ state: loadState(dir), dir, model, budget: budgetOf(config), by: 'human', name: humanNow() }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, r.state);
       archNote = r.set.length ? null : r.note;
-      if (r.set.length) recordVersion(dir, { by: human, trigger: 'kinds' });
+      if (r.set.length) recordVersion(dir, { by: humanNow(), trigger: 'kinds' });
       return view(dir);
     });
   }
@@ -370,8 +397,16 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     ...extra,
   });
+  // Spec 013 FR-1263: a page served on the public address carries the small Sign out bar; a local page is served as it always was.
+  const forPublic = (res, body, type) => {
+    if (!res.isPublic || !/^text\/html/.test(type)) return body;
+    const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body);
+    return t.includes('/signin.js') ? body : t.replace('</body>', '<script src="/signout.js" defer></script>\n</body>');
+  };
   function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
-    res.writeHead(status, baseHeaders(type, extra));
+    body = forPublic(res, body, type);
+    // FR-1264: nothing on the public address is cached, so a page that follows a session is never kept by a shared cache.
+    res.writeHead(status, baseHeaders(type, res.isPublic ? { ...extra, 'cache-control': 'no-store' } : extra));
     res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   }
   const fail = (res, status, message) => send(res, status, { error: message });
@@ -382,17 +417,40 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('body is not JSON'), { status: 400 }); }
   }
 
-  const server = http.createServer(async (req, res) => {
+  // The self-hosted fonts: the same answer on the local address (below, unchanged) and on the public one.
+  function serveFont(res, p) {
+    const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
+    if (!f) return false;
+    const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
+    const file = join(dirname(require.resolve(`${pkg}/package.json`)), 'files', f[1]);
+    if (!existsSync(file)) { fail(res, 404, 'no such font'); return true; }
+    send(res, 200, readFileSync(file), 'font/woff2', { 'cache-control': 'public, max-age=86400' });
+    return true;
+  }
+
+  const handle = (kind) => (req, res) => actors.run({ person: null }, async () => {
+    const portHere = kind === 'local' && pub ? localPort : boundPort;
     try {
       const url = new URL(req.url, 'http://x');
       const method = req.method;
       // 1. Host: blocks DNS rebinding.
-      if (!hostsOk(boundPort).includes(String(req.headers.host || '').toLowerCase())) return fail(res, 403, 'bad Host');
+      if (!hostsOk(portHere, kind).includes(String(req.headers.host || '').toLowerCase())) return fail(res, 403, 'bad Host');
       // 2. Origin: if present it must be this server; a state change must carry it.
       const origin = req.headers.origin;
-      if (origin !== undefined && !originsOk().includes(origin)) return fail(res, 403, 'bad Origin');
+      if (origin !== undefined && !originsOk(portHere, kind).includes(origin)) return fail(res, 403, 'bad Origin');
       if (method !== 'GET' && method !== 'HEAD' && origin === undefined) return fail(res, 403, 'missing Origin');
       const p = url.pathname;
+
+      // Spec 013 FR-1250: the fork. A request with the public origin's Host goes to the door and never reads the token; a local request
+      // goes on, below, exactly as it always did.
+      let person = null;
+      if (door && kind === 'public') {
+        res.isPublic = true;
+        const g = await door.gate({ req, res, url, method, send, fail, readBody, serveFont });
+        if (g.handled) return undefined;
+        person = g.person;
+        actors.getStore().person = person;
+      }
 
       // Public, token-free: only the page script and the self-hosted fonts.
       for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
@@ -410,13 +468,13 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       //    set it: the name carries the port and only that name is read, and a value that does not match is simply
       //    not a credential (it never shadows a valid query token). The __Host- prefix would be the stricter fix, but
       //    it requires Secure, which plain-http loopback cannot use.
-      const cookieName = `spec_token_${boundPort}`;
+      const cookieName = `spec_token_${portHere}`;
       const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
       const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
       const okCookie = cookie !== undefined && same(cookie, token);
       const okQuery = viaQuery !== null && same(viaQuery, token);
-      if (!okHeader && !okCookie && !okQuery) return fail(res, 401, 'missing or wrong token');
+      if (!person && !okHeader && !okCookie && !okQuery) return fail(res, 401, 'missing or wrong token');
 
       const setCookie = okQuery && !okCookie ? { 'set-cookie': `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict` } : {};
       // The spec page carries the spec's id, so the page can name it on every call and move its own address to /s/<id>.
@@ -468,7 +526,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         specFor(); // an unknown id is a 404 before the stream opens
         res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', { connection: 'keep-alive' }));
         res.write(`retry: 2000\n\nevent: hello\ndata: ${version}\n\n`);
-        const rec = { res, dir: specFor() };
+        const rec = { res, dir: specFor(), cookie: person ? cookieValue(req.headers.cookie) : null };
         ensureWatch(rec.dir);
         clients.add(rec);
         req.on('close', () => clients.delete(rec));
@@ -479,7 +537,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       const NO_HUMAN = 'no human name: start with --as <name> or set human_name in spec.config.json';
       if (method === 'POST' && p === '/api/specs/new') {
         if (JSON_ONLY()) return undefined;
-        if (!human) return fail(res, 400, NO_HUMAN);
+        if (!humanNow()) return fail(res, 400, NO_HUMAN);
         const body = await readBody(req);
         if (typeof body.idea !== 'string' || !body.idea.trim()) return fail(res, 400, 'idea is required: say what you want built');
         if (body.idea.length > 4000) return fail(res, 400, 'the idea is too long (4000 characters at most)');
@@ -496,14 +554,14 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         const verb = { '/api/close': 'close', '/api/reopen': 'reopen', '/api/archive': 'archive', '/api/unarchive': 'unarchive' }[p];
         if (verb) {
           if (JSON_ONLY()) return undefined;
-          if (!human) return fail(res, 400, NO_HUMAN);
+          if (!humanNow()) return fail(res, 400, NO_HUMAN);
           await readBody(req);
           return send(res, 200, await postLifecycle(dir, verb));
         }
       }
       if (method === 'POST' && (p === '/api/review' || p === '/api/done')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (p === '/api/done') return send(res, 200, await postDone(dir));
         if (typeof body.kind !== 'string') return fail(res, 400, 'kind is required');
@@ -511,7 +569,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       }
       if (method === 'POST' && (p === '/api/stakes' || p === '/api/cut')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (p === '/api/stakes') return send(res, 200, await postStakes(dir, body));
         if (typeof body.id !== 'string') return fail(res, 400, 'id is required');
@@ -519,27 +577,27 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       }
       if (method === 'POST' && p === '/api/chat') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (typeof body.text !== 'string' || !body.text.trim()) return fail(res, 400, 'text is required');
         return send(res, 200, await postChat(dir, body));
       }
       if (method === 'POST' && p === '/api/kind') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (typeof body.id !== 'string' || typeof body.kind !== 'string') return fail(res, 400, 'id and kind are required');
         return send(res, 200, await postKind(dir, body));
       }
       if (method === 'POST' && p === '/api/kinds') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         await readBody(req);
         return send(res, 200, await postKinds(dir));
       }
       if (method === 'POST' && p === '/api/undo') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (body.to !== undefined && body.to !== null && !Number.isInteger(body.to)) return fail(res, 400, 'to must be a version number');
         return send(res, 200, await postUndo(dir, body));
@@ -548,7 +606,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         const body = await readBody(req);
         if (typeof body.qid !== 'string') return fail(res, 400, 'qid is required');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         if (p === '/api/skip') return send(res, 200, await postSkip(dir, body));
         if (typeof body.input !== 'string') return fail(res, 400, 'input is required');
         return send(res, 200, await postAnswer(dir, body));
@@ -558,11 +616,15 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       return fail(res, e.status || 500, e.status ? e.message : 'server error');
     }
   });
+  const server = http.createServer(handle(pub ? 'public' : 'local'));
+  const localServer = pub ? http.createServer(handle('local')) : null;
 
   // FR-735: under systemd socket activation the listening socket arrives as fd 3 (LISTEN_FDS); serve on it.
   const inherited = Number(env.LISTEN_FDS) > 0 && (env.LISTEN_PID === undefined || env.LISTEN_PID === '' || Number(env.LISTEN_PID) === process.pid);
   await new Promise((ok, bad) => { server.once('error', bad); if (inherited) server.listen({ fd: 3 }, ok); else server.listen(port, '127.0.0.1', ok); });
   boundPort = server.address().port;
+  if (localServer) { await new Promise((ok, bad) => { localServer.once('error', bad); localServer.listen(0, '127.0.0.1', ok); }); localPort = localServer.address().port; }
+  const tokenPort = localServer ? localPort : boundPort;
 
   // Live: watch the spec folder, push to every page. One timer, no polling.
   // One watcher per spec folder that has a page open (started lazily), each with its own timer.
@@ -572,7 +634,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     try { await serial(async () => { const s = loadState(dir0); const a = await advance(s, dir0); if (a !== s) saveState(dir0, a); }); } catch { /* a model problem must not stop the dashboard */ }
   }
 
-  const url = `http://127.0.0.1:${boundPort}/?t=${token}`;
+  const url = `http://127.0.0.1:${tokenPort}/?t=${token}`;
   // FR-736: idle_minutes > 0 closes the dashboard once no page is connected and no request has arrived for that long.
   const idleMs = Math.max(0, Number(config.dashboard && config.dashboard.idle_minutes) || 0) * 60000;
   let lastSeen = Date.now();
@@ -580,21 +642,33 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   let closed = false;
   if (idleMs > 0) {
     server.on('request', () => { lastSeen = Date.now(); });
+    if (localServer) localServer.on('request', () => { lastSeen = Date.now(); });
     idleTimer = setInterval(() => {
       if (clients.size > 0) { lastSeen = Date.now(); return; }
       if (Date.now() - lastSeen >= idleMs) { api.close().then(() => { if (onIdle) onIdle(); }); }
     }, Math.max(10, Math.min(5000, idleMs / 4)));
   }
+  // Audit L3: an event stream that a session opened is closed when that session ends: a sign-out, the operator's revoke or remove or reset, expiry.
+  let sseTimer = null;
+  if (door) {
+    const sweep = () => { for (const c of [...clients]) if (c.cookie && !door.stillValid(c.cookie)) { c.res.end(); clients.delete(c); } };
+    door.hooks.onEnd = (cookie) => { for (const c of [...clients]) if (c.cookie === cookie) { c.res.end(); clients.delete(c); } };
+    sseTimer = setInterval(sweep, Number(authOpts.sseCheckMs) || 2000);
+    sseTimer.unref?.();
+  }
   const api = {
-    server, port: boundPort, token, url, dir: dir0, statusCache,
+    pendingSignins: () => (door ? door.signin.pendingCount() : 0),
+    server, localServer, port: tokenPort, publicPort: boundPort, token, url, dir: dir0, statusCache,
     async close() {
       if (closed) return;
       closed = true;
       clearInterval(idleTimer);
+      clearInterval(sseTimer);
       for (const w of watchers.values()) { clearTimeout(w.timer); w.w.close(); }
       for (const c of clients) c.res.end();
       server.closeAllConnections?.();
       await new Promise((r) => server.close(r));
+      if (localServer) { localServer.closeAllConnections?.(); await new Promise((r) => localServer.close(r)); }
     },
   };
   return api;
@@ -605,33 +679,20 @@ export async function startDashboard({ root, specDir, as = null, config: configI
 // fallback). It is opened O_NOFOLLOW and must be a regular file owned by us, mode exactly 0600, holding at least 32
 // base64url characters; anything else is refused, never silently repaired. rotate deletes and recreates it.
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,}$/;
-export function tokenPath(realRoot, env = process.env) {
-  const base = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
-  return join(base, 'spec-dashboard', createHash('sha256').update(realRoot).digest('hex').slice(0, 16), 'token');
-}
+export const tokenPath = (realRoot, env = process.env) => join(stateDir(realRoot, env), 'token');
 function dashboardToken(realRoot, persist, env, rotate) {
   if (!persist) return randomBytes(24).toString('base64url');
   const file = tokenPath(realRoot, env);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   if (rotate) { try { unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
-  let fd;
-  try { fd = openSync(file, fsc.O_RDONLY | fsc.O_NOFOLLOW); } catch (e) {
-    if (e.code === 'ELOOP') throw new Error(`dashboard token file ${file} is a symlink; refusing to use it`);
-    if (e.code !== 'ENOENT') throw e;
-  }
-  if (fd !== undefined) {
-    try {
-      const st = fstatSync(fd);
-      if (!st.isFile()) throw new Error(`dashboard token file ${file} is not a regular file`);
-      if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw new Error(`dashboard token file ${file} is owned by uid ${st.uid}, not this user; refusing to use it`);
-      if ((st.mode & 0o777) !== 0o600) throw new Error(`dashboard token file ${file} has mode ${(st.mode & 0o777).toString(8)}, must be exactly 0600; fix or delete it`);
-      const t = readFileSync(fd, 'utf8').trim();
-      if (!TOKEN_RE.test(t)) throw new Error(`dashboard token file ${file} must hold at least 32 base64url characters; fix or delete it`);
-      return t;
-    } finally { closeSync(fd); }
+  // Spec 013 FR-1261: the open-and-check rules live in src/auth/statefile.mjs, shared with the sign-in state files.
+  const text = readChecked(file, 'dashboard token file');
+  if (text !== null) {
+    const t = text.trim();
+    if (!TOKEN_RE.test(t)) throw new Error(`dashboard token file ${file} must hold at least 32 base64url characters; fix or delete it`);
+    return t;
   }
   const t = randomBytes(24).toString('base64url');
-  const w = openSync(file, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL | fsc.O_NOFOLLOW, 0o600);
-  try { fchmodSync(w, 0o600); writeFileSync(w, t + '\n'); } finally { closeSync(w); }
+  createPrivate(file, t + '\n');
   return t;
 }

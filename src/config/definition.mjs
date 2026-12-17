@@ -10,6 +10,7 @@
 //   type    string | integer | number | boolean | array | object
 //   props   the keys of an object node (a strict object: any other key is refused)
 //   items   the node every element of an array node must satisfy
+//   max     an upper limit for a number or an integer (spec 013: the session settings)
 //   open    an object node whose keys are free (extra_body, reasoning: key names the user picks)
 const str = (description, example, o = {}) => ({ type: 'string', description, example, ...o });
 const int = (description, example, o = {}) => ({ type: 'integer', description, example, ...o });
@@ -79,6 +80,10 @@ export const DEFINITION = obj('The settings file of the spec tool.', {}, {
     idle_minutes: num('Close the dashboard after this many minutes with nobody connected (a fraction is allowed); 0 never closes it.', 30, { min: 0, default: 0 }),
     persist_token: bool('Keep the dashboard link token across restarts so a bookmark keeps working.', false, { default: false }),
     public_origin: str('The https address the dashboard is reached at when it sits behind a proxy.', 'https://spec.example.com'),
+    auth: obj('How long a person stays signed in on the public address (it applies only when public_origin is set); who may sign in is never a setting.', { idle_hours: 8, max_days: 7 }, {
+      idle_hours: int('A session ends after this many hours without a request.', 8, { min: 1, max: 24, default: 8 }),
+      max_days: int('A session ends this many days after it began, however often it was used.', 7, { min: 1, max: 30, default: 7 }),
+    }),
     status_timeout_ms: int('How long the dashboard waits for the tracker before it shows "status unknown", in milliseconds.', 4000, { min: 1, default: 4000 }),
     spec_roots: arr('More folders whose specs the dashboard library lists.', ['../other-repo'], str('A folder path.', '../other-repo'), { default: [] }),
   }),
@@ -113,7 +118,7 @@ export function allowedOf(n) {
   if (n.type === 'object' && n.values) return `an object of task name to ${allowedOf(n.values).replace(/^an? /, '')}`;
   if (n.enum) return n.enum.length > 2 ? `${n.enum.slice(0, -1).join(', ')} or ${n.enum[n.enum.length - 1]}` : n.enum.join(' or ');
   if (n.pattern) return `text matching ${n.pattern}`;
-  if (n.type === 'integer') return n.min !== undefined ? `a whole number, ${n.min} or more` : 'a whole number';
+  if (n.type === 'integer') return n.min !== undefined && n.max !== undefined ? `a whole number from ${n.min} to ${n.max}` : n.min !== undefined ? `a whole number, ${n.min} or more` : 'a whole number';
   if (n.type === 'number') return n.min !== undefined ? `a number, ${n.min} or more` : 'a number';
   if (n.type === 'boolean') return 'true or false';
   if (n.type === 'array') return `a list of ${n.items ? allowedOf(n.items).replace(/^an? /, '') : 'values'}`;
@@ -129,6 +134,7 @@ function schemaOf(n) {
   if (n.enum) s.enum = n.enum;
   if (n.pattern) s.pattern = n.pattern;
   if (n.min !== undefined) s.minimum = n.min;
+  if (n.max !== undefined) s.maximum = n.max;
   if ('default' in n) s.default = n.default;
   if (n.type === 'array' && n.items) s.items = schemaOf(n.items);
   if (n.type === 'object') {

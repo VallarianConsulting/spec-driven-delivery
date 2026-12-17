@@ -8,16 +8,18 @@ import { settingsDoc } from '../src/config/doc.mjs';
 import { DEFAULT_BUDGET } from '../src/discover/v2.mjs';
 import { DEFAULT_MAX_STACK_ROUNDS, DEFAULT_STACK_CONCURRENCY } from '../src/discover/stack.mjs';
 import { init } from '../kit/init.mjs';
+import { DEFAULT_IDLE_HOURS, DEFAULT_MAX_DAYS } from '../src/auth/sessions.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(REPO, p), 'utf8');
 
 // The keys the code reads today, taken from the code (plan.md "Settings: one definition").
 const KEYS_THE_CODE_READS = ['answer_mode', 'human_name', 'max_model_calls', 'max_cost_usd', 'price_in_per_mtok', 'price_out_per_mtok', 'max_stack_rounds', 'stack_concurrency', 'evidence_roots', 'notify', 'tracker', 'dashboard', 'model',
-  'dashboard.port', 'dashboard.idle_minutes', 'dashboard.persist_token', 'dashboard.public_origin', 'dashboard.status_timeout_ms', 'dashboard.spec_roots',
+  'dashboard.port', 'dashboard.idle_minutes', 'dashboard.persist_token', 'dashboard.public_origin', 'dashboard.status_timeout_ms', 'dashboard.spec_roots', 'dashboard.auth', 'dashboard.auth.idle_hours', 'dashboard.auth.max_days',
   'model.provider', 'model.base_url', 'model.name', 'model.api_key_env', 'model.timeout_ms', 'model.max_tokens', 'model.extra_body', 'model.reasoning_param', 'model.reasoning',
   'tracker.kind', 'tracker.repo', 'tracker.team', 'roles', 'connectors', 'evidence_repos', '$schema'];
 
+// R: FR-1275
 describe('the one definition of spec.config.json (FR-900)', () => {
   it('has a type, an allowed-values line and a one-sentence description for every key', () => {
     const rows = flatten();
@@ -43,6 +45,8 @@ describe('the one definition of spec.config.json (FR-900)', () => {
     expect(d.max_stack_rounds).toBe(DEFAULT_MAX_STACK_ROUNDS);
     expect(d.stack_concurrency).toBe(DEFAULT_STACK_CONCURRENCY);
     expect(d['tracker.epic_kind']).toBe('issue');
+    expect(d['dashboard.auth.idle_hours']).toBe(DEFAULT_IDLE_HOURS); // spec 013 FR-1275: the code and the definition say the same
+    expect(d['dashboard.auth.max_days']).toBe(DEFAULT_MAX_DAYS);
   });
 
   it('the committed spec.config.schema.json is exactly what the definition generates (drift test)', () => {

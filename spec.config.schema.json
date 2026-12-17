@@ -198,6 +198,27 @@
           "type": "string",
           "description": "The https address the dashboard is reached at when it sits behind a proxy."
         },
+        "auth": {
+          "type": "object",
+          "description": "How long a person stays signed in on the public address (it applies only when public_origin is set); who may sign in is never a setting.",
+          "properties": {
+            "idle_hours": {
+              "type": "integer",
+              "description": "A session ends after this many hours without a request.",
+              "minimum": 1,
+              "maximum": 24,
+              "default": 8
+            },
+            "max_days": {
+              "type": "integer",
+              "description": "A session ends this many days after it began, however often it was used.",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 7
+            }
+          },
+          "additionalProperties": false
+        },
         "status_timeout_ms": {
           "type": "integer",
           "description": "How long the dashboard waits for the tracker before it shows \"status unknown\", in milliseconds.",

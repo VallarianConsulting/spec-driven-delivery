@@ -54,6 +54,21 @@ is the proof that the system works — spec, then tasks, then the pull request, 
 - **Tests** — every test tagged `R: FR-###`; the traceability gate proves all 14
   requirements have a test and every commit names a task.
 
+## Install in your own repo
+
+In your project folder (a git repo with a `package.json`; the install checks for both and will not make them for you), with Node 20 or newer:
+
+```bash
+npx --yes github:VallarianConsulting/spec-driven-delivery install
+```
+
+That is the whole install: it checks your Node, git and npm first and changes nothing if any check fails (it says what is wrong and the one fix), adds the tool to your project as a dev dependency, writes the settings file, the entry script and the guide, and prints what to do next. Read `docs/GUIDE.md` (it is in your repo after the install): about two pages from this command to tickets pushed into an epic you already have.
+
+- `--dry-run` prints every check and every file it would write, and writes nothing. Run it a second time and it keeps every file you have changed.
+- `spec doctor` (run it as `node scripts/spec.mjs doctor`) checks your setup again at any time, offline and read only.
+- `spec uninstall` (`node scripts/spec.mjs uninstall`) removes what the install added (and the dependency, if the install added it), keeps your specs and every file you changed, and leaves your stored Linear and GitHub connections alone unless you add `--connections`.
+- The optional trace dashboard (`node scripts/dashboard/install.mjs`, below) is a separate, later step and is not part of this install.
+
 ## Setup — under 10 minutes on a clean machine
 
 You need Node.js for the test suite. Spec Kit itself (to run the `/speckit-*` skills)
@@ -290,7 +305,7 @@ Opens a local browser dashboard for the newest spec: the current question (A/B/C
 
 ## Run on demand
 
-The dashboard can sit idle on a box and start only when someone opens the link. Three settings in `spec.config.json` under `dashboard`: `port` (the fixed port), `idle_minutes` (exit once no page is open and no request arrived for that long; 0 or unset = never), and `persist_token` (`true` keeps the token across restarts so the link stays the same). The token is stored outside the repo, in `$XDG_STATE_HOME/spec-dashboard/<id>/token` (`~/.local/state` if unset), opened without following symlinks, and must be owned by you with mode exactly 0600 and at least 32 base64url characters, or the dashboard refuses to start (it never repairs the file silently). `spec dashboard --rotate-token` deletes and recreates it; every old link stops working. Treat the token like a password.
+The dashboard can sit idle on a box and start only when someone opens the link. Three settings in `spec.config.json` under `dashboard`: `port` (the fixed port), `idle_minutes` (exit once no page is open and no request arrived for that long; 0 or unset = never), and `persist_token` (`true` keeps the token across restarts so the link stays the same). The token is stored outside the repo, in `$XDG_STATE_HOME/spec-dashboard/<id>/token` (`~/.local/state` if unset), opened without following symlinks, and must be owned by you with mode exactly 0600 and at least 32 base64url characters, or the dashboard refuses to start (it never repairs the file silently). `spec dashboard --rotate-token` deletes and recreates it; every old link stops working. Treat the token like a password. That is the local address, `127.0.0.1`, and it works exactly as it always did; a public address (`dashboard.public_origin`) does not accept the token at all and needs people to sign in (docs/SIGN-IN.md).
 
 When started by systemd socket activation (`LISTEN_FDS`), the dashboard serves on the inherited socket instead of opening its own port. A matching pair:
 
@@ -306,8 +321,8 @@ When started by systemd socket activation (`LISTEN_FDS`), the dashboard serves o
     WorkingDirectory=/path/to/spec/repo
     ExecStart=/usr/bin/npm run spec -- dashboard --as "<your name>" --no-open
 
-Enable only the socket (`systemctl --user enable --now spec-dashboard.socket`). The first connection starts the service; when it has been idle for `idle_minutes` it exits and the socket waits for the next one. For a phone, front the port with a private https proxy such as `tailscale serve` and set `dashboard.public_origin` to its https origin (FR-732); the token is still required.
+Enable only the socket (`systemctl --user enable --now spec-dashboard.socket`). The first connection starts the service; when it has been idle for `idle_minutes` it exits and the socket waits for the next one. For a phone, front the port with a private https proxy such as `tailscale serve` and set `dashboard.public_origin` to its https origin (FR-732). A public address needs sign-in, not the token: people sign in with GitHub and each is recorded under their own name (docs/SIGN-IN.md). The local address is unchanged and still takes the token.
 
 ## Who is acting
 
-The dashboard trusts whoever launches it, exactly as the CLI does: whoever starts `spec dashboard --as "<name>"` is the human it answers as. An agent with a shell can open it, so a person must launch it themselves. An agent connected through the MCP connector cannot (the verb refuses a connector caller), but nothing in the dashboard can tell a person from a script that holds the URL and the token. Treat the URL like a password and do not paste it where an agent can read it.
+The dashboard trusts whoever launches it, exactly as the CLI does: whoever starts `spec dashboard --as "<name>"` is the human it answers as. An agent with a shell can open it, so a person must launch it themselves. An agent connected through the MCP connector cannot (the verb refuses a connector caller), but on the local address nothing in the dashboard can tell a person from a script that holds the URL and the token. Treat that URL like a password and do not paste it where an agent can read it. A public address is different: it needs sign-in, it never accepts the URL's token, and what a person answers there is recorded under their own GitHub login, never under `--as` (docs/SIGN-IN.md). The local address is unchanged.

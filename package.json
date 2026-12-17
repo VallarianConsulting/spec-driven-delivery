@@ -20,8 +20,11 @@
   "bin": {
     "spec": "src/discover/spec-cli.mjs",
     "spec-kit": "kit/init.mjs",
-    "spec-driven-delivery": "kit/init.mjs",
+    "spec-driven-delivery": "kit/install.mjs",
     "spec-trace": "scripts/trace/collect.mjs"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",
@@ -39,6 +42,10 @@
   "files": [
     "src",
     "kit",
-    "scripts/trace"
+    "scripts/trace",
+    "docs/GUIDE.md",
+    "docs/CONNECT-LINEAR.md",
+    "docs/CONNECT-GITHUB.md",
+    "docs/SIGN-IN.md"
   ]
 }

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in</title>
+<style>
+@font-face{font-family:Inter;font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/inter-latin-700-normal.woff2) format("woff2")}
+:root{--bg:#0f1115;--tx:#e6e8ec;--mut:#9aa1ad;--dim:#8b93a1;--card:#171a21;--bd:#262a33;--ok:#4ade80;--amb:#f5b14c;--bad:#f87171;--acc:#5b8def}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}
+main{width:100%;max-width:440px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:22px;font-weight:700}
+p{margin:0;font-size:14px;line-height:1.5;color:var(--mut)}
+button{font:600 15px Inter,system-ui,sans-serif;color:#fff;background:var(--acc);border:0;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:44px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,a:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
+.code{font:700 30px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.12em;text-align:center;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:14px;color:var(--tx);user-select:all}
+.say{font-size:14px;line-height:1.5;color:var(--mut)}
+.say.bad{color:var(--bad)}.say.warn{color:var(--amb)}.say.ok{color:var(--ok)}
+a{color:var(--tx)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Sign in</h1>
+    <p id="intro">This dashboard is for people its owner has added. Sign in with your GitHub account: you will be shown a short code to type on github.com. Nothing about your repositories is read.</p>
+    <p id="setup" class="say warn" role="status" hidden>Nobody has been set up to sign in yet. The person who runs this dashboard has to add people first.</p>
+    <button id="go" type="button">Sign in with GitHub</button>
+    <div id="step" hidden>
+      <p>On github.com, enter this code:</p>
+      <p class="say warn">Only enter a code you started here yourself. Never enter a code someone sent you.</p>
+      <div id="code" class="code" aria-live="polite"></div>
+      <p><a id="where" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">github.com/login/device</a></p>
+    </div>
+    <p id="msg" class="say" role="status" aria-live="polite"></p>
+    <div id="link" hidden>
+      <p id="linkwho" class="say"></p>
+      <button id="linkgo" type="button">Sign in</button>
+    </div>
+  </div>
+</main>
+<script src="/signin.js" defer></script>
+</body>
+</html>
