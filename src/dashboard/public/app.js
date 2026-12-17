@@ -216,6 +216,40 @@
     return m;
   }
 
+  // The architecture picture, shared by the desktop column and the phone Graph tab (mobile.js): boxes placed from the layout, edges as svg.
+  function buildDiagram(a, { arrowPrefix, onPick }) {
+    const L = a.layout;
+    const W = Math.max(L.width, 200);
+    const inner = el('div', `position: relative; width: ${W}px; height: ${L.height}px; margin: 0 auto; font-family: ${MONO}; font-size: 13px`, { 'data-role': 'diagram' });
+    const nodeBy = Object.fromEntries(L.nodes.map((n) => [n.id, n]));
+    L.edges.forEach((e, i) => {
+      const from = a.components.find((c) => c.id === e.from); const to = a.components.find((c) => c.id === e.to);
+      const svg = sv('svg', { role: 'img', 'aria-label': `From ${from?.label} to ${to?.label}`, width: W, height: L.height, viewBox: `0 0 ${W} ${L.height}` });
+      svg.style.cssText = 'position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: #5A6472; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none';
+      svg.dataset.edge = `${e.from}>${e.to}`;
+      const id = `${arrowPrefix}${i}`;
+      const defs = sv('defs'); const mk = sv('marker', { id, orient: 'auto', markerWidth: 5, markerHeight: 5, refX: 2, refY: 2, overflow: 'visible' });
+      mk.append(sv('path', { d: 'M0 0 L4 2 L0 4 Z', fill: '#5A6472', stroke: 'none' }));
+      defs.append(mk);
+      const d = e.points.map((p, k) => `${k ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ');
+      svg.append(defs, sv('path', { d, 'marker-end': `url(#${id})` }));
+      inner.append(svg);
+    });
+    for (const c of a.components) {
+      const n = nodeBy[c.id];
+      const isNew = !!c.new;
+      const card = el('div', `position: absolute; left: ${n.x}px; top: ${n.y}px; width: ${n.w}px; height: ${n.h}px; box-sizing: border-box; padding: 6px; display: flex; align-items: center; justify-content: center; text-align: center; background: ${isNew ? '#12251F' : '#151A21'}; border: 1px ${c.external && !isNew ? 'dashed' : 'solid'} ${isNew ? '#6FD3AE' : '#2F3743'}; border-radius: 6px; ${c.shape && SHAPE_CSS[c.shape] ? SHAPE_CSS[c.shape] + ';' : ''} ${isNew ? 'color: #9BE5C8; box-shadow: 0 0 24px rgba(111,211,174,0.55);' : (c.external ? 'color: #B6BFCB;' : '')}`,
+        { 'data-card': c.id, 'data-new': isNew ? 'true' : 'false', 'data-external': c.external ? 'true' : 'false', ...(c.kind ? { 'data-kind': c.kind, 'data-shape': c.shape || '', 'data-open': String(c.open || 0) } : {}) },
+        ...(c.kind ? [el('span', `position: absolute; top: 1px; left: 0; right: 0; font-size: 9px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; color: ${c.kind === 'unknown' ? '#E3A73B' : '#8B95A3'}`, { 'data-role': 'kind-label' }, c.kindLabel || c.kind)] : []),
+        el('span', c.kind ? 'margin-top: 8px' : '', null, isNew ? `${c.label}  +new` : c.label),
+        ...(c.kind ? [el('span', `position: absolute; top: -9px; right: -9px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; background: ${c.open ? '#E3A73B' : '#1B2129'}; color: ${c.open ? '#0B0E12' : '#8B95A3'}; border: 1px solid ${c.open ? '#E3A73B' : '#2F3743'}`, { 'data-role': 'open-count', title: `${c.open || 0} open question${c.open === 1 ? '' : 's'}` }, String(c.open || 0))] : []));
+      card.style.cursor = 'pointer';
+      card.addEventListener('click', () => onPick(c));
+      inner.append(card);
+    }
+    return { inner, W, H: L.height };
+  }
+
   // ---- middle: architecture + stack table ----
   function renderMiddle() {
     const v = ui.view; if (!v) return null;
@@ -229,35 +263,8 @@
     if (!a.components.length) {
       box.append(el('div', `padding: 28px 20px; font-family: ${MONO}; font-size: 13px; color: #8B95A3; text-align: center`, { 'data-role': 'arch-empty' }, a.note || 'no components yet'));
     } else {
-      const L = a.layout;
-      const W = Math.max(L.width, 200);
-      const inner = el('div', `position: relative; width: ${W}px; height: ${L.height}px; margin: 0 auto; font-family: ${MONO}; font-size: 13px`, { 'data-role': 'diagram' });
-      const nodeBy = Object.fromEntries(L.nodes.map((n) => [n.id, n]));
-      L.edges.forEach((e, i) => {
-        const from = a.components.find((c) => c.id === e.from); const to = a.components.find((c) => c.id === e.to);
-        const svg = sv('svg', { role: 'img', 'aria-label': `From ${from?.label} to ${to?.label}`, width: W, height: L.height, viewBox: `0 0 ${W} ${L.height}` });
-        svg.style.cssText = 'position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: #5A6472; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none';
-        svg.dataset.edge = `${e.from}>${e.to}`;
-        const id = `dc-arrow-${i}`;
-        const defs = sv('defs'); const mk = sv('marker', { id, orient: 'auto', markerWidth: 5, markerHeight: 5, refX: 2, refY: 2, overflow: 'visible' });
-        mk.append(sv('path', { d: 'M0 0 L4 2 L0 4 Z', fill: '#5A6472', stroke: 'none' }));
-        defs.append(mk);
-        const d = e.points.map((p, k) => `${k ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ');
-        svg.append(defs, sv('path', { d, 'marker-end': `url(#${id})` }));
-        inner.append(svg);
-      });
-      for (const c of a.components) {
-        const n = nodeBy[c.id];
-        const isNew = !!c.new;
-        const card = el('div', `position: absolute; left: ${n.x}px; top: ${n.y}px; width: ${n.w}px; height: ${n.h}px; box-sizing: border-box; padding: 6px; display: flex; align-items: center; justify-content: center; text-align: center; background: ${isNew ? '#12251F' : '#151A21'}; border: 1px ${c.external && !isNew ? 'dashed' : 'solid'} ${isNew ? '#6FD3AE' : '#2F3743'}; border-radius: 6px; ${c.shape && SHAPE_CSS[c.shape] ? SHAPE_CSS[c.shape] + ';' : ''} ${isNew ? 'color: #9BE5C8; box-shadow: 0 0 24px rgba(111,211,174,0.55);' : (c.external ? 'color: #B6BFCB;' : '')}`,
-          { 'data-card': c.id, 'data-new': isNew ? 'true' : 'false', 'data-external': c.external ? 'true' : 'false', ...(c.kind ? { 'data-kind': c.kind, 'data-shape': c.shape || '', 'data-open': String(c.open || 0) } : {}) },
-          ...(c.kind ? [el('span', `position: absolute; top: 1px; left: 0; right: 0; font-size: 9px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; color: ${c.kind === 'unknown' ? '#E3A73B' : '#8B95A3'}`, { 'data-role': 'kind-label' }, c.kindLabel || c.kind)] : []),
-          el('span', c.kind ? 'margin-top: 8px' : '', null, isNew ? `${c.label}  +new` : c.label),
-          ...(c.kind ? [el('span', `position: absolute; top: -9px; right: -9px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; background: ${c.open ? '#E3A73B' : '#1B2129'}; color: ${c.open ? '#0B0E12' : '#8B95A3'}; border: 1px solid ${c.open ? '#E3A73B' : '#2F3743'}`, { 'data-role': 'open-count', title: `${c.open || 0} open question${c.open === 1 ? '' : 's'}` }, String(c.open || 0))] : []));
-        card.style.cursor = 'pointer';
-        card.addEventListener('click', () => { ui.picked = ui.picked === c.id ? null : c.id; renderMiddle(); });
-        inner.append(card);
-      }
+      const { inner, W, H } = buildDiagram(a, { arrowPrefix: 'dc-arrow-', onPick: (c) => { ui.picked = ui.picked === c.id ? null : c.id; renderMiddle(); } });
+      const L = { height: H };
       const cv = el('canvas', `position: absolute; left: 0; top: 0; width: ${W}px; height: ${L.height}px; display: none; pointer-events: none`, { 'data-converge': true, width: W, height: L.height, 'aria-hidden': 'true' });
       inner.append(cv);
       box.append(inner);
@@ -434,6 +441,6 @@
     es.onerror = () => { ui.live = false; if (ui.view) renderHeader(ui.view); if (window.__specDash.hook) window.__specDash.hook(); };
   }
 
-  window.__specDash = { ui, api, apply, hook: null, withSpec, specId };
+  window.__specDash = { ui, api, apply, hook: null, withSpec, specId, buildDiagram };
   refresh().then(connect).catch((e) => { root.append(el('div', `padding: 20px; font-family: ${MONO}; color: #E3A73B`, null, `cannot load: ${e.message}`)); });
 })();

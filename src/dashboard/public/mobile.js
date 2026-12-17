@@ -97,8 +97,18 @@
 #mroot .gr2 .btn{min-height:44px;font-size:14px}
 #mroot .node .nk .oc{color:var(--amb)}
 #mroot .sheet .pick{display:flex;flex-direction:column;gap:6px}
+#mroot .dframe{position:relative;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;border:1px solid var(--bd);border-radius:12px;background:#0B0E12;cursor:grab}
+#mroot .dframe [data-role="diagram"]{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;will-change:transform}
+#mroot .dframe [data-role="kind-label"]{font-size:11px !important}
+#mroot .dframe [data-role="hit"]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:transparent}
+#mroot .dtools{display:flex;gap:8px;margin-top:8px}
+#mroot .dtools button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--cbd);background:var(--panel);color:var(--accl);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;cursor:pointer}
+#mroot .dtools button.fit{flex:2}
 `;
-  const state = { tab: 'ask', ask: 'now', picked: null, menu: false, selected: null, qid: null, custom: '', chat: '', pending: null, error: '', doneRefused: null, openSpec: new Set(['0']), openRound: new Set(), allSpec: null, busy: false, focusChat: false };
+  const GV_KEY = 'specdash.graphView';
+  const loadGv = () => { try { return localStorage.getItem(GV_KEY) === 'list' ? 'list' : 'diagram'; } catch { return 'diagram'; } };
+  const saveGv = (m) => { try { localStorage.setItem(GV_KEY, m); } catch { /* storage blocked: the choice just is not remembered */ } };
+  const state = { tab: 'ask', ask: 'now', picked: null, menu: false, selected: null, qid: null, custom: '', chat: '', pending: null, error: '', doneRefused: null, openSpec: new Set(['0']), openRound: new Set(), allSpec: null, busy: false, focusChat: false, gv: loadGv(), dz: null, post: null };
   let host = null;
 
   const h = (tag, cls, attrs, ...kids) => {
@@ -279,9 +289,15 @@
     if (!a || !a.components || !a.components.length) {
       return [h('div', 'card', { style: 'padding:14px;font-size:14px;color:var(--body)', 'data-role': 'arch-empty' }, (a && a.note) || 'no components yet')];
     }
+    const gseg = (id, label) => on(h('a', state.gv === id ? 'on' : '', { href: `#${id}`, 'data-testid': `seg-${id}`, role: 'button', 'aria-pressed': state.gv === id ? 'true' : 'false' }, label), 'click', (e) => { e.preventDefault(); if (state.gv === id) return; state.gv = id; saveGv(id); render({ keep: true }); });
+    const switcher = h('div', 'seg', { 'data-testid': 'graph-switch' }, gseg('diagram', 'Diagram'), gseg('list', 'List'));
+    if (state.gv === 'diagram' && a.layout && a.layout.nodes && a.layout.nodes.length) {
+      return [switcher, h('div', 'mono', { style: 'font-size:12px;color:var(--body);margin-bottom:8px' }, `${plural(a.components.length, 'box').replace('boxs', 'boxes')} · ${plural((a.edges || []).length, 'link')} · pinch to zoom, drag to move, tap a box`), diagramView(a)];
+    }
     const by = Object.fromEntries(a.components.map((c) => [c.id, c]));
     const ins = {}; const outs = {};
     for (const [f, t] of a.edges || []) { outs[f] = (outs[f] || 0) + 1; ins[t] = (ins[t] || 0) + 1; }
+    out.push(switcher);
     out.push(h('div', null, { style: 'margin-bottom:10px' }, h('div', null, { style: 'font-size:16px;font-weight:700' }, 'Architecture and stack'),
       h('div', 'mono', { style: 'font-size:12px;color:var(--body)' }, `${plural(a.components.length, 'box').replace('boxs', 'boxes')} · ${plural((a.edges || []).length, 'link')} · tap a box`)));
     out.push(h('div', null, { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px' }, h('span', 'chip new', null, 'new'), h('span', 'chip ext', null, 'external'), h('span', 'chip', null, 'already ours'), h('span', 'chip', null, 'flows top → down')));
@@ -302,6 +318,82 @@
     });
     if (a.note) out.push(h('div', 'alert', { 'data-role': 'arch-note' }, a.note));
     return out;
+  }
+
+  // The Diagram view: the desktop's own picture (sd.buildDiagram, laid out by elkjs on the server) inside a frame that pans and zooms.
+  // Pointer events only, no library. A press that moves less than TAP_SLOP is a tap and opens the contract sheet; anything else pans or pinches.
+  const TAP_SLOP = 8;
+  const MIN_HIT = 44;
+  function diagramView(a) {
+    const { inner, W, H } = sd.buildDiagram(a, { arrowPrefix: 'mc-arrow-', onPick: () => {} });
+    const key = `${W}x${H}:${a.components.length}`;
+    const fh = Math.round(Math.max(260, Math.min(innerHeight * 0.62, (H * Math.min(1, (Math.min(innerWidth, 430) - 34) / W)) + 24)));
+    const frame = h('div', 'dframe', { 'data-testid': 'diagram-frame', role: 'group', 'aria-label': 'Architecture diagram, pinch to zoom and drag to move', style: `height:${fh}px` }, inner);
+    const hits = [];
+    for (const c of inner.querySelectorAll('[data-card]')) { const hit = h('span', null, { 'data-role': 'hit', 'aria-hidden': 'true' }); c.append(hit); hits.push([hit, c]); }
+    const fitOf = () => {
+      const fw = frame.clientWidth || 358; const fhh = frame.clientHeight || fh;
+      const s = Math.min((fw - 16) / W, (fhh - 16) / H, 1);
+      return { s, tx: (fw - W * s) / 2, ty: (fhh - H * s) / 2 };
+    };
+    const apply = () => {
+      const z = state.dz;
+      frame.dataset.scale = String(z.s); frame.dataset.tx = String(z.tx); frame.dataset.ty = String(z.ty);
+      inner.style.transform = `translate(${z.tx}px,${z.ty}px) scale(${z.s})`;
+      for (const [hit, c] of hits) { hit.style.width = `${Math.max(parseFloat(c.style.width), MIN_HIT / z.s)}px`; hit.style.height = `${Math.max(parseFloat(c.style.height), MIN_HIT / z.s)}px`; }
+    };
+    const zoomAt = (px, py, ns) => {
+      const z = state.dz; const lo = fitOf().s * 0.6; ns = Math.max(lo, Math.min(6, ns));
+      state.dz = { ...z, s: ns, tx: px - (px - z.tx) * (ns / z.s), ty: py - (py - z.ty) * (ns / z.s) };
+      apply();
+    };
+    const local = (e) => { const r = frame.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const ptrs = new Map(); let moved = false; let multi = false; let pinch = null;
+    on(frame, 'pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { frame.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+      if (ptrs.size === 1) { moved = false; multi = false; }
+      if (ptrs.size === 2) { multi = true; const [p, q] = [...ptrs.values()]; pinch = { d: Math.hypot(p.x - q.x, p.y - q.y) || 1 }; }
+    });
+    on(frame, 'pointermove', (e) => {
+      const p = ptrs.get(e.pointerId); if (!p) return;
+      const dx = e.clientX - p.x; const dy = e.clientY - p.y;
+      if (ptrs.size === 1) {
+        if (!moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < TAP_SLOP) return;
+        moved = true; p.x = e.clientX; p.y = e.clientY;
+        state.dz = { ...state.dz, tx: state.dz.tx + dx, ty: state.dz.ty + dy }; apply();
+      } else if (ptrs.size === 2 && pinch) {
+        p.x = e.clientX; p.y = e.clientY; moved = true;
+        const [a1, b1] = [...ptrs.values()]; const d = Math.hypot(a1.x - b1.x, a1.y - b1.y) || 1;
+        const r = frame.getBoundingClientRect(); const mx = (a1.x + b1.x) / 2 - r.left; const my = (a1.y + b1.y) / 2 - r.top;
+        zoomAt(mx, my, state.dz.s * (d / pinch.d)); pinch.d = d;
+      }
+    });
+    const up = (e, cancelled) => {
+      const had = ptrs.delete(e.pointerId);
+      if (!had) return;
+      if (ptrs.size < 2) pinch = null;
+      if (ptrs.size === 0 && !moved && !multi && !cancelled) {
+        const hitEl = document.elementFromPoint(e.clientX, e.clientY);
+        const card = hitEl && hitEl.closest && hitEl.closest('[data-card]');
+        if (card && frame.contains(card)) { state.picked = card.dataset.card; state.openedAt = Date.now(); render({ keep: true, animate: true }); }
+      }
+    };
+    on(frame, 'pointerup', (e) => up(e, false));
+    on(frame, 'pointercancel', (e) => up(e, true));
+    frame.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = local(e); zoomAt(x, y, state.dz.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); }, { passive: false });
+    const centre = () => [frame.clientWidth / 2, frame.clientHeight / 2];
+    const tool = (testid, cls, label, aria, fn) => on(h('button', cls, { type: 'button', 'data-testid': testid, 'aria-label': aria }, label), 'click', fn);
+    state.post = () => {
+      if (!state.dz || state.dz.key !== key) state.dz = { ...fitOf(), key };
+      apply();
+    };
+    return h('div', null, { 'data-testid': 'graph-diagram' }, frame,
+      h('div', 'dtools', null,
+        tool('diagram-zoom-out', '', '−', 'Zoom out', () => zoomAt(...centre(), state.dz.s / 1.4)),
+        tool('diagram-fit', 'fit', 'Fit', 'Fit the whole diagram', () => { state.dz = { ...fitOf(), key }; apply(); }),
+        tool('diagram-zoom-in', '', '+', 'Zoom in', () => zoomAt(...centre(), state.dz.s * 1.4))));
   }
 
   function sheet(v) {
@@ -327,7 +419,8 @@
     if (c.why) rows.push(row('Why', txt(c.why)));
     if (c.alternative) rows.push(row('Alternative', txt(c.alternative)));
     const close = () => { state.picked = null; render({ keep: true }); };
-    return [on(h('div', 'scrim', { 'data-role': 'scrim' }), 'click', close),
+    // the click a finger tap sends after pointerup lands on the new scrim; it must not close the sheet it just opened
+    return [on(h('div', 'scrim', { 'data-role': 'scrim' }), 'click', () => { if (Date.now() - (state.openedAt || 0) < 400) return; close(); }),
       h('div', 'sheet', { role: 'dialog', 'aria-label': 'Contract card', 'data-testid': 'contract-sheet', 'data-piece': c.id },
         h('div', 'grab'), h('div', 'sh', null,
           h('div', null, { style: 'flex:1;min-width:0' }, h('div', 'lbl', { style: 'margin-bottom:3px' }, 'Contract card'), h('div', null, { style: 'font-size:18px;font-weight:700;overflow-wrap:anywhere' }, c.label),
@@ -439,6 +532,7 @@
     const overlay = state.tab === 'graph' ? sheet(v) : state.tab === 'wrap' && state.menu ? menuSheet(v) : null;
     const app = h('div', `app${overlay && !opt.animate ? ' open' : ''}`, null, header(v), h('main', bar ? 'hasbar' : '', { 'data-testid': `${state.tab}-main` }, ...body), bar, tabs(v), ...(overlay || []));
     host.replaceChildren(app);
+    if (state.post) { state.post(); state.post = null; }
     document.body.style.overflow = overlay ? 'hidden' : '';
     if (overlay && opt.animate) { void app.offsetWidth; app.classList.add('open'); }
     window.scrollTo(0, opt.top ? 0 : prevY);
