@@ -71,6 +71,7 @@
   const CALM_CSS = `
 #root.calm{display:flex;flex-direction:column;height:100vh;min-height:0!important}
 #root.calm [hidden]{display:none!important}
+#root.calm *{scrollbar-width:thin;scrollbar-color:#2F3743 transparent}
 #root.calm button:focus-visible,#root.calm summary:focus-visible,#root.calm a:focus-visible,#root.calm select:focus-visible,#root.calm input:focus-visible,#root.calm textarea:focus-visible{outline:2px solid #6FD3AE;outline-offset:2px}
 #root.calm main{flex:1;min-height:0;display:flex;flex-direction:column}
 #root.calm .calm-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,0.95fr) minmax(0,1.1fr) minmax(0,1.25fr);gap:24px;padding:24px 32px;box-sizing:border-box}
@@ -137,12 +138,12 @@
       : (() => { const ready = !v.question; const b = el('button', `height: 36px; padding: 0 16px; border-radius: 8px; font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; border: ${ready ? '0' : '1px solid #2F3743'}; background: ${ready ? '#6FD3AE' : 'transparent'}; color: ${ready ? '#0B0E12' : '#E6EAF0'}`, { type: 'button', 'data-action': 'done' }, 'Done'); b.addEventListener('click', () => act('/api/done', {})); return b; })();
     return el('header', 'display: flex; align-items: center; gap: 20px; padding: 0 32px; min-height: 64px; box-sizing: border-box; border-bottom: 1px solid #262D37; background: #0B0E12; font-family: Inter, system-ui, sans-serif; font-size: 13px; flex: none', { 'data-role': 'status' },
       el('div', 'display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0', null,
-        el('div', 'display: flex; align-items: center; gap: 12px; flex-wrap: wrap', null,
-          el('h1', 'margin: 0; font-size: 18px; font-weight: 600', null, v.spec.title || v.name),
+        el('div', 'display: flex; align-items: center; gap: 12px; min-width: 0', null,
+          el('h1', 'margin: 0; font-size: 18px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis', { title: v.spec.title || v.name }, v.spec.title || v.name),
           el('span', `font-size: 12px; font-weight: 500; border-radius: 999px; padding: 2px 10px; border: 1px solid ${h.status === 'approved' ? '#2B5A49' : '#5A4423'}; color: ${h.status === 'approved' ? '#6FD3AE' : '#E3A73B'}`, { 'data-role': 'status-pill' }, h.status),
           el('label', 'color: #9AA3B0; font-size: 12px; display: flex; align-items: center; gap: 6px', { 'data-role': 'stakes' }, 'Stakes', sel)),
-        el('div', 'display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #8B95A3', null,
-          el('span', `font-family: ${MONO}`, null, `specs/${v.name}`), el('span', '', null, `${h.tier} tier (floor ${h.floor}${h.floorWhy ? `, ${h.floorWhy}` : ''})`), el('span', '', null, `${h.mode} mode`), el('span', '', null, `stack rounds ${h.stackRounds}`))),
+        el('div', 'display: flex; gap: 14px; font-size: 12px; color: #8B95A3; min-width: 0; white-space: nowrap', null,
+          el('span', `font-family: ${MONO}; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto`, { title: `specs/${v.name}` }, `specs/${v.name}`), el('span', 'overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto', { title: `floor ${h.floor}${h.floorWhy ? `, ${h.floorWhy}` : ''}` }, `${h.tier} tier`), el('span', '', null, `${h.mode} mode`), el('span', '', null, `stack rounds ${h.stackRounds}`))),
       meter('meter-progress', `${h.answered} of ${h.total} answered`, pct, '#6FD3AE'),
       meter('meter-cost', `Model spend $${h.usd.toFixed(2)} of $${max.toFixed(2)}`, cpct, '#9AA3B0'),
       el('span', `font-size: 12px; color: ${ui.live ? '#6FD3AE' : '#E3A73B'}`, { 'data-role': 'live' }, ui.live ? '● live' : '● reconnecting'),
@@ -476,6 +477,17 @@
     if (o) o.replaceWith(sec); else slotOf('stack').append(sec);
   }
 
+  // Calm: the graph pane is narrower than a wide diagram, so the picture shrinks to the pane (never grows) instead of scrolling sideways.
+  function fitDiagram() {
+    if (!calm()) return;
+    const inner = root.querySelector('[data-role="diagram"]'); if (!inner) return;
+    inner.style.zoom = '';
+    const box = inner.parentElement; const w = parseFloat(inner.style.width) || inner.offsetWidth;
+    const room = box.clientWidth - 16;
+    if (w > 0 && room > 0 && w > room) inner.style.zoom = String(Math.max(0.5, room / w));
+  }
+  addEventListener('resize', () => fitDiagram());
+
   // ---- middle: architecture + stack table ----
   function renderMiddle() {
     const v = ui.view; if (!v) return null;
@@ -490,6 +502,7 @@
     if (a.missingKinds > 0 && !v.closed) sec.append(el('div', 'display: flex; align-items: center; gap: 10px; font-family: ' + MONO + '; font-size: 12px; color: #8B95A3', { 'data-role': 'add-shapes-row' },
       (() => { const b = el('button', `font-family: ${MONO}; font-size: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 36px`, { type: 'button', 'data-role': 'add-shapes' }, 'Add shapes'); b.addEventListener('click', () => act('/api/kinds', {})); return b; })(),
       el('span', '', null, `${a.missingKinds} box${a.missingKinds === 1 ? '' : 'es'} with no kind: one model call picks them; the boxes and links stay as they are`)));
+    let legendEl = null;
     const box = el('div', 'overflow-x: auto; border: 1px solid #262D37; border-radius: 10px; background: #0B0E12');
     if (!a.components.length) {
       box.append(el('div', `padding: 28px 20px; font-family: ${MONO}; font-size: 13px; color: #8B95A3; text-align: center`, { 'data-role': 'arch-empty' }, a.note || 'no components yet'));
@@ -498,7 +511,8 @@
       const L = { height: H };
       const cv = el('canvas', `position: absolute; left: 0; top: 0; width: ${W}px; height: ${L.height}px; display: none; pointer-events: none`, { 'data-converge': true, width: W, height: L.height, 'aria-hidden': 'true' });
       inner.append(cv);
-      box.append(inner, buildLegend());
+      box.append(inner);
+      if (cm) legendEl = buildLegend(); else box.append(buildLegend());
     }
     // FR-738: the tapped box's contract card (what it does, in and out, who calls it, what it keeps, choices).
     const pk = ui.picked && a.components.find((x) => x.id === ui.picked);
@@ -526,7 +540,8 @@
     }
     if (a.note && a.components.length) box.append(el('div', `padding: 10px 14px; border-top: 1px solid #262D37; font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { 'data-role': 'arch-note' }, a.note));
     sec.append(box);
-    if (cm) { const o = root.querySelector('section[aria-label="Shape graph"]'); if (o) o.replaceWith(sec); else slotOf('interview').append(sec); renderStack(v); return sec; }
+    if (cm && legendEl) sec.insertBefore(legendEl, box.nextSibling);
+    if (cm) { const o = root.querySelector('section[aria-label="Shape graph"]'); if (o) o.replaceWith(sec); else slotOf('interview').append(sec); renderStack(v); fitDiagram(); return sec; }
 
     const table = stackTable(v);
     sec.append(table);
