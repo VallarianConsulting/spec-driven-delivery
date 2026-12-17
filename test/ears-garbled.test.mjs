@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { deriveRequirements } from '../src/discover/engine.mjs';
-import { requirementSentence } from '../src/discover/plain.mjs';
+import { requirementSentence, predicateOrClause, garbleOf } from '../src/discover/plain.mjs';
 
 // VAL-1463: some written requirement lines (EARS format) come out garbled.
 //
@@ -90,6 +90,34 @@ describe('garbled EARS lines (VAL-1463)', () => {
     const [fr] = req({ behavior: 'annotates the page and waits for the text', goal: 'the person gets what they came for' });
     expect(fr.ears).toMatch(/^When .+, the system annotates the page and waits for the text, so that .+\.$/);
     expect(fr.ears).not.toMatch(/needs one plain sentence/);
+  });
+
+  // R: stripWhen is part of the classifier's CONTRACT, not an optimisation. The
+  // caller asks for text that can follow "the system"; an answer that already
+  // begins "When ..." must have its conjunction stripped, or the composed line
+  // reads "the system When ...". No composed-line test can see the difference,
+  // because the garble guard turns both outcomes into a question — so this pins
+  // the contract directly. Without it, the mutant that drops stripWhen survived.
+  it('predicateOrClause strips a leading conjunction from the text it returns', () => {
+    const p = predicateOrClause('When the run finishes, email the report');
+    expect(p.text).not.toMatch(/^when\b/i);
+    expect(p.text).toMatch(/^the run finishes/i);
+  });
+
+  // R: THE GUARd'S OWN CASE. An imperative goal cannot follow "so that", which
+  // needs a clause. The classifier above does NOT catch this — the goal is not
+  // the part being classified — so the post-composition guard is the only thing
+  // standing between this and "so that make the daily report actionable".
+  it('an imperative goal is caught by the guard, not by the classifier', () => {
+    const state = {
+      answers: { behavior: 'records the page and waits for the text', goal: 'Make the daily report actionable so a merchant can act on it' },
+      idea: 'a demo builder',
+    };
+    // The classifier alone would compose it happily: the behavior IS a predicate.
+    expect(predicateOrClause(state.answers.behavior).kind).toBe('predicate');
+    const [fr] = req(state.answers);
+    expect(fr.ears).not.toMatch(/so that make\b/i);
+    expect(fr.ears).toMatch(/needs one plain sentence/);
   });
 
   // R: the garble is gone from the composed line, not merely tolerated.

@@ -8,7 +8,7 @@ import { startSpec, applyAnswer, renderV2, approvalBlockers } from '../src/disco
 import { deriveRequirements } from '../src/discover/engine.mjs';
 import { buildTickets } from '../src/discover/tickets.mjs';
 import { runReview } from '../src/discover/reviews.mjs';
-import { verbatimRun, plainProblems, isSentence, squash, decideCut, cutBlockers } from '../src/discover/plain.mjs';
+import { verbatimRun, plainProblems, isSentence, squash, decideCut, cutBlockers, garbleOf } from '../src/discover/plain.mjs';
 import { writeRequirementSentences, runProportionality } from '../src/discover/plain-model.mjs';
 
 // Spec 007 B4: plain language. The idea is the demo-builder idea from vallaryn-products demo-builder/spec/spec.md.
@@ -118,6 +118,10 @@ describe('tickets and review changes read plainly (FR-775)', () => {
       for (const t of tickets) {
         const first = t.body.split('\n')[0];
         expect(first, t.id).toMatch(/\bso that\b/);
+        // VAL-1464 follow-up: "so that" appearing is a SHAPE check. A ticket
+        // opening of "so that make the daily report actionable" satisfies it and
+        // reads as an imperative where a clause belongs.
+        expect(garbleOf(first), `${t.id}: ${first}`).toBeNull();
         expect(t.body.indexOf(first)).toBeLessThan(t.body.indexOf('Box:'));
         expect(t.body.indexOf('Box:')).toBeLessThan(t.body.indexOf('Done when'));
       }
