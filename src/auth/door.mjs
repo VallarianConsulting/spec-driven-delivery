@@ -9,6 +9,7 @@ import { AccessList } from './access.mjs';
 import { AuthLog } from './log.mjs';
 import { createGithubSignin } from './signin-github.mjs';
 import { sessionCookie, clearedCookie } from './sessions.mjs';
+import { Links } from './link.mjs';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -17,7 +18,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
   const cfg = (config.dashboard && config.dashboard.auth) || {};
   const sessions = new Sessions(dir, { now, idleHours: cfg.idle_hours, maxDays: cfg.max_days });
   const access = new AccessList(dir, { now });
-  const links = new JsonStateFile(join(dir, 'links.json'), { empty: () => ({ links: [] }) });
+  const links = new Links(dir, { now });
   const log = new AuthLog(dir, { now });
   const operator = (config && config.human_name) || null;
   const signin = createGithubSignin({ access, sessions, log, config, now, fetch, endpoints, operator });
@@ -25,7 +26,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
   const js = () => readFileSync(join(publicDir, 'signin.js'));
 
   // FR-1272: every sign-in file is checked on every public request; one that fails the rules closes the whole public side.
-  const stateProblem = () => { try { access.file.read(); sessions.file.read(); links.read(); return null; } catch (e) { if (e instanceof StateFileError) return e; throw e; } };
+  const stateProblem = () => { try { access.file.read(); sessions.file.read(); links.all(); return null; } catch (e) { if (e instanceof StateFileError) return e; throw e; } };
 
   /**
    * @returns {Promise<{handled: true} | {handled: false, person: object}>}
@@ -45,6 +46,15 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     if (method === 'GET' && p === '/signin.js') { send(res, 200, js(), 'text/javascript; charset=utf-8'); return { handled: true }; }
     if (method === 'GET' && serveFont(res, p)) return { handled: true };
 
+    // FR-1268: opening a link shows who it signs in as and uses NOTHING up; only the POST below makes the session.
+    const lk = /^\/signin\/link\/([^/]+)$/.exec(p);
+    if ((method === 'GET' || method === 'HEAD') && lk) {
+      let code = ''; try { code = decodeURIComponent(lk[1]); } catch { /* not a code */ }
+      const who = links.peek(code);
+      const page = who ? html().toString('utf8').replace('</head>', `<meta name="link-name" content="${escapeHtml(who.name)}">\n</head>`) : html();
+      send(res, 200, page, 'text/html; charset=utf-8');
+      return { handled: true };
+    }
     // The routes a person with no session may call: the sign-in itself.
     const jsonOnly = () => (/^application\/json/i.test(req.headers['content-type'] || '') ? true : (fail(res, 415, 'content-type must be application/json'), false));
     if (method === 'GET' && p === '/api/signin/status') { send(res, 200, { nobodySetUp: access.isEmpty(), operator }); return { handled: true }; }
@@ -53,6 +63,16 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
       await readBody(req);
       const r = await signin.start();
       send(res, r.http, r.body, 'application/json; charset=utf-8', r.retryAfter ? { 'retry-after': String(r.retryAfter) } : {});
+      return { handled: true };
+    }
+    if (method === 'POST' && p === '/api/signin/link') {
+      if (!jsonOnly()) return { handled: true };
+      const body = await readBody(req);
+      const got = await links.consume(body.code);
+      if (!got) { log.append('link refused', 'not valid, used or expired'); send(res, 410, { status: 'invalid', message: 'This link has expired or was already used. Ask the person who runs this dashboard for a new one.' }); return { handled: true }; }
+      const made = await sessions.create({ login: got.name, kind: 'link' });
+      log.append('link used', got.name);
+      send(res, 200, { status: 'ok' }, 'application/json; charset=utf-8', { 'set-cookie': sessionCookie(made.value) });
       return { handled: true };
     }
     if (method === 'POST' && p === '/api/signin/poll') {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { stateDir, ensureDir, StateFileError, JsonStateFile } from './statefile.mjs';
 import { AccessList, AccessError } from './access.mjs';
 import { Sessions } from './sessions.mjs';
+import { Links, linkName, LINK_MINUTES } from './link.mjs';
 import { AuthLog } from './log.mjs';
 
 export const AUTH_USAGE = 'usage: spec auth allow <github-login> | remove <github-login> | list | sessions | revoke <login> | link <name> | reset | status';
@@ -91,7 +92,19 @@ export async function runAuth({ rest, root, env, loaded, forcedBy, byAgent, out,
       out('Nobody can sign in now. Add the first person with: spec auth allow <github-login>');
       return 0;
     }
-    if (sub === 'link') return link ? link({ sub, arg, dir, access, sessions, log, cfg, out, err, now }) : (err('spec auth link: not available here'), 1);
+    if (sub === 'link') {
+      // FR-1268: a single-use sign-in link for a person with no GitHub account, or while GitHub is down. Printed here and nowhere else.
+      if (!arg) { err('usage: spec auth link <name>'); return 2; }
+      const name = linkName(arg);
+      const origin = loaded && loaded.ok && cfg.dashboard && cfg.dashboard.public_origin;
+      if (!origin) { err('spec auth link: dashboard.public_origin is not set (or spec.config.json has a problem), so there is no public address to make a link for. Set it, then run this again.'); return 2; }
+      const made = await new Links(dir, { now, uid }).create(name);
+      log.append('link', name, { os: true });
+      out(`Sign-in link for ${name} (it works once and for ${LINK_MINUTES} minutes):`);
+      out(`${new URL(origin).origin}/signin/link/${made.code}`);
+      out('Send it to them yourself. Opening it shows their name and a button; nothing happens until they press the button, so a chat or mail program that previews the link does not use it up.');
+      return 0;
+    }
     return 2;
   } catch (e) {
     if (e instanceof AccessError || e instanceof StateFileError) { err(`spec auth ${sub || ''}: ${e.message}`.replace('  ', ' ')); return e.exit || 2; }
