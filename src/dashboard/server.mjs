@@ -21,7 +21,7 @@ import { loadConfigOrThrow, ConfigError } from '../config/load.mjs';
 import { validateConfig, formatProblems } from '../config/validate.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
-import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, approve, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
+import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, approve, RefusalError, budgetOf } from '../discover/v2.mjs';
 import { draftArch, archView, stackRows } from './arch.mjs';
 import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
@@ -53,14 +53,6 @@ const MAX_BODY = 64 * 1024;
 
 const same = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 const inside = (root, p) => p === root || p.startsWith(root + sep);
-
-function budgetOf(config) {
-  return {
-    maxCalls: config.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
-    maxCostUsd: config.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd,
-    pricing: { in: config.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: config.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out },
-  };
-}
 
 // A download is read with O_NOFOLLOW and must be a regular file: a symlink planted in a spec folder can never
 // turn a report download into a read of some other file on the box.

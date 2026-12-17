@@ -14,7 +14,7 @@
 
 ## Lane B: stored connections
 
-- [ ] T-910 (FR-920, FR-921, FR-922, FR-923) the encrypted store, key handling, atomic write, lock, and the no-secrets-anywhere test: src/connectors/store.mjs; test/connectors-store.test.mjs, red first.
+- [x] T-910 (FR-920, FR-921, FR-922, FR-923) the encrypted store, key handling, atomic write, lock, and the no-secrets-anywhere test: src/connectors/store.mjs; test/connectors-store.test.mjs, red first.
 - [ ] T-911 (FR-924, FR-925) `spec connect status`, the Connections view, and no credential endpoint on the dashboard or the MCP connector: src/discover/spec-cli.mjs, src/dashboard/server.mjs, src/dashboard/public/connections.html, src/connector/server.mjs; test/connectors-surface.test.mjs, red first.
 
 ## Lane C: Linear
