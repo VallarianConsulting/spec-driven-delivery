@@ -117,7 +117,10 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     const key = JSON.stringify([a.components.map((c) => [c.id, c.label]), a.edges]);
     if (!layoutCache.has(key)) { layoutCache.clear(); layoutCache.set(key, await layoutDiagram(a)); }
     a.layout = layoutCache.get(key);
-    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows: stackRows(dir, a), ephemeral: { version, hasModel: !!model, closed: state.closed ? closeOut(dir, state) : null, archived: !!state.archived } });
+    const rows = stackRows(dir, a);
+    // the tech stack chosen for each box (the stack table row named like the box), shown when its sheet opens
+    a.components = a.components.map((c) => ({ ...c, tech: (rows.find((r) => r.component === c.label) || {}).chosen || null }));
+    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows, ephemeral: { version, hasModel: !!model, closed: state.closed ? closeOut(dir, state) : null, archived: !!state.archived } });
   }
 
   // ---- Spec 008: the library and the close-out ----

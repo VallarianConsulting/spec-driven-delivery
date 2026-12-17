@@ -23,12 +23,61 @@
   const sv = (tag, attrs) => { const e = document.createElementNS(S, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; };
   const clamp = (x) => Math.max(0, Math.min(1, x));
 
-  // Spec 007 B1: each kind of box has its own outline (the kind is also written on the box, so colour is never the only cue).
-  const SHAPE_CSS = {
-    leaf: 'border-radius: 18px 4px 18px 4px', cylinder: 'border-radius: 50% / 18px; border-bottom-width: 4px', folded: 'border-radius: 2px 16px 2px 2px',
-    pill: 'border-radius: 999px', cloud: 'border-radius: 22px 22px 22px 6px', rect: 'border-radius: 6px', topbar: 'border-radius: 6px; border-top-width: 8px',
-    ellipse: 'border-radius: 50%', 'rounded-top': 'border-radius: 20px 20px 4px 4px', bottombar: 'border-radius: 3px; border-bottom-width: 7px', dotted: 'border-radius: 6px; border-style: dotted',
-  };
+  // Spec 007 FR-764: each kind of box is drawn as its own outline, inline svg paths only. Conventions:
+  // database cylinder, queue pipe with rings, agent rounded box with a spark, person head over shoulders, outside_service dashed cloud,
+  // schedule box with a clock badge, browser window with a top bar, file_store folder, screen device frame on a stand, service plain rounded box, unknown dashed grey.
+  const SHAPE_PARTS = { agent: 'spark', service: 'body', database: 'cap', file_store: 'tab', queue: 'pipe-ring', outside_service: 'cloud', browser: 'topbar', schedule: 'clock', person: 'head', screen: 'stand', unknown: 'dashed-body' };
+  const LABEL_PAD = { agent: [4, 22, 4, 8], database: [14, 8, 6, 8], file_store: [12, 8, 4, 8], queue: [4, 24, 4, 20], outside_service: [8, 20, 8, 20], browser: [16, 8, 4, 8], schedule: [4, 8, 4, 30], person: [16, 8, 4, 8], screen: [8, 12, 12, 12], service: [4, 8, 4, 8], unknown: [4, 8, 4, 8] };
+  function kindShape(kind, w, h, isNew) {
+    const stroke = isNew ? '#6FD3AE' : (kind === 'unknown' ? '#6B7480' : '#2F3743');
+    const fill = isNew ? '#12251F' : '#151A21';
+    const ink = isNew ? '#6FD3AE' : '#8B95A3';
+    const svg = sv('svg', { 'data-role': 'shape', 'data-kind': kind, width: w, height: h, viewBox: `0 0 ${w} ${h}`, 'aria-hidden': 'true' });
+    svg.style.cssText = `position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; fill: ${fill}; stroke: ${stroke}; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round${isNew ? '; filter: drop-shadow(0 0 8px rgba(111,211,174,0.55))' : ''}`;
+    const P = (attrs, part, extra) => { const e = sv(attrs.d ? 'path' : (attrs.r != null ? 'circle' : (attrs.ry != null ? 'ellipse' : 'rect')), attrs); if (part) e.setAttribute('data-part', part); if (extra) e.style.cssText = extra; svg.append(e); return e; };
+    const mark = `fill: none; stroke: ${ink}`;
+    const x0 = 2; const x1 = w - 2; const y0 = 2; const y1 = h - 2; const cx = w / 2;
+    if (kind === 'service') P({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 9 }, 'body');
+    else if (kind === 'unknown') P({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 6, 'stroke-dasharray': '5 4' }, 'dashed-body');
+    else if (kind === 'agent') {
+      P({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 18 }, null);
+      P({ d: `M${w - 16} 8 L${w - 13.5} 14.5 L${w - 7} 17 L${w - 13.5} 19.5 L${w - 16} 26 L${w - 18.5} 19.5 L${w - 25} 17 L${w - 18.5} 14.5 Z` }, 'spark', `fill: ${ink}; stroke: none`);
+    } else if (kind === 'database') {
+      const e = 8;
+      P({ d: `M${x0} ${y0 + e} A${(x1 - x0) / 2} ${e} 0 0 1 ${x1} ${y0 + e} L${x1} ${y1 - e} A${(x1 - x0) / 2} ${e} 0 0 1 ${x0} ${y1 - e} Z` }, null);
+      P({ cx, cy: y0 + e, rx: (x1 - x0) / 2, ry: e }, 'cap', `fill: none; stroke: ${stroke === '#2F3743' ? '#4A5463' : stroke}`);
+    } else if (kind === 'file_store') {
+      const t = Math.min(52, w * 0.4);
+      P({ d: `M${x0 + 4} ${y0} L${t} ${y0} L${t + 8} ${y0 + 8} L${x1 - 4} ${y0 + 8} Q${x1} ${y0 + 8} ${x1} ${y0 + 12} L${x1} ${y1 - 4} Q${x1} ${y1} ${x1 - 4} ${y1} L${x0 + 4} ${y1} Q${x0} ${y1} ${x0} ${y1 - 4} L${x0} ${y0 + 4} Q${x0} ${y0} ${x0 + 4} ${y0} Z` }, null);
+      P({ d: `M${x0} ${y0 + 8} L${t + 8} ${y0 + 8}` }, 'tab', mark);
+    } else if (kind === 'queue') {
+      const ry = (y1 - y0) / 2; const rx = 9;
+      P({ d: `M${x0 + rx} ${y0} L${x1 - rx} ${y0} A${rx} ${ry} 0 0 1 ${x1 - rx} ${y1} L${x0 + rx} ${y1} A${rx} ${ry} 0 0 1 ${x0 + rx} ${y0} Z` }, null);
+      P({ cx: x1 - rx, cy: h / 2, rx, ry }, 'pipe-ring', mark);
+      P({ cx: x1 - rx - 9, cy: h / 2, rx, ry: ry - 4 }, null, mark);
+    } else if (kind === 'outside_service') {
+      const cl = P({ d: 'M26 47 C8 47 3 29 19 25 C14 9 36 4 44 15 C52 3 76 7 75 22 C94 20 99 45 78 47 Z' }, 'cloud', 'stroke-dasharray: 5 4');
+      cl.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.setAttribute('viewBox', '0 0 100 50'); svg.setAttribute('preserveAspectRatio', 'none');
+    } else if (kind === 'browser') {
+      P({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 6 }, null);
+      P({ d: `M${x0 + 6} ${y0} L${x1 - 6} ${y0} Q${x1} ${y0} ${x1} ${y0 + 6} L${x1} ${y0 + 12} L${x0} ${y0 + 12} L${x0} ${y0 + 6} Q${x0} ${y0} ${x0 + 6} ${y0} Z` }, 'topbar', `fill: ${isNew ? '#1B3B31' : '#1F2630'}`);
+      for (let i = 0; i < 3; i++) P({ cx: x0 + 9 + i * 8, cy: y0 + 6, r: 1.8 }, null, `fill: ${ink}; stroke: none`);
+    } else if (kind === 'schedule') {
+      P({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 9 }, null);
+      P({ cx: x0 + 17, cy: h / 2, r: 10 }, 'clock', `fill: ${isNew ? '#1B3B31' : '#1F2630'}; stroke: ${ink}`);
+      P({ d: `M${x0 + 17} ${h / 2 - 6} L${x0 + 17} ${h / 2} L${x0 + 22} ${h / 2 + 3}` }, null, mark);
+    } else if (kind === 'person') {
+      P({ cx, cy: y0 + 8, r: 7 }, 'head');
+      P({ d: `M${x0} ${y1} L${x0} ${y0 + 26} Q${x0} ${y0 + 15} ${x0 + 14} ${y0 + 15} L${x1 - 14} ${y0 + 15} Q${x1} ${y0 + 15} ${x1} ${y0 + 26} L${x1} ${y1} Z` }, null);
+    } else if (kind === 'screen') {
+      const by = y1 - 6;
+      P({ x: x0, y: y0, width: x1 - x0, height: by - y0, rx: 7 }, null);
+      P({ x: x0 + 5, y: y0 + 5, width: x1 - x0 - 10, height: by - y0 - 10, rx: 3 }, null, mark);
+      P({ d: `M${cx} ${by} L${cx} ${y1} M${cx - 14} ${y1} L${cx + 14} ${y1}` }, 'stand', mark);
+    }
+    return svg;
+  }
   const ui = { view: null, selected: null, custom: '', chat: '', pending: null, error: '', live: false, anim: null, sig: {} };
 
   // ---- data ----
@@ -238,11 +287,23 @@
     for (const c of a.components) {
       const n = nodeBy[c.id];
       const isNew = !!c.new;
-      const card = el('div', `position: absolute; left: ${n.x}px; top: ${n.y}px; width: ${n.w}px; height: ${n.h}px; box-sizing: border-box; padding: 6px; display: flex; align-items: center; justify-content: center; text-align: center; background: ${isNew ? '#12251F' : '#151A21'}; border: 1px ${c.external && !isNew ? 'dashed' : 'solid'} ${isNew ? '#6FD3AE' : '#2F3743'}; border-radius: 6px; ${c.shape && SHAPE_CSS[c.shape] ? SHAPE_CSS[c.shape] + ';' : ''} ${isNew ? 'color: #9BE5C8; box-shadow: 0 0 24px rgba(111,211,174,0.55);' : (c.external ? 'color: #B6BFCB;' : '')}`,
-        { 'data-card': c.id, 'data-new': isNew ? 'true' : 'false', 'data-external': c.external ? 'true' : 'false', ...(c.kind ? { 'data-kind': c.kind, 'data-shape': c.shape || '', 'data-open': String(c.open || 0) } : {}) },
-        ...(c.kind ? [el('span', `position: absolute; top: 1px; left: 0; right: 0; font-size: 9px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; color: ${c.kind === 'unknown' ? '#E3A73B' : '#8B95A3'}`, { 'data-role': 'kind-label' }, c.kindLabel || c.kind)] : []),
-        el('span', c.kind ? 'margin-top: 8px' : '', null, isNew ? `${c.label}  +new` : c.label),
-        ...(c.kind ? [el('span', `position: absolute; top: -9px; right: -9px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; background: ${c.open ? '#E3A73B' : '#1B2129'}; color: ${c.open ? '#0B0E12' : '#8B95A3'}; border: 1px solid ${c.open ? '#E3A73B' : '#2F3743'}`, { 'data-role': 'open-count', title: `${c.open || 0} open question${c.open === 1 ? '' : 's'}` }, String(c.open || 0))] : []));
+      const name = c.short || c.label;
+      const count = c.kind ? [el('span', `position: absolute; top: -8px; right: -8px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 14px; text-align: center; background: ${c.open ? '#E3A73B' : '#1B2129'}; color: ${c.open ? '#0B0E12' : '#8B95A3'}; border: 1px solid ${c.open ? '#E3A73B' : '#2F3743'}`, { 'data-role': 'open-count', title: `${c.open || 0} open question${c.open === 1 ? '' : 's'}` }, String(c.open || 0))] : [];
+      const pos = `position: absolute; left: ${n.x}px; top: ${n.y}px; width: ${n.w}px; height: ${n.h}px; box-sizing: border-box;`;
+      const attrs = { 'data-card': c.id, 'data-new': isNew ? 'true' : 'false', 'data-external': c.external ? 'true' : 'false', title: c.label, ...(c.kind ? { 'data-kind': c.kind, 'data-shape': c.shape || '', 'data-open': String(c.open || 0) } : {}) };
+      let card;
+      if (c.kind && SHAPE_PARTS[c.kind]) {
+        // Spec 007 / FR-764 (Eric 2026-12-17): the box IS its kind's outline, with one short label inside it.
+        const pad = LABEL_PAD[c.kind] || [4, 8, 4, 8];
+        card = el('div', `${pos} display: block; color: ${isNew ? '#9BE5C8' : (c.external ? '#B6BFCB' : '#E6EAF0')}`, attrs,
+          kindShape(c.kind, n.w, n.h, isNew),
+          el('span', `position: absolute; top: ${pad[0]}px; right: ${pad[1]}px; bottom: ${pad[2]}px; left: ${pad[3]}px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; line-height: 1.15; overflow-wrap: anywhere`, { 'data-role': 'short-label' }, name),
+          ...(isNew ? [el('span', 'position: absolute; top: -7px; left: 6px; padding: 0 5px; border-radius: 6px; font-size: 9px; line-height: 13px; background: #6FD3AE; color: #0B0E12; font-weight: 700', { 'data-role': 'new-tag' }, '+new')] : []),
+          ...count);
+      } else {
+        card = el('div', `${pos} padding: 6px; display: flex; align-items: center; justify-content: center; text-align: center; background: ${isNew ? '#12251F' : '#151A21'}; border: 1px ${c.external && !isNew ? 'dashed' : 'solid'} ${isNew ? '#6FD3AE' : '#2F3743'}; border-radius: 6px; ${isNew ? 'color: #9BE5C8; box-shadow: 0 0 24px rgba(111,211,174,0.55);' : (c.external ? 'color: #B6BFCB;' : '')}`, attrs,
+          el('span', '', { 'data-role': 'short-label' }, isNew ? `${name}  +new` : name), ...count);
+      }
       card.style.cursor = 'pointer';
       card.addEventListener('click', () => onPick(c));
       inner.append(card);
@@ -275,7 +336,7 @@
       const row = (k, v) => (v && (!Array.isArray(v) || v.length) ? el('div', '', null, el('span', 'color: #8B95A3', null, `${k} `), Array.isArray(v) ? v.join('; ') : v) : null);
       const cd = pk.card;
       box.append(el('div', `padding: 12px 14px; border-top: 1px solid #262D37; font-family: ${MONO}; font-size: 12px; line-height: 1.55; color: #E6EAF0; display: flex; flex-direction: column; gap: 4px`, { 'data-role': 'piece-card', 'data-piece': pk.id },
-        el('div', 'color: #6FD3AE; font-weight: 700', null, pk.label),
+        el('div', 'color: #6FD3AE; font-weight: 700', { 'data-role': 'sheet-title' }, pk.label),
         ...(cd ? [row('does', cd.does), row('in', cd.inputs), row('out', cd.outputs), row('called by', cd.calledBy), row('keeps', cd.keeps), row('choices', cd.choices)] : [el('div', 'color: #8B95A3', null, 'no card yet: spec cards drafts one for every box')]),
         ...(pk.kind ? [el('div', 'display: flex; align-items: center; gap: 8px', { 'data-role': 'kind-row' },
           el('span', 'color: #8B95A3', null, 'kind'),
@@ -283,7 +344,7 @@
             ...(v.kinds || []).map((k) => { const o = el('option', '', { value: k.kind }, k.label); if (k.kind === pk.kind) o.selected = true; return o; }));
             sel.addEventListener('change', () => act('/api/kind', { id: pk.id, kind: sel.value })); return sel; })(),
           el('span', 'color: #8B95A3', null, `${pk.open || 0} open question${pk.open === 1 ? '' : 's'}; changing the kind asks the checklist again`))] : []),
-        row('runs on', pk.where), row('why', pk.why), row('alternative', pk.alternative)));
+        row('tech stack', pk.tech && pk.tech !== '[to choose]' ? pk.tech : null), row('runs on', pk.where), row('why', pk.why), row('alternative', pk.alternative)));
     }
     if (a.note && a.components.length) box.append(el('div', `padding: 10px 14px; border-top: 1px solid #262D37; font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { 'data-role': 'arch-note' }, a.note));
     sec.append(box);

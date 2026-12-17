@@ -99,7 +99,6 @@
 #mroot .sheet .pick{display:flex;flex-direction:column;gap:6px}
 #mroot .dframe{position:relative;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;border:1px solid var(--bd);border-radius:12px;background:#0B0E12;cursor:grab}
 #mroot .dframe [data-role="diagram"]{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;will-change:transform}
-#mroot .dframe [data-role="kind-label"]{font-size:11px !important}
 #mroot .dframe [data-role="hit"]{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:transparent}
 #mroot .dtools{display:flex;gap:8px;margin-top:8px}
 #mroot .dtools button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--cbd);background:var(--panel);color:var(--accl);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;cursor:pointer}
@@ -415,6 +414,7 @@
       on(sel, 'change', () => act('/api/kind', { id: c.id, kind: sel.value }));
       rows.push(row('Kind', h('div', 'pick', { 'data-role': 'kind-row' }, sel, h('div', 'v', { style: 'font-size:13px' }, `${plural(c.open || 0, 'open question')}; changing the kind asks the checklist again`))));
     }
+    rows.push(row('Tech stack', txt(c.tech && c.tech !== '[to choose]' ? c.tech : null)));
     rows.push(row('Runs on', c.where ? txt(c.where) : h('div', 'v', null, h('span', null, { style: 'color:var(--amb)' }, 'not set yet'))));
     if (c.why) rows.push(row('Why', txt(c.why)));
     if (c.alternative) rows.push(row('Alternative', txt(c.alternative)));
@@ -423,7 +423,7 @@
     return [on(h('div', 'scrim', { 'data-role': 'scrim' }), 'click', () => { if (Date.now() - (state.openedAt || 0) < 400) return; close(); }),
       h('div', 'sheet', { role: 'dialog', 'aria-label': 'Contract card', 'data-testid': 'contract-sheet', 'data-piece': c.id },
         h('div', 'grab'), h('div', 'sh', null,
-          h('div', null, { style: 'flex:1;min-width:0' }, h('div', 'lbl', { style: 'margin-bottom:3px' }, 'Contract card'), h('div', null, { style: 'font-size:18px;font-weight:700;overflow-wrap:anywhere' }, c.label),
+          h('div', null, { style: 'flex:1;min-width:0' }, h('div', 'lbl', { style: 'margin-bottom:3px' }, 'Contract card'), h('div', null, { style: 'font-size:18px;font-weight:700;overflow-wrap:anywhere', 'data-role': 'sheet-title' }, c.label),
             h('div', null, { style: 'margin-top:6px;display:flex;gap:8px;flex-wrap:wrap' }, c.new ? h('span', 'chip new', null, 'new') : null, c.external ? h('span', 'chip ext', null, 'external') : null, c.kind ? h('span', 'chip', null, c.kindLabel || c.kind) : null)),
           on(h('button', 'x', { type: 'button', 'aria-label': 'Close contract card', 'data-testid': 'sheet-close' }, '×'), 'click', close)),
         h('div', 'sb', { 'data-role': 'piece-card' }, ...rows))];
