@@ -11,7 +11,7 @@
 
 ## Lane B: the list and sessions
 
-- [ ] T-1253 (FR-1256, FR-1257, FR-1265) the access list, the id binding on first sign-in, the refusal of a changed id, and no route, setting or tool that edits the list: src/auth/access.mjs; test/auth-access.test.mjs, red first.
+- [x] T-1253 (FR-1256, FR-1257, FR-1265) the access list, the id binding on first sign-in, the refusal of a changed id, and no route, setting or tool that edits the list: src/auth/access.mjs; test/auth-access.test.mjs, red first.
 - [ ] T-1254 (FR-1259, FR-1260, FR-1261, FR-1264) sessions: random value stored as a hash, the cookie flags, idle and absolute expiry on a fake clock, survival of a dashboard restart, and the cache and referrer headers: src/auth/sessions.mjs, src/dashboard/server.mjs; test/auth-sessions.test.mjs, red first.
 - [ ] T-1255 (FR-1262) the actor: a public request records a person's login in every route that uses `human`, a local request still records `--as`, and the request body cannot set it: src/dashboard/server.mjs; test/auth-actor.test.mjs, red first.
 
