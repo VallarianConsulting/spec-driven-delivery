@@ -3,12 +3,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadState } from '../src/discover/store.mjs';
 import { Sessions } from '../src/auth/sessions.mjs';
+import { AccessList } from '../src/auth/access.mjs';
 import { startAuth } from './helpers/auth-fixture.mjs';
 
 const open = [];
 const go = async (o) => { const a = await startAuth(o); open.push(a); return a; };
 afterEach(async () => { while (open.length) await open.pop().close(); });
-const as = async (a, login, display = null, id = 1) => (await new Sessions(a.dir, { now: () => a.clock.t }).create({ login, id, display })).value;
+const as = async (a, login, display = null, id = 1) => { await new AccessList(a.dir, { now: () => a.clock.t }).allow(login); return (await new Sessions(a.dir, { now: () => a.clock.t }).create({ login, id, display })).value; };
 const everything = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => readFileSync(join(e.parentPath || e.path, e.name), 'utf8')).join('\n');
 const logs = (a) => loadState(a.repo.dir).log;
 

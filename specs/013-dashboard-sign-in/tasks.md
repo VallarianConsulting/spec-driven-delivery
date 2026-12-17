@@ -19,7 +19,7 @@
 
 - [x] T-1256 (FR-1253, FR-1254, FR-1255, FR-1258) the device-flow sign-in: start and poll routes with the device code kept on the server, the client id of spec 009's App, no scope, the token dropped after `/user`, and GitHub-unreachable worded as such: src/auth/signin-github.mjs, src/connectors/github-device.mjs (read only), src/dashboard/server.mjs; test/auth-signin-github.test.mjs, red first.
 - [x] T-1257 (FR-1274) the throttle on new codes, the polling interval and code lifetime, and the "wait" message: src/auth/signin-github.mjs; test/auth-throttle.test.mjs, red first.
-- [ ] T-1258 (FR-1263) sign out and the end of a session by `remove`, `revoke` and `reset`, with the next request getting the sign-in page: src/auth/sessions.mjs, src/dashboard/server.mjs; test/auth-signout.test.mjs, red first.
+- [x] T-1258 (FR-1263) sign out and the end of a session by `remove`, `revoke` and `reset`, with the next request getting the sign-in page: src/auth/sessions.mjs, src/dashboard/server.mjs; test/auth-signout.test.mjs, red first.
 
 ## Lane D: the operator
 

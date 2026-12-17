@@ -8,7 +8,7 @@ import { Sessions, cookieValue } from './sessions.mjs';
 import { AccessList } from './access.mjs';
 import { AuthLog } from './log.mjs';
 import { createGithubSignin } from './signin-github.mjs';
-import { sessionCookie } from './sessions.mjs';
+import { sessionCookie, clearedCookie } from './sessions.mjs';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -63,8 +63,20 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
       return { handled: true };
     }
 
-    const auth = await sessions.authenticate(cookieValue(req.headers.cookie));
-    if (auth && auth.person) return { handled: false, person: auth.person };
+    const cookie = cookieValue(req.headers.cookie);
+    const auth = await sessions.authenticate(cookie);
+    // A person taken off the list is out at once, even if the operator only edited the list and did not end their sessions (FR-1263).
+    if (auth && auth.person && auth.person.kind === 'github' && !access.find(auth.person.login)) { await sessions.end(cookie); log.append('session ended', `${auth.person.login} (no longer on the list)`); auth.person = null; }
+    if (auth && auth.person) {
+      if (method === 'POST' && p === '/api/signout') {
+        await readBody(req);
+        await sessions.end(cookie);
+        log.append('sign-out', auth.person.login);
+        send(res, 200, { status: 'signed out' }, 'application/json; charset=utf-8', { 'set-cookie': clearedCookie() });
+        return { handled: true };
+      }
+      return { handled: false, person: auth.person };
+    }
     if (auth && auth.expired) log.append('session expired', `${auth.login} (${auth.expired})`);
 
     // No session: the sign-in page for a page, 401 for the API, the same whether or not the path exists.

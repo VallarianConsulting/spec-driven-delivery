@@ -3,13 +3,19 @@ import { writeFileSync, readFileSync, chmodSync, statSync, existsSync, mkdirSync
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Sessions, sessionCookie, clearedCookie, cookieValue, COOKIE } from '../src/auth/sessions.mjs';
+import { AccessList } from '../src/auth/access.mjs';
 import { startAuth } from './helpers/auth-fixture.mjs';
 
 const open = [];
 const go = async (o) => { const a = await startAuth(o); open.push(a); return a; };
 afterEach(async () => { while (open.length) await open.pop().close(); });
 const H = 3600 * 1000; const D = 24 * H;
-const sessions = (a, o = {}) => new Sessions(a.dir, { now: () => a.clock.t, ...o });
+// a person with a session is on the list (a session of someone who is not is refused: FR-1263)
+const sessions = (a, o = {}) => {
+  const s = new Sessions(a.dir, { now: () => a.clock.t, ...o }); const create = s.create.bind(s);
+  s.create = async (x) => { if (x.kind !== 'link') await new AccessList(a.dir, { now: () => a.clock.t }).allow(x.login); return create(x); };
+  return s;
+};
 const mode = (p) => statSync(p).mode & 0o777;
 
 describe('a session is 32 random bytes, kept only as a hash (spec 013 FR-1259)', () => {
