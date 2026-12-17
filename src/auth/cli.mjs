@@ -1,0 +1,83 @@
+// Spec 013 FR-1265..FR-1270: `spec auth`, the operator's controls. It is the ONLY way to change or read the access list, to end a session
+// by hand or to reset sign-in, and it is for a person at a terminal: an agent, and the MCP connector, are refused every verb of it.
+// Everything here works offline and needs no valid spec.config.json (src/discover/spec-cli.mjs lets this verb through the settings gate).
+import { realpathSync } from 'node:fs';
+import { stateDir, ensureDir, StateFileError } from './statefile.mjs';
+import { AccessList, AccessError } from './access.mjs';
+import { Sessions } from './sessions.mjs';
+import { AuthLog } from './log.mjs';
+
+export const AUTH_USAGE = 'usage: spec auth allow <github-login> | remove <github-login> | list | sessions | revoke <login> | link <name> | reset | status';
+const when = (iso) => String(iso).replace('T', ' ').slice(0, 16) + ' UTC';
+
+/**
+ * @returns {Promise<number>} the exit code
+ */
+export async function runAuth({ rest, root, env, loaded, forcedBy, byAgent, out, err, now = () => Date.now(), uid, link = null }) {
+  // FR-1270: nothing of this verb is for an agent, not even a read: the list names the people allowed in.
+  if (forcedBy || byAgent) { err('spec auth: sign-in is managed by a person at a terminal, not through the connector or as an agent'); return 1; }
+  const [sub, arg] = rest;
+  const dir = stateDir(realpathSync(root), env);
+  const cfg = loaded && loaded.ok ? loaded.config : {};
+  const authCfg = (cfg.dashboard && cfg.dashboard.auth) || {};
+  const log = new AuthLog(dir, { now });
+  const mk = () => ({ access: new AccessList(dir, { now, uid }), sessions: new Sessions(dir, { now, uid, idleHours: authCfg.idle_hours, maxDays: authCfg.max_days }) });
+  try {
+    if (!['allow', 'remove', 'list', 'sessions', 'revoke', 'link', 'reset', 'status'].includes(sub)) { err(AUTH_USAGE); return 2; }
+    // The operator is whoever owns the state folder (FR spec "Words used here"): another account is refused before anything is read or changed.
+    ensureDir(dir, { uid });
+    const { access, sessions } = mk();
+
+    if (sub === 'allow') {
+      if (!arg) { err('usage: spec auth allow <github-login>'); return 2; }
+      const r = await access.allow(arg);
+      if (!r.added) { out(`${r.login} is already on the list.`); return 0; }
+      log.append('allow', r.login, { os: true });
+      const origin = cfg.dashboard && cfg.dashboard.public_origin;
+      out(`Added ${r.login} to the list. They sign in with their GitHub account${origin ? ` at ${origin}` : ''}.`);
+      if (!origin) out('dashboard.public_origin is not set in spec.config.json, so nobody can reach the dashboard from outside yet (see docs/SIGN-IN.md).');
+      return 0;
+    }
+    if (sub === 'remove') {
+      if (!arg) { err('usage: spec auth remove <github-login>'); return 2; }
+      const r = await access.remove(arg);
+      const ended = await sessions.endFor(r.login);
+      log.append('remove', `${r.login} (${ended} session${ended === 1 ? '' : 's'} ended)`, { os: true });
+      if (!r.removed && !ended) { err(`${r.login} is not on the list.`); return 1; }
+      out(`Removed ${r.login} from the list${ended ? ` and ended ${ended} open session${ended === 1 ? '' : 's'}: they are signed out on their next request` : ''}.`);
+      return 0;
+    }
+    if (sub === 'revoke') {
+      if (!arg) { err('usage: spec auth revoke <login>'); return 2; }
+      const ended = await sessions.endFor(arg);
+      log.append('revoke', `${String(arg).toLowerCase()} (${ended} session${ended === 1 ? '' : 's'} ended)`, { os: true });
+      out(ended ? `Ended ${ended} open session${ended === 1 ? '' : 's'} of ${arg}. They stay on the list and can sign in again.` : `${arg} has no open session.`);
+      return 0;
+    }
+    if (sub === 'list') {
+      const people = access.people();
+      if (!people.length) { out('Nobody is on the list. Add the first person with: spec auth allow <github-login>'); return 0; }
+      for (const p of people) out(`${p.login}  (${p.id ? `signed in before as GitHub id ${p.id}` : 'has not signed in yet'}; added ${String(p.addedAt).slice(0, 10)})`);
+      return 0;
+    }
+    if (sub === 'sessions') {
+      const list = sessions.list();
+      if (!list.length) { out('No open sessions.'); return 0; }
+      for (const s of list) out(`${s.login}${s.display ? ` (${s.display})` : ''}  [${s.kind === 'link' ? 'by link' : 'github'}]  began ${when(s.createdAt)}, last used ${when(s.lastSeen)}`);
+      return 0;
+    }
+    if (sub === 'status') {
+      const origin = loaded && loaded.ok ? (cfg.dashboard && cfg.dashboard.public_origin) : null;
+      out(`public origin: ${!loaded || loaded.ok ? origin || 'not set (sign-in is off: the dashboard is for this machine only)' : 'unknown (spec.config.json has a problem; run spec config check)'}`);
+      out(`people on the list: ${access.people().length}`);
+      out(`sessions open: ${sessions.list().length}`);
+      if (env.SPEC_DASHBOARD_PUBLIC_TOKEN === '1') out('WARNING: SPEC_DASHBOARD_PUBLIC_TOKEN=1 is set: the token opens the public address without a session. That is for a private network only.');
+      return 0;
+    }
+    if (sub === 'link' || sub === 'reset') return link ? link({ sub, arg, dir, access, sessions, log, cfg, out, err, now }) : (err(`spec auth ${sub}: not available here`), 1);
+    return 2;
+  } catch (e) {
+    if (e instanceof AccessError || e instanceof StateFileError) { err(`spec auth ${sub || ''}: ${e.message}`.replace('  ', ' ')); return e.exit || 2; }
+    throw e;
+  }
+}

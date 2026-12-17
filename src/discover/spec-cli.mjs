@@ -67,7 +67,7 @@ function saveState(dir, state) {
 
 const sessionOptsOf = (co = {}) => Object.fromEntries(['now', 'sleep', 'retries', 'backoffMs', 'lockWaitMs'].filter((k) => co[k] !== undefined).map((k) => [k, co[k]]));
 
-const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discard-edits] [--connections]|start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset';
+const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discard-edits] [--connections]|start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset|auth allow|remove|list|sessions|revoke|link|reset|status';
 
 // `no-open` was never in either list: it was silently dropped into the positionals,
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
@@ -223,7 +223,7 @@ export async function main(argv, opts = {}) {
     }
   };
   const nameForAct = () => (actor === 'agent' ? null : (flags.as || (flags.by && !['human', 'agent'].includes(flags.by) ? flags.by : null) || config().human_name || null));
-  if (!loaded.ok && verb !== 'config' && verb !== 'connect' && verb !== 'doctor' && verb !== 'uninstall') { err(`${loaded.error}\nTo work without this file for now, run with SPEC_SAFE_MODE=1: the built-in defaults, with a person answering.`); return 2; }
+  if (!loaded.ok && verb !== 'config' && verb !== 'connect' && verb !== 'doctor' && verb !== 'uninstall' && verb !== 'auth') { err(`${loaded.error}\nTo work without this file for now, run with SPEC_SAFE_MODE=1: the built-in defaults, with a person answering.`); return 2; }
   // Spec 009 FR-960, FR-962: safe mode ignores spec.config.json for every command and logs each start in connections.log.
   const safe = !!loaded.safeMode;
   if (safe && verb !== undefined) new ConnectionStore({ root, env, uid: (opts.connect || {}).uid }).appendLog('safe-mode start', `spec ${verb}`);
@@ -306,6 +306,12 @@ export async function main(argv, opts = {}) {
         const bad = results.filter((r) => !r.ok).length;
         out(bad ? `${bad} problem${bad === 1 ? '' : 's'} found. Doctor changed nothing.` : 'Everything checked is in order. Doctor changed nothing.');
         return bad ? 2 : 0;
+      }
+
+      case 'auth': {
+        // Spec 013 FR-1265..FR-1270: the operator's controls over who may sign in. Offline, and it runs on a broken settings file (the gate above lets it through).
+        const { runAuth } = await import('../auth/cli.mjs');
+        return runAuth({ rest, root, env, loaded, forcedBy, byAgent: flags.by === 'agent', out, err, now: opts.now, uid: (opts.auth || {}).uid });
       }
 
       case 'uninstall': {
