@@ -9,7 +9,7 @@
 //   spec status | spec approve --by "<name>" | spec tier <tier> [--reason r]
 //   spec ambition run|add <text>|decide <n> <accepted|rejected> <why>
 //   spec compare  run|decide <n> <accepted|rejected> <why>
-//   spec allow-thin <term> --reason r --ticket T-###
+//   spec allow-thin <term> [--answer <id>] --reason r --ticket T-###   (no --answer: one note covers every current occurrence)
 //   spec dashboard [--as <name>] [--no-open]   the live local dashboard (stage 3); answers as a human named by --as or config human_name
 //   spec plan [--redraft]           approved spec -> plan.md, plan.json, stack.json, diagram.mmd, then the stack challenge
 //   spec stack run | status | resolve --by <name> --reason <text>
@@ -278,8 +278,9 @@ export async function main(argv, opts = {}) {
         const st = loadState(dir);
         const no = agentRefusal(st, 'allow-thin', actor);
         if (no) return refuse(dir, st, 'allow-thin', no);
-        saveState(dir, allowThin(st, rest[0], flags.reason, flags.ticket, flags.answer || null, actor));
-        out(`Allowed "${rest[0]}" with reason and ticket ${flags.ticket}.`);
+        const next = allowThin(st, rest[0], flags.reason, flags.ticket, flags.answer || null, actor);
+        saveState(dir, next);
+        out(`Allowed "${rest[0]}" in ${next.log.at(-1).qids.join(', ')} with reason and ticket ${flags.ticket}.`);
         return 0;
       }
 

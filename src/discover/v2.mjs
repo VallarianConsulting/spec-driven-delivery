@@ -858,14 +858,40 @@ export function bodyWords(state) {
   return Object.values(state.answers).reduce((n, t) => n + wordCount(t), 0);
 }
 
-// An allowance covers ONE answer (key `term@qid`) and only while that answer's
-// text is unchanged.
+// An allowance covers ONE answer (key `term@qid`) and only while that answer's text is unchanged. A note without
+// --answer writes one allowance per answer that carries the word NOW (FR-749); an answer that gains the word later
+// has no allowance and still blocks.
+const SLICE_IDS = ['v1slice', 'fullScope'];
+// An answer that defines the slice: the slice answers themselves, or one the engine recorded as covering them.
+function definesSlice(state, qid) {
+  if (SLICE_IDS.includes(qid)) return true;
+  const mine = [].concat(state.meta?.[qid]?.coveredBy || []);
+  if (mine.some((id) => SLICE_IDS.includes(id))) return true;
+  return SLICE_IDS.some((id) => [].concat(state.meta?.[id]?.coveredBy || []).includes(qid));
+}
+// "todo" as a noun for a queue or list is a feature, not unfinished work.
+function todoIsThin(text) {
+  const t = String(text);
+  if (/\bTODO\b/.test(t)) return true;
+  for (const m of t.matchAll(/\btodo\b/gi)) {
+    const after = t.slice(m.index + 4);
+    const before = t.slice(0, m.index);
+    if (/^\s*:/.test(after) || /\b(?:left|leave|leaving|as)\s+$/i.test(before)) return true;
+    const noun = /\b(?:a|an|the|each|every|per|its|their|owner'?s?|agent'?s?)\s+$/i.test(before)
+      || /^\s+(?:queue|list|item|items|board|for|entry|entries)\b/i.test(after);
+    if (!noun) return true;
+  }
+  return false;
+}
 function thinHits(state) {
   const found = {};
   for (const [qid, text] of Object.entries(state.answers)) {
     if (qid === 'v1slice') continue; // v1 is allowed to be named here: it is the explicit slice
     for (const term of THIN_TERMS) {
-      if (new RegExp(`\\b${term}\\b`, 'i').test(String(text))) (found[term] ||= []).push(qid);
+      if (!new RegExp(`\\b${term}\\b`, 'i').test(String(text))) continue;
+      if ((term === 'v1' || term === 'v2') && definesSlice(state, qid)) continue;
+      if (term === 'todo' && !todoIsThin(text)) continue;
+      (found[term] ||= []).push(qid);
     }
   }
   return found;
@@ -887,13 +913,18 @@ export function allowThin(state, term, reason, ticket, qid = null, by = 'human')
   if (!String(ticket || '').trim()) throw new Error('allowing a thin word needs a follow-up ticket');
   if (!TICKET.test(String(ticket).trim())) throw new Error(`"${ticket}" is not a ticket id: use something like VAL-123, #123 or a URL`);
   const open = (thinHits(state)[t] || []).filter((q) => !covered(state, t, q));
-  let target = qid;
-  if (!target) {
-    if (open.length > 1) throw new Error(`"${t}" is in several answers (${open.join(', ')}): one allowance covers one answer, so name it (--answer <id>)`);
-    target = open[0];
+  const base = { term: t, reason: String(reason).trim(), ticket: String(ticket).trim() };
+  let targets;
+  if (qid) {
+    if (!open.includes(qid)) throw new Error(`no uncovered answer carries "${t}" in ${qid}`);
+    targets = [qid];
+  } else {
+    if (!open.length) throw new Error(`no uncovered answer carries "${t}"`);
+    targets = open;
   }
-  if (!target || !open.includes(target)) throw new Error(`no uncovered answer carries "${t}"${qid ? ` in ${qid}` : ''}`);
-  return { ...state, thinAllow: { ...state.thinAllow, [`${t}@${target}`]: { term: t, qid: target, text: state.answers[target], reason: String(reason).trim(), ticket: String(ticket).trim() } }, log: [...state.log, { ev: 'allow-thin', term: t, qid: target, ticket, by }] };
+  const thinAllow = { ...state.thinAllow };
+  for (const q of targets) thinAllow[`${t}@${q}`] = { ...base, qid: q, text: state.answers[q] };
+  return { ...state, thinAllow, log: [...state.log, { ev: 'allow-thin', term: t, qid: targets[0], qids: targets, ticket, by }] };
 }
 
 // ---------------------------------------------------------------------------
