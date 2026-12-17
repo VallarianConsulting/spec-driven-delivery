@@ -320,6 +320,10 @@
     sec.append(el('div', `display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-family: ${MONO}; font-size: 12px`, null,
       el('span', 'color: #8B95A3', null, 'architecture · rebuilt on every answer'),
       el('span', 'color: #6FD3AE', { 'data-role': 'added' }, added.length ? added.map((c) => `+ ${c.label}${c.addedBy ? ` added by ${c.addedBy}` : ''}`).join(' · ') : '')));
+    // T-769: a graph drawn before shapes existed has boxes with no kind; one press asks the model once for all of them.
+    if (a.missingKinds > 0 && !v.closed) sec.append(el('div', 'display: flex; align-items: center; gap: 10px; font-family: ' + MONO + '; font-size: 12px; color: #8B95A3', { 'data-role': 'add-shapes-row' },
+      (() => { const b = el('button', `font-family: ${MONO}; font-size: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 36px`, { type: 'button', 'data-role': 'add-shapes' }, 'Add shapes'); b.addEventListener('click', () => act('/api/kinds', {})); return b; })(),
+      el('span', '', null, `${a.missingKinds} box${a.missingKinds === 1 ? '' : 'es'} with no kind: one model call picks them; the boxes and links stay as they are`)));
     const box = el('div', 'overflow-x: auto; border: 1px solid #262D37; border-radius: 10px; background: #0B0E12');
     if (!a.components.length) {
       box.append(el('div', `padding: 28px 20px; font-family: ${MONO}; font-size: 13px; color: #8B95A3; text-align: center`, { 'data-role': 'arch-empty' }, a.note || 'no components yet'));

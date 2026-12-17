@@ -74,6 +74,13 @@ SYSTEM['arch-draft'] = [
   'Rules: never add a piece neither the idea nor the answers imply; keep the ids of the previous diagram stable; set "external":true only on an outside service the system calls but does not build (a voice API, a copy bot), and leave it out otherwise; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
 ].join('\n');
 
+// T-769: one-shot kind classification for a graph drawn before spec 007.
+SYSTEM['kind-classify'] = [
+  'You give each box of an existing software architecture graph its kind. The input holds "kinds" (the only allowed kinds, each with its meaning) and "components" (each with id, label, why and its contract card, if any).',
+  'Reply with ONE JSON object and nothing else: {"kinds":{"<component id>":"<one kind from the list>"}}, with one entry for every component in the input.',
+  'Use ONLY a kind from the list, exactly as spelled. Judge from what the box does, not from its name alone. Do not add, rename or drop a component, and do not mention edges. If you truly cannot tell, use "unknown".',
+].join('\n');
+
 // FR-738: one level inside each box. A contract card per graph piece, so a builder starts without guessing.
 SYSTEM['card-draft'] = [
   'You write a contract card for every piece of a software architecture. The input holds the idea, the answers, the graph (components with id, label, why; edges) and the recent chat.',
@@ -140,7 +147,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, 'requirement-sentence': 3000, proportionality: 4000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'kind-classify': 4000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, 'requirement-sentence': 3000, proportionality: 4000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);
@@ -158,7 +165,7 @@ export const SYSTEM_PROMPTS = SYSTEM;
 
 // Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
 export const DEFAULT_TIMEOUT_MS = 90000;
-const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'card-draft': 300000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
+const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'kind-classify': 120000, 'card-draft': 300000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
 const timeoutOf = (task, t) => {
   if (typeof t === 'number' && t > 0) return t;
   const o = t && typeof t === 'object' ? Number(t[task]) : 0;

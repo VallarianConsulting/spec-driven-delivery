@@ -92,7 +92,9 @@ export function archView(dir, { hasModel, note = null }) {
   const stack = readJson(join(dir, 'stack.json'));
   if (stack && Array.isArray(stack.components) && stack.components.length) {
     const plan = readJson(join(dir, 'plan.json')) || {};
-    const components = stack.components.map((c) => ({ id: c.id, label: c.name || c.id, short: shortOf({ short: c.short, label: c.name || c.id }), new: false, external: c.external === true }));
+    // A frozen graph keeps the kind, short and why its drawn boxes (arch.json) carry, so `spec kinds` shows on the plan's boxes too.
+    const drawn = Object.fromEntries((readArch(dir)?.components || []).map((c) => [c.id, c]));
+    const components = stack.components.map((c) => ({ id: c.id, label: c.name || c.id, short: shortOf({ short: c.short || drawn[c.id]?.short, label: c.name || c.id }), kind: isKind(drawn[c.id]?.kind) ? drawn[c.id].kind : null, why: drawn[c.id]?.why || null, new: false, external: c.external === true }));
     const ids = new Set(components.map((c) => c.id));
     const edges = (plan.connections || []).filter((c) => ids.has(c.from) && ids.has(c.to)).map((c) => [c.from, c.to]);
     return { source: 'stack', status: 'ok', components, edges, note: null };
