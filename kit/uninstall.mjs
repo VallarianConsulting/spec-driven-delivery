@@ -9,6 +9,9 @@ import { join, normalize, isAbsolute, sep, dirname } from 'node:path';
 import { MANIFEST, readManifest, sha256, writeManifest } from './manifest.mjs';
 import { OWN_PACKAGE, npmCommand, npmFailure, defaultExec } from './checks.mjs';
 import { escapes } from './guard.mjs';
+import { plan as initPlan } from './init.mjs';
+import { kitExtra } from './install.mjs';
+import { connectionStatuses, statusText } from '../src/connectors/status.mjs';
 
 const NEVER = ['specs', 'report', '.git', 'node_modules'];
 const NEVER_FILES = ['package.json', 'package-lock.json', MANIFEST];
@@ -51,12 +54,10 @@ const isEmptyDir = (p) => { try { return lstatSync(p).isDirectory() && readdirSy
  * `spec uninstall`. `ask` takes a question and returns the person's answer; with no TTY and no --yes it is never reached (the plan is
  * printed and nothing is removed). `connections` is the hook that lists stored connections (FR-1217), supplied by the CLI.
  */
-export async function uninstall({ cwd, yes = false, dryRun = false, discardEdits = false, ask, exec = defaultExec, out, err }) {
+export async function uninstall({ cwd, yes = false, dryRun = false, discardEdits = false, connections = false, store = null, ask, exec = defaultExec, out, err }) {
   const manifest = readManifest(cwd);
-  if (!manifest || manifest.error) {
-    err(manifest ? `${manifest.error}, so nothing was removed.` : `There is no ${MANIFEST} here, so nothing was removed.`);
-    return 2;
-  }
+  if (manifest && manifest.error) { err(`${manifest.error}, so nothing was removed.`); return 2; }
+  if (!manifest) return noRecord({ cwd, store, out });
   const plan = planUninstall({ cwd, manifest, discardEdits });
   const depName = OWN_PACKAGE.name;
   const dropDependency = manifest.addedDependency === true;
@@ -66,9 +67,9 @@ export async function uninstall({ cwd, yes = false, dryRun = false, discardEdits
   if (dropDependency) out(`remove  the dev dependency ${depName} from package.json (the install added it)`);
   else out(`keep    the dependency ${depName} in package.json (it was there before the install)`);
   if (!plan.remove.length && !dropDependency) out('Nothing to remove.');
-  if (dryRun) { out('This was a dry run: nothing was removed.'); return 0; }
+  if (dryRun) { connectionNote({ store, connections, dryRun, out }); out('This was a dry run: nothing was removed.'); return 0; }
   const nothing = !plan.remove.length && !dropDependency;
-  if (nothing && (plan.keep.length || plan.refuse.length)) return 0;
+  if (nothing && (plan.keep.length || plan.refuse.length)) { connectionNote({ store, connections: false, out }); return 0; }
   if (!yes && !nothing) {
     const a = ask ? String(await ask('Remove these now? [y/N] ')).trim().toLowerCase() : '';
     if (a !== 'y' && a !== 'yes') { out('Nothing was removed.'); return 0; }
@@ -93,6 +94,39 @@ export async function uninstall({ cwd, yes = false, dryRun = false, discardEdits
   const stillDirs = (manifest.directories || []).filter((d) => !droppedDirs.includes(d) && existsSync(join(cwd, d)));
   if (left.length) writeManifest(cwd, { ...manifest, addedDependency: depRemoved ? false : manifest.addedDependency, files: left, directories: stillDirs });
   else { try { unlinkSync(join(cwd, MANIFEST)); } catch { /* gone */ } }
+  connectionNote({ store, connections, out });
   out(`Removed ${removed.length} file${removed.length === 1 ? '' : 's'}${droppedDirs.length ? ` and ${droppedDirs.length} empty folder${droppedDirs.length === 1 ? '' : 's'}` : ''}${depRemoved ? ' and the dev dependency' : ''}. Your specs, reports, settings you changed and git history were not touched.`);
+  return 0;
+}
+
+const REVOKE = ['spec connect revoke linear', 'spec connect revoke github', 'spec connect reset all'];
+
+/**
+ * FR-1217: stored connections live OUTSIDE the repo (spec 009 FR-920), so the uninstall lists them and leaves them. A revoke needs the
+ * network and a reset is the operator's choice, so the local `reset all` runs only when asked for with --connections.
+ */
+function connectionNote({ store, connections, dryRun = false, out }) {
+  if (!store) return;
+  const rows = connectionStatuses(store).filter((r) => r.state !== 'not connected');
+  if (!rows.length) { out('Stored connections: none for this repository.'); return; }
+  out('Stored connections (they live outside this repository, so the uninstall leaves them):');
+  out(statusText(rows).split('\n').map((l) => `  ${l}`).join('\n'));
+  out(`To remove them: \`${REVOKE[0]}\` and \`${REVOKE[1]}\` tell the service to end the grant (they need the network); \`${REVOKE[2]}\` deletes the copies on this machine and needs no network.`);
+  if (!connections) return;
+  if (dryRun) { out('With --connections it would delete every stored connection and the connection key on this machine (spec connect reset all).'); return; }
+  try { store.assertOwned(); store.removeAll(); store.appendLog('reset', 'all (spec uninstall --connections)'); out('Deleted every stored connection and the connection key on this machine. The grants at Linear and GitHub are still there until you run the revoke commands.'); } catch (e) { out(`The stored connections were not deleted: ${e.message}. Run \`${REVOKE[2]}\`.`); }
+}
+
+/** FR-1218: no record (an install from before spec 012, or a deleted record). Name what it recognises and remove nothing. */
+function noRecord({ cwd, store, out }) {
+  out(`There is no ${MANIFEST} here: this install was made before the record existed, or the record was deleted.`);
+  const same = initPlan({ cwd, extra: kitExtra() }).filter((p) => p.action === 'keep' && p.reason === 'unchanged').map((p) => p.dest);
+  if (same.length) {
+    out('These files are byte for byte what the install writes (the plan below is the same list). If they are not yours, remove them by hand:');
+    for (const f of same) out(`by hand  ${f}`);
+  } else out('No file here is byte for byte what the install writes.');
+  connectionNote({ store, connections: false, out });
+  if (store) out(`Stored connections are not touched without a record; \`${REVOKE[2]}\` removes the copies on this machine.`);
+  out('Nothing was removed.');
   return 0;
 }

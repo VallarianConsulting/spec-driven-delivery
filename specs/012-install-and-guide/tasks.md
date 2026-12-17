@@ -22,7 +22,7 @@
 
 - [x] T-1220 (FR-1212) `spec doctor`: the checks plus manifest file presence and change, read only and offline: src/discover/spec-cli.mjs, kit/checks.mjs; test/install-doctor.test.mjs, red first.
 - [x] T-1221 (FR-1214, FR-1215, FR-1216) `spec uninstall`: plan, ask, remove only unchanged manifest files, keep edits, never touch specs, report or anything unlisted, remove the dependency only if the install added it: kit/uninstall.mjs, src/discover/spec-cli.mjs; test/uninstall.test.mjs, red first.
-- [ ] T-1222 (FR-1217, FR-1218) stored connections are listed and left alone unless `--connections`, and an install with no manifest lists what it recognises and removes nothing: kit/uninstall.mjs; test/uninstall-connections.test.mjs, test/uninstall-no-manifest.test.mjs, red first.
+- [x] T-1222 (FR-1217, FR-1218) stored connections are listed and left alone unless `--connections`, and an install with no manifest lists what it recognises and removes nothing: kit/uninstall.mjs; test/uninstall-connections.test.mjs, test/uninstall-no-manifest.test.mjs, red first.
 
 ## Lane D: the guide
 

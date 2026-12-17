@@ -19,6 +19,7 @@ const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CARRIED = ['docs/GUIDE.md', 'docs/CONNECT-LINEAR.md', 'docs/CONNECT-GITHUB.md'];
 /** Every file the install writes, relative to the repo, and the record of them: what the link check and doctor look at. */
 export const kitFiles = () => [...plannedFiles(carried()), MANIFEST];
+export const kitExtra = () => carried();
 const carried = () => CARRIED.map((dest) => [dest, () => readFileSync(join(PACKAGE_ROOT, dest))]);
 export const SOURCE = 'github:VallarianConsulting/spec-driven-delivery';
 const FLAGS = ['--dry-run', '--force', '--skip-checks', '--help', '-h'];
