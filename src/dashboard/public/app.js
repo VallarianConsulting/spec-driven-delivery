@@ -74,9 +74,12 @@
 #root.calm *{scrollbar-width:thin;scrollbar-color:#2F3743 transparent}
 #root.calm button:focus-visible,#root.calm summary:focus-visible,#root.calm a:focus-visible,#root.calm select:focus-visible,#root.calm input:focus-visible,#root.calm textarea:focus-visible{outline:2px solid #6FD3AE;outline-offset:2px}
 #root.calm main{flex:1;min-height:0;display:flex;flex-direction:column}
-#root.calm .calm-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,0.95fr) minmax(0,1.1fr) minmax(0,1.25fr);gap:24px;padding:24px 32px;box-sizing:border-box}
+#root.calm .calm-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(460px,1.9fr) minmax(0,1fr) minmax(0,1.05fr);gap:24px;padding:24px 32px;box-sizing:border-box}
 #root.calm .calm-grid>section{min-width:0;min-height:0;overflow-y:auto;scrollbar-width:thin}
 #root.calm section[aria-label="Questions"]{order:1}
+#root.calm details[data-role="chat-dropdown"][open]{flex:1 0 300px;display:flex;flex-direction:column}
+#root.calm details[data-role="chat-dropdown"][open]>[data-role="chat"]{flex:1;min-height:0}
+#root.calm details[data-role="chat-dropdown"] [data-role="chat-log"]{flex:1;max-height:none!important;min-height:200px}
 #root.calm section[aria-label="Written spec"]{order:2}
 #root.calm section[aria-label="Shape graph"]{order:3}
 #root.calm .calm-view{flex:1;min-height:0;overflow:auto;padding:24px 32px;box-sizing:border-box}
@@ -284,7 +287,13 @@
   function calmAnswer(v) {
     const q = v.question;
     const sec = el('section', 'display: flex; flex-direction: column; gap: 20px; padding-right: 4px', { 'aria-label': 'Questions' });
-    const card = el('div', 'background: #151A21; border: 1px solid #262D37; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px', { 'data-role': 'question-card' });
+    const key = 'chat';
+    const dd = el('details', 'background: #11161C; border: 1px solid #262D37; border-radius: 12px; padding: 10px 16px 12px; min-height: 0', { class: 'dd', 'data-role': 'chat-dropdown', open: ui.open.has(key) ? true : null },
+      el('summary', 'font-size: 15px; color: #E6EAF0', null, 'Chat with the spec model', v.chat && v.chat.length ? el('span', 'color: #8B95A3; font-weight: 400', null, `${v.chat.length} message${v.chat.length === 1 ? '' : 's'}`) : null),
+      chatBlock(v, true));
+    dd.addEventListener('toggle', () => { ui.open[dd.open ? 'add' : 'delete'](key); });
+    sec.append(dd);
+    const card = el('div', 'background: #151A21; border: 1px solid #262D37; border-radius: 12px; padding: 24px; flex: none; display: flex; flex-direction: column; gap: 16px', { 'data-role': 'question-card' });
     const bar = (label, text, color) => el('div', 'display: flex; align-items: center; gap: 10px; font-size: 13px', null, el('span', `width: 8px; height: 8px; border-radius: 50%; background: ${color}`), el('span', `font-weight: 600; color: ${color}`, null, label), text ? el('span', 'color: #8B95A3', null, text) : null);
     if (q) {
       if (ui.selected == null || ui.qid !== q.id) { ui.selected = q.recommended; ui.qid = q.id; }
@@ -322,12 +331,6 @@
       el('div', 'display: flex; justify-content: space-between; align-items: baseline', null, el('h3', 'margin: 0; font-size: 13px; font-weight: 600; color: #9AA3B0', null, 'Recent answers'),
         (() => { const a = el('a', 'font-size: 13px', { href: '#log', 'data-role': 'to-log' }, `All ${v.answerLog.length} in Log`); a.addEventListener('click', (e) => { e.preventDefault(); setTab('log'); }); return a; })()),
       ...recent.map(({ l, n }) => el('div', 'display: flex; gap: 12px; font-size: 14px', null, el('span', 'color: #8B95A3; width: 28px; flex: none', null, String(n)), el('span', 'flex: 1; overflow-wrap: anywhere', null, `${l.qid} → ${l.choice}`), el('span', `color: ${l.by === 'agent' ? '#6FD3AE' : '#9AA3B0'}`, null, l.by)))));
-    const key = 'chat';
-    const dd = el('details', 'border-top: 1px solid #262D37; padding-top: 6px', { class: 'dd', 'data-role': 'chat-dropdown', open: ui.open.has(key) ? true : null },
-      el('summary', '', null, 'Session chat', v.chat && v.chat.length ? el('span', 'color: #8B95A3; font-weight: 400', null, `${v.chat.length} message${v.chat.length === 1 ? '' : 's'}`) : null),
-      chatBlock(v, true));
-    dd.addEventListener('toggle', () => { ui.open[dd.open ? 'add' : 'delete'](key); });
-    sec.append(dd);
     return sec;
   }
   function renderLog(v) {

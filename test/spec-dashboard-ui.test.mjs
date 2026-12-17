@@ -121,16 +121,15 @@ describe('layout', () => {
   const boxes = () => page.evaluate(() => ['Questions', 'Written spec', 'Shape graph'].map((l) => { const r = document.querySelector(`section[aria-label="${l}"]`).getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width }; }));
 
   // R: FR-673
-  it('is three columns (answer, written spec, shape graph) under a status bar and tabs at 1600px', async () => {
+  it('is three columns (chat and question, written spec, shape graph) under a status bar and tabs at 1600px', async () => {
     await page.setViewportSize({ width: 1600, height: 1100 });
     const [q, s, a] = await boxes();
     expect(Math.abs(q.y - a.y)).toBeLessThan(2);
     expect(Math.abs(a.y - s.y)).toBeLessThan(2);
     expect(q.x).toBeLessThan(s.x);
     expect(s.x).toBeLessThan(a.x);
-    expect(a.w).toBeGreaterThan(q.w);
-    expect(s.w).toBeGreaterThan(q.w);
-    expect(s.w).toBeGreaterThan(q.w);
+    expect(q.w).toBeGreaterThan(a.w); // spec 010: the chat and question column is the widest, the spec and graph are secondary
+    expect(q.w).toBeGreaterThan(s.w);
     const hb = await page.$eval('header', (h) => h.getBoundingClientRect().bottom);
     expect(hb).toBeLessThanOrEqual(q.y + 1);
   });
@@ -246,6 +245,16 @@ describe('calm desktop layout (spec 010)', () => {
     expect(await page.$eval('[data-testid="dtab-library"]', (a) => a.getAttribute('href'))).toBe('/library');
     expect(await page.$('nav.tabs')).toBeNull(); // the phone tab bar is not built
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+  // R: FR-956
+  it('anchors the chat top left and the question right under it, both bigger than the spec and the graph', async () => {
+    const b = await page.evaluate(() => { const r = (sel) => { const e = document.querySelector(sel).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }; return { chat: r('details[data-role="chat-dropdown"]'), card: r('[data-role="question-card"]'), spec: r('section[aria-label="Written spec"]'), graph: r('section[aria-label="Shape graph"]'), header: r('header') }; });
+    expect(b.chat.y).toBeLessThan(b.card.y);
+    expect(Math.abs(b.chat.x - b.card.x)).toBeLessThan(2);
+    expect(b.chat.y - (b.header.y + b.header.h)).toBeLessThan(120);
+    expect(b.chat.h).toBeGreaterThanOrEqual(300);
+    expect(b.chat.w).toBeGreaterThan(b.spec.w);
+    expect(b.chat.w).toBeGreaterThan(b.graph.w);
   });
   // R: FR-951
   it('splits the header into name and status on the left and progress and cost meters on the right', async () => {
