@@ -32,19 +32,41 @@ const sourcesOf = () => [...Object.entries(MAP).map(([src, dest]) => [dest, () =
 /** Where every kit file lands in the team's repo, relative to it. The installer's link check and its file list read this. */
 export const plannedFiles = () => sourcesOf().map(([dest]) => dest);
 
+// Why a file would not be written: it is a link, it sits under a linked directory, or it already exists.
+const blocked = (cwd, target, force) => {
+  if (isLink(target)) return 'symlink';
+  if (escapes(cwd, dirname(target))) return 'escapes';
+  if (existsSync(target) && !force) return 'exists';
+  return null;
+};
+
+/** What `init` would do, file by file, without writing anything (spec 012). A kept file that exists is `unchanged` when it equals the template and `edited` when it does not. */
+export function plan({ cwd = process.cwd(), force = false } = {}) {
+  return sourcesOf().map(([dest, content]) => {
+    const target = resolve(cwd, dest);
+    const why = blocked(cwd, target, force);
+    if (!why) return { dest, action: 'write' };
+    if (why !== 'exists') return { dest, action: 'keep', reason: why };
+    let same = false;
+    try { same = Buffer.compare(readFileSync(target), Buffer.from(content())) === 0; } catch { /* unreadable: treat as edited */ }
+    return { dest, action: 'keep', reason: same ? 'unchanged' : 'edited' };
+  });
+}
+
 export function init({ cwd = process.cwd(), force = false } = {}) {
   const written = [];
   const skipped = [];
-  const sources = sourcesOf();
-  for (const [dest, content] of sources) {
+  const reasons = {}; // additive (spec 012): why each skipped file was kept
+  for (const [dest, content] of sourcesOf()) {
     const target = resolve(cwd, dest);
-    if (isLink(target) || (existsSync(target) && !force) || escapes(cwd, dirname(target))) { skipped.push(dest); continue; }
+    const why = blocked(cwd, target, force);
+    if (why) { skipped.push(dest); reasons[dest] = why; continue; }
     mkdirSync(dirname(target), { recursive: true });
-    if (escapes(cwd, dirname(target))) { skipped.push(dest); continue; }
+    if (escapes(cwd, dirname(target))) { skipped.push(dest); reasons[dest] = 'escapes'; continue; }
     writeFileSync(target, content());
     written.push(dest);
   }
-  return { written, skipped };
+  return { written, skipped, reasons };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

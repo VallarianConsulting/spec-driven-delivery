@@ -6,7 +6,7 @@
 import { realpathSync, readFileSync, writeFileSync, existsSync, lstatSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { init, plannedFiles } from './init.mjs';
+import { init, plan, plannedFiles } from './init.mjs';
 import { runChecks, formatCheck, defaultExec, npmFailure, npmCommand, OWN_PACKAGE } from './checks.mjs';
 
 export const USAGE = 'usage: spec-driven-delivery [install] [--dry-run] [--force] [--skip-checks]';
@@ -25,9 +25,15 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   const results = await runChecks({ cwd, dests: plannedFiles(), exec, nodeVersion, canWrite });
   for (const r of results) out(formatCheck(r));
   const failed = results.filter((r) => !r.ok);
-  if (failed.length) {
-    err(`${failed.length} check${failed.length === 1 ? '' : 's'} failed, so nothing was changed in this folder. Fix ${failed.length === 1 ? 'it' : 'them'} and run the same command again.`);
-    return 2;
+  const dryRun = args.includes('--dry-run');
+  if (failed.length) err(`${failed.length} check${failed.length === 1 ? '' : 's'} failed, so nothing was changed in this folder. Fix ${failed.length === 1 ? 'it' : 'them'} and run the same command again.`);
+  if (failed.length && !dryRun) return 2;
+
+  if (dryRun) {
+    // FR-1208: every check result is above; here is everything the real run would do, and nothing is written.
+    if (!hasDependency(cwd)) out(`would run: npm install -D ${SOURCE}`);
+    for (const p of plan({ cwd, force })) out(p.action === 'write' ? `would write ${p.dest}` : `would keep ${p.dest} (${KEPT[p.reason]})`);
+    return failed.length ? 2 : 0;
   }
 
   // 2. The dependency (FR-1200, FR-1206): the one step that can fail for reasons outside our control, so it goes first and leaves one file to undo.
@@ -35,11 +41,21 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   if (dep.failed) return 1;
 
   // 3. The kit files, exactly as `init` writes them.
+  const why = Object.fromEntries(plan({ cwd, force }).filter((p) => p.action === 'keep').map((p) => [p.dest, p.reason]));
   const r = init({ cwd, force });
   for (const f of r.written) out(`wrote ${f}`);
+  for (const f of r.skipped) out(`kept  ${f} (${KEPT[why[f] || r.reasons[f]]})`);
   return 0;
 }
 
+// FR-1208: one sentence per kept file, in plain words. `edited` and `unchanged` are what the plan could see; init reports `exists`.
+const KEPT = {
+  edited: 'you have changed it; run with --force to overwrite',
+  unchanged: 'already there, unchanged',
+  exists: 'already there; run with --force to overwrite',
+  symlink: 'it is a symbolic link, and the installer never writes through one',
+  escapes: 'it sits under a linked directory, and the installer never writes through one',
+};
 const read = (p) => (existsSync(p) ? readFileSync(p) : null);
 const hasDependency = (cwd) => {
   try { const pj = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')); return ['dependencies', 'devDependencies', 'optionalDependencies'].some((k) => pj[k] && pj[k][OWN_PACKAGE.name]); } catch { return false; }
