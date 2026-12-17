@@ -94,7 +94,7 @@
     newBtn.addEventListener('click', () => { ui.form = !ui.form; ui.error = ''; render(); });
     const col = el('div', 'col', { 'data-testid': 'column' },
       el('header', null, null, el('h1', null, null, 'Specs'), newBtn),
-      el('nav', null, { 'aria-label': 'Filter specs' }, chip('live', `Live ${d.counts.live}`), chip('closed', `Closed ${d.counts.closed}`), chip('archived', d.counts.archived ? `Archived ${d.counts.archived}` : 'Archived')),
+      el('nav', null, { 'aria-label': 'Filter specs' }, chip('live', `Live ${d.counts.live}`), chip('closed', `Closed ${d.counts.closed}`), chip('archived', d.counts.archived ? `Archived ${d.counts.archived}` : 'Archived'), el('a', 'conn', { href: '/connections', 'data-testid': 'connections-link' }, 'Connections')),
       ui.form ? newForm() : null, main);
     root.replaceChildren(col);
     document.title = 'All specs';

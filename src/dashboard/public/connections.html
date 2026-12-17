@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connections</title>
+<style>
+@font-face{font-family:Inter;font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/inter-latin-700-normal.woff2) format("woff2")}
+:root{--bg:#0f1115;--tx:#e6e8ec;--mut:#9aa1ad;--dim:#8b93a1;--card:#171a21;--bd:#262a33;--ok:#4ade80;--amb:#f5b14c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif}
+a{color:var(--mut)}a:hover{color:var(--tx)}
+#conn{width:100%;max-width:920px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+#conn h1{margin:0;font-size:22px;font-weight:700}
+#conn .lead{margin:0;font-size:14px;line-height:1.45;color:var(--mut)}
+#conn .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px}
+#conn .name{font-size:16px;font-weight:600}
+#conn .state{font-size:13px;font-weight:600;color:var(--mut)}
+#conn .state.connected{color:var(--ok)}#conn .state.needs{color:var(--amb)}
+#conn dl{margin:4px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:13px}
+#conn dt{color:var(--dim)}#conn dd{margin:0;overflow-wrap:anywhere}
+#conn code{font:500 13px "JetBrains Mono",ui-monospace,monospace;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
+#conn .note{font-size:13px;color:var(--mut);line-height:1.45}
+</style>
+</head>
+<body>
+<div id="conn">
+  <h1>Connections</h1>
+  <p class="lead">What this install is connected to. Nothing secret is ever shown here. To connect, revoke or reset, use a terminal on this machine: <code>spec connect linear</code>, <code>spec connect github</code>, <code>spec connect revoke linear</code>, <code>spec connect reset all</code>. <a href="/library">All specs</a></p>
+  <div id="list" aria-live="polite">Loading</div>
+</div>
+<script src="/connections.js" defer></script>
+</body>
+</html>

@@ -46,6 +46,8 @@ import { assertOpen } from './lock.mjs';
 import { loadConfig } from '../config/load.mjs';
 import { configCheckText } from '../config/check.mjs';
 import { writeGenerated } from '../config/generate.mjs';
+import { ConnectionStore } from '../connectors/store.mjs';
+import { connectionStatuses, statusText } from '../connectors/status.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -57,7 +59,7 @@ function saveState(dir, state) {
   return next;
 }
 
-const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic-parent <id>|--epic-project <id>]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc';
+const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic-parent <id>|--epic-project <id>]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset';
 
 // `no-open` was never in either list: it was silently dropped into the positionals,
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
@@ -219,6 +221,17 @@ export async function main(argv, opts = {}) {
       if (st.closed) { assertOpen(st, what); }
     }
     switch (verb) {
+      case 'connect': {
+        // Spec 009 FR-924, FR-961: the connection commands are the operator's, at a terminal. An agent that reaches this
+        // verb through the MCP connector (forcedBy) is refused before anything is read or changed.
+        if (forcedBy) { err('spec connect: connections are managed by a person at a terminal, not through the connector'); return 1; }
+        const sub = rest[0];
+        const store = new ConnectionStore({ root, env });
+        if (sub === 'status') { out(statusText(connectionStatuses(store))); return 0; }
+        err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
+        return 2;
+      }
+
       case 'config': {
         // Spec 009 FR-913: runs on a broken file too (the gate above lets this verb through) and never needs the network.
         if (rest[0] === 'check') {

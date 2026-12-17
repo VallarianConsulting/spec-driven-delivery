@@ -18,6 +18,8 @@ import { closeOutView } from './closeout.mjs';
 import { createStatusCache, createdIds, localTickets, summarize } from '../discover/ticket-status.mjs';
 import { trackerClient } from '../discover/tickets.mjs';
 import { loadConfigOrThrow, ConfigError } from '../config/load.mjs';
+import { ConnectionStore } from '../connectors/store.mjs';
+import { connectionStatuses } from '../connectors/status.mjs';
 import { validateConfig, formatProblems } from '../config/validate.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
@@ -392,7 +394,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       const p = url.pathname;
 
       // Public, token-free: only the page script and the self-hosted fonts.
-      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
+      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
       const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
       if (method === 'GET' && f) {
         const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
@@ -409,7 +411,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       //    it requires Secure, which plain-http loopback cannot use.
       const cookieName = `spec_token_${boundPort}`;
       const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
-      const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
+      const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
       const okCookie = cookie !== undefined && same(cookie, token);
       const okQuery = viaQuery !== null && same(viaQuery, token);
@@ -425,6 +427,11 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       }
       // `/library?t=<token>` opens the All specs page from a fresh browser (the token is swapped for the cookie, like `/?t=`).
       if (method === 'GET' && p === '/library') return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
+      // Spec 009 FR-925: the Connections view. READ ONLY by design (FR-924): it shows each connection's state and nothing secret,
+      // and it points at the terminal command for connecting, revoking and resetting. The page and its status are the only two
+      // routes; no route here returns, exports, connects, revokes or resets a credential.
+      if (method === 'GET' && p === '/connections') return send(res, 200, readFileSync(join(PUBLIC, 'connections.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
+      if (method === 'GET' && p === '/api/connections') return send(res, 200, { connections: connectionStatuses(new ConnectionStore({ root: realRoot, env })) });
       const sp = /^\/s\/([^/]+)$/.exec(p);
       if (method === 'GET' && sp) {
         let sid = null; try { sid = decodeURIComponent(sp[1]); } catch { /* malformed: no such spec */ }
