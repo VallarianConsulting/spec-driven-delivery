@@ -9,9 +9,9 @@ paths:
 ---
 # Spec: Connectors for Linear and GitHub, and one settings file
 
-Status: DRAFT (for review; no APPROVED line until a person writes one)
+Status: APPROVED
+APPROVED: Eric Newbury 2026-12-17 ("Yes to everything.")
 Decisions from Eric (2026-12-17): tickets are made as the connected person and marked as made via the Spec tool; one shared Vallarian-published app per service; an epic is a parent ticket by default and a Linear Project when configured.
-Ready for approval: no open questions remain; what is left is the person's APPROVED line.
 Stakes: internal (the tool holds a token for a team's tracker and, read-only, for its code)
 
 ## Why
