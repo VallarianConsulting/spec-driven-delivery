@@ -35,7 +35,6 @@ export function setLinearTracker(root, pick, opts) {
   return editConfig(root, (c) => {
     const t = { ...(c.tracker || {}), kind: 'linear', team: pick.team };
     for (const k of ['project', 'epic', 'epic_kind']) { if (pick[k]) t[k] = pick[k]; else delete t[k]; }
-    delete t.repo;
     return { ...c, tracker: t };
   }, opts);
 }

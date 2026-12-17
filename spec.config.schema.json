@@ -146,7 +146,7 @@
         },
         "repo": {
           "type": "string",
-          "description": "For a GitHub tracker: the repo as owner/name.",
+          "description": "The repo as owner/name: where a GitHub tracker puts tickets, and the repo spec tickets --link reads pull requests from.",
           "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
         },
         "team": {

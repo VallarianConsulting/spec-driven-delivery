@@ -109,9 +109,11 @@ export async function startGitHub(opts = {}) {
           const size = Buffer.byteLength(f.content);
           return json(res, 200, { type: 'file', name: p, path: p, size, encoding: size > 1048576 ? 'none' : 'base64', content: size > 1048576 ? '' : Buffer.from(f.content).toString('base64'), sha });
         }
+        c = /^\/issues\/(\d+)$/.exec(rest);
+        if (c) { const is = (repo.issues || {})[c[1]]; return is ? json(res, 200, is) : json(res, 404, { message: 'Not Found' }); }
         if (rest === '/pulls') { const pg = Number(url.searchParams.get('page') || 1); const per = 2; const all = repo.pulls; return json(res, 200, all.slice((pg - 1) * per, pg * per).map(({ number, html_url, title, head, body }) => ({ number, html_url, title, head, body: body || '' }))); }
         c = /^\/pulls\/(\d+)\/commits$/.exec(rest);
-        if (c) { const pr = repo.pulls.find((x) => x.number === Number(c[1])); return pr ? json(res, 200, pr.commits.map(({ sha, message }) => ({ sha, commit: { message } }))) : json(res, 404, { message: 'Not Found' }); }
+        if (c) { const pr = repo.pulls.find((x) => x.number === Number(c[1])); if (!pr) return json(res, 404, { message: 'Not Found' }); const pg = Number(url.searchParams.get('page') || 1); return json(res, 200, pr.commits.slice((pg - 1) * 2, pg * 2).map(({ sha, message }) => ({ sha, commit: { message } }))); }
       }
       return json(res, 404, { message: 'Not Found' });
     } catch (e) { res.writeHead(500); res.end(JSON.stringify({ error: String(e.message) })); }

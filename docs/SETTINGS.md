@@ -231,7 +231,7 @@ Which tracker holds the tickets.
 
 ### `tracker.repo`
 
-For a GitHub tracker: the repo as owner/name.
+The repo as owner/name: where a GitHub tracker puts tickets, and the repo spec tickets --link reads pull requests from.
 
 - Type: string
 - Default: none

@@ -48,7 +48,7 @@ describe('the pickers (FR-933)', () => {
     const c = readCfg();
     expect(Object.keys(c)).toEqual(['$schema', 'answer_mode', 'notify', 'tracker', 'max_cost_usd']);
     expect(c).toMatchObject({ $schema: './spec.config.schema.json', answer_mode: 'agent', notify: [{ type: 'stdout' }], max_cost_usd: 1.5 });
-    expect(c.tracker).toEqual({ kind: 'linear', team: 'team-1' }); // the old github repo does not linger beside a linear team
+    expect(c.tracker).toEqual({ kind: 'linear', team: 'team-1', repo: 'acme/app' }); // the repo stays: spec tickets --link reads its pull requests
     expect(readdirSync(root).filter((n) => n.includes('.tmp'))).toEqual([]);
   });
 

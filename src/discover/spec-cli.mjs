@@ -50,6 +50,7 @@ import { ConnectionStore } from '../connectors/store.mjs';
 import { connectionStatuses, statusText } from '../connectors/status.mjs';
 import { connectLinear } from '../connectors/linear-oauth.mjs';
 import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
+import { linkTickets } from '../connectors/link.mjs';
 import { pickLinearTarget } from '../connectors/pick.mjs';
 import { connectGitHub } from '../connectors/github-device.mjs';
 import { githubClientFor, makeRemoteVerifier, revokeGitHub } from '../connectors/github.mjs';
@@ -66,14 +67,14 @@ function saveState(dir, state) {
 
 const sessionOptsOf = (co = {}) => Object.fromEntries(['now', 'sleep', 'retries', 'backoffMs', 'lockWaitMs'].filter((k) => co[k] !== undefined).map((k) => [k, co[k]]));
 
-const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset';
+const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset';
 
 // `no-open` was never in either list: it was silently dropped into the positionals,
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
 // `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
 // so the flag is parsed rather than smuggled.
-const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key'];
-const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project'];
+const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link'];
+const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
 
 function parse(argv) {
   const pos = [];
@@ -732,6 +733,32 @@ export async function main(argv, opts = {}) {
         const { createdIds } = await import('./ticket-status.mjs');
         const ts = buildTickets(loadState(dir), dir);
         if (!ts) { err('no plan yet: tickets come from the plan Done writes (spec done, or spec plan)'); return 4; }
+        if (flags.link) {
+          // Spec 009 FR-955: pull requests to Linear attachments, by the Task: T-### trailers. Reads GitHub, writes only to Linear.
+          if (flags.push) { err('spec tickets: --link and --push are two steps: push first, then link'); return 2; }
+          const co = opts.connect || {};
+          const cfg = config();
+          const known = [...(cfg.evidence_repos || []).map((e) => String(e).split('@')[0]), ...(cfg.tracker && cfg.tracker.repo ? [cfg.tracker.repo] : [])];
+          const repo = flags.repo || (cfg.tracker && cfg.tracker.repo) || (known.length === 1 ? known[0] : null);
+          if (!repo) { err('spec tickets --link: no repo to read pull requests from: pass --repo owner/name, or set tracker.repo (or one evidence_repos entry) in spec.config.json'); return 2; }
+          const lstore = new ConnectionStore({ root, env });
+          try {
+            const gh = githubClientFor(lstore, cfg, { fetch: co.fetch, endpoints: co.githubEndpoints, sessionOpts: sessionOptsOf(co) });
+            if (!gh.allowed.has(repo.toLowerCase())) { err(`spec tickets --link: ${repo} is not listed in evidence_repos or tracker.repo in spec.config.json, so the tool will not touch it`); return 2; }
+            const linear = connectionClient(lstore, { fetch: co.fetch, endpoints: co.endpoints, ...sessionOptsOf(co) });
+            const created = createdIds(dir);
+            if (!Object.keys(created).some((k) => k.startsWith('T-'))) { err('spec tickets --link: no tickets were pushed yet (report/tickets.json): run `spec tickets --push` first'); return 2; }
+            const bodies = new Map(ts.tickets.map((t) => [t.id, t.body]));
+            const r = await linkTickets({ gh, linear, repo, created, bodies, say: out });
+            for (const s of r.skipped) err(`!! not linked: ${s}`);
+            out(`Linked ${r.added.length} address(es) to Linear (${r.already} already there). Read from ${repo}; nothing was written to GitHub.`);
+            return 0;
+          } catch (e) {
+            if (e.needsReconnect) { err(`spec tickets --link stopped: ${e.message}`); return 2; }
+            if (e.transient) { err(`spec tickets --link stopped: ${e.message}`); return 1; }
+            err(`spec tickets --link: ${e.message}`); return e.exit || 1;
+          }
+        }
         const n = writeTicketFiles(ts, dir);
         if (!flags.push) { out(`Wrote ${n} ticket file(s) (1 epic + ${ts.tickets.length}) to report/tickets/. Nothing was created in a tracker: add --push to do that.`); return 0; }
         let client;

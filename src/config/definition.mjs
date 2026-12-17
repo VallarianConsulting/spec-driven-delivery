@@ -68,7 +68,7 @@ export const DEFINITION = obj('The settings file of the spec tool.', {}, {
   }), { default: [] }),
   tracker: obj('Where the tickets of a spec are created: a GitHub repo or a Linear team.', { kind: 'linear', team: 'TEAM-ID' }, {
     kind: str('Which tracker holds the tickets.', 'linear', { enum: ['github', 'linear'] }),
-    repo: str('For a GitHub tracker: the repo as owner/name.', 'acme/app', { pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' }),
+    repo: str('The repo as owner/name: where a GitHub tracker puts tickets, and the repo spec tickets --link reads pull requests from.', 'acme/app', { pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' }),
     team: str('For a Linear tracker: the team id.', 'TEAM-ID'),
     project: str('For a Linear tracker: the id of a Linear Project of that team (used when epic_kind is project).', 'PROJECT-ID'),
     epic: str('For a Linear tracker: the id or key of an existing epic ticket to create every ticket under.', 'ENG-12'),
