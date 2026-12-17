@@ -65,13 +65,65 @@ export function writeTicketFiles(set, dir) {
 // Creates the epic and its tickets in the configured tracker (config.tracker = { kind: 'github', repo } or
 // { kind: 'linear', team }). `client` does the calls (injected in tests): createEpic(epic) -> id, createChild(ticket, epicId) -> id.
 // Ids already recorded in tickets.json are skipped, so a rerun never duplicates.
-export async function pushTickets(set, dir, client) {
+//
+// VAL-1464 (FR-1100..FR-1103): the epic target. Without one the behaviour above is
+// unchanged. With one, NO EPIC IS CREATED — that is the bug this fixes: a build that
+// iterates on work already in the tracker used to get a second epic beside the
+// first, and neither described what was actually being built.
+//
+//   { kind: 'parent',  id }  the tickets are created under an existing parent ticket
+//   { kind: 'project', id }  the tickets are created, then attached to a Linear project
+//
+// The recorded EPIC id becomes the TARGET's id (FR-1102). That is what makes a rerun
+// idempotent; recording a freshly-created epic instead would recreate the bug on the
+// second run.
+export function epicTargetFrom(flags = {}) {
+  const parent = flags['epic-parent'];
+  const project = flags['epic-project'];
+  // "present but empty" is DIFFERENT from "absent". `--epic-parent ""` was an
+  // explicit target that happens to be blank; treating it as no target would run
+  // the push and create an epic anyway, which is the bug this fixes.
+  const given = (v) => v !== undefined && String(v).trim() !== '';
+  const hasParent = parent !== undefined;
+  const hasProject = project !== undefined;
+  if (hasParent && hasProject) {
+    throw new Error('an epic target is ONE of two kinds: --epic-parent <id> (a parent ticket) or --epic-project <id> (a Linear project), not both');
+  }
+  if (!hasParent && !hasProject) return null;
+  if (hasParent) {
+    if (!given(parent)) throw new Error('--epic-parent needs an id; an empty target is not "no target"');
+    return { kind: 'parent', id: String(parent).trim() };
+  }
+  if (!given(project)) throw new Error('--epic-project needs an id; an empty target is not "no target"');
+  return { kind: 'project', id: String(project).trim() };
+}
+
+export async function pushTickets(set, dir, client, { epicTarget = null } = {}) {
   const rd = reportDir(dir);
   const f = join(rd, 'tickets.json');
   const rec = (existsSync(f) && readJson(f)) || { created: {} };
   rec.created = rec.created || {};
-  if (!rec.created.EPIC) rec.created.EPIC = await client.createEpic(set.epic);
-  for (const t of set.tickets) if (!rec.created[t.id]) { rec.created[t.id] = await client.createChild(t, rec.created.EPIC); safeWrite(rd, 'tickets.json', JSON.stringify(rec, null, 2) + '\n'); }
+
+  // FR-1100: with a target, createEpic is never called.
+  if (!rec.created.EPIC) {
+    rec.created.EPIC = epicTarget ? epicTarget.id : await client.createEpic(set.epic);
+  }
+
+  for (const t of set.tickets) {
+    if (rec.created[t.id]) continue;
+    const id = await client.createChild(t, rec.created.EPIC);
+    // FR-1103: a project is NOT a parent. The children are created first, then
+    // attached to the project. Passing one where the other belongs is accepted
+    // silently by the tracker, which is why the two are separate kinds.
+    if (epicTarget && epicTarget.kind === 'project') {
+      if (typeof client.attachToProject !== 'function') {
+        throw new Error('an --epic-project target needs a tracker client with attachToProject(); a github tracker has no projects, so use --epic-parent');
+      }
+      await client.attachToProject(id, epicTarget.id);
+    }
+    rec.created[t.id] = id;
+    safeWrite(rd, 'tickets.json', JSON.stringify(rec, null, 2) + '\n');
+  }
   safeWrite(rd, 'tickets.json', JSON.stringify(rec, null, 2) + '\n');
   return rec.created;
 }
@@ -102,7 +154,14 @@ export function trackerClient(tracker, { env = process.env, run, fetch: fetchImp
       const d = await q('query($ids: [ID!]) { issues(first: 250, filter: { id: { in: $ids } }) { nodes { id state { name type } } } }', { ids });
       return new Map(((d.issues && d.issues.nodes) || []).filter((n) => n && n.state).map((n) => [n.id, { name: n.state.name, type: n.state.type }]));
     };
-    return { createEpic: (e) => create(`Epic: ${e.title}`, e.body), createChild: (t, epic) => create(`${t.id}: ${t.title}`, t.body, epic), states };
+    // FR-1103: attaching to a project is a DIFFERENT call from parenting, so it is
+    // a different method rather than a flag on createChild.
+    return {
+      createEpic: (e) => create(`Epic: ${e.title}`, e.body),
+      createChild: (t, epic) => create(`${t.id}: ${t.title}`, t.body, epic),
+      attachToProject: (id, projectId) => q('mutation($i: IssueUpdateInput!){ issueUpdate(input:$i){ issue { id } } }', { i: { id, projectId } }),
+      states,
+    };
   }
   throw new Error(`unknown tracker kind "${tracker.kind}": github or linear`);
 }
