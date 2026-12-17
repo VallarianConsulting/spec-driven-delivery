@@ -54,8 +54,14 @@ function saveState(dir, state) {
   return next;
 }
 
-const BOOL_FLAGS = ['push', 'show', 'redraft'];
-const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
+const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic-parent <id>|--epic-project <id>]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp';
+
+// `no-open` was never in either list: it was silently dropped into the positionals,
+// which is why the dashboard checks `argv.includes('--no-open')` as well as
+// `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
+// so the flag is parsed rather than smuggled.
+const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open'];
+const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project'];
 
 function parse(argv) {
   const pos = [];
@@ -65,6 +71,13 @@ function parse(argv) {
     if (a === '--') { pos.push(...argv.slice(i + 1)); break; } // everything after is a value, never a flag
     if (a.startsWith('--') && BOOL_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = true;
     else if (a.startsWith('--') && VALUE_FLAGS.includes(a.slice(2))) flags[a.slice(2)] = argv[++i];
+    else if (a.startsWith('--') && a.length > 2) {
+      // VAL-1464: an unknown --flag is an ERROR, not a silent drop into the
+      // positionals. `spec tickets --push --epic-parentx 5` used to be ignored
+      // entirely and the push ran anyway, attaching to nothing and reporting
+      // success — the same class of bug as the epic one.
+      throw new Error(`unknown flag "${a}"; the flags this tool knows are: ${[...BOOL_FLAGS, ...VALUE_FLAGS].map((f) => `--${f}`).join(', ')}`);
+    }
     else pos.push(a);
   }
   return { pos, flags };
@@ -72,7 +85,17 @@ function parse(argv) {
 
 export async function main(argv, opts = {}) {
   const { cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null, exit = (c) => process.exit(c) } = opts;
-  const { pos, flags } = parse(argv);
+  // A bad flag is answered, not thrown: an uncaught parse error surfaces as a
+  // rejected promise, which is a crash rather than a message an operator can read.
+  let pos;
+  let flags;
+  try {
+    ({ pos, flags } = parse(argv));
+  } catch (e) {
+    err(`${e.message}`);
+    err(USAGE);
+    return 2;
+  }
   if (forcedBy) flags.by = forcedBy; // identity set by the caller, outside argv, beats any --by in it
   const [verb, ...rest] = pos;
   const root = resolve(cwd, flags.root || '.');
@@ -621,7 +644,7 @@ export async function main(argv, opts = {}) {
 
       case 'tickets': { // FR-742: the epic and its tickets from the plan; --push creates them in config.tracker
         const dir = dirOf();
-        const { buildTickets, writeTicketFiles, pushTickets, trackerClient } = await import('./tickets.mjs');
+        const { buildTickets, writeTicketFiles, pushTickets, trackerClient, epicTargetFrom } = await import('./tickets.mjs');
         const ts = buildTickets(loadState(dir), dir);
         if (!ts) { err('no plan yet: tickets come from the plan Done writes (spec done, or spec plan)'); return 4; }
         const n = writeTicketFiles(ts, dir);
@@ -630,8 +653,14 @@ export async function main(argv, opts = {}) {
         const runCmd = async (cmd, args) => { const { execFile } = await import('node:child_process'); return new Promise((ok, bad) => execFile(cmd, args, { cwd, env, maxBuffer: 1 << 20 }, (e, so, se) => (e ? bad(new Error(`${cmd} failed: ${String(se || e.message).trim()}`)) : ok(String(so))))); };
         try { client = opts.trackerClient || trackerClient(config().tracker, { env, run: runCmd }); } catch (e) { err(`spec tickets --push: ${e.message}`); return 2; }
         if (!client) { err('spec tickets --push: no tracker set (spec.config.json tracker: {"kind":"github","repo":"owner/name"} or {"kind":"linear","team":"<id>"})'); return 2; }
-        const made = await pushTickets(ts, dir, client);
-        out(`Created in the tracker: epic ${made.EPIC} with ${ts.tickets.length} ticket(s). Ids are in report/tickets.json; a rerun creates nothing twice.`);
+        // VAL-1464 (FR-1100/FR-1101): the epic target. Resolved BEFORE anything is
+        // created, so a bad target creates nothing rather than half-attaching.
+        let epicTarget = null;
+        try { epicTarget = epicTargetFrom(flags); } catch (e) { err(`spec tickets --push: ${e.message}`); return 2; }
+        const made = await pushTickets(ts, dir, client, { epicTarget });
+        out(epicTarget
+          ? `Attached ${ts.tickets.length} ticket(s) to ${epicTarget.kind} ${made.EPIC}. No epic was created. Ids are in report/tickets.json; a rerun attaches to the same target.`
+          : `Created in the tracker: epic ${made.EPIC} with ${ts.tickets.length} ticket(s). Ids are in report/tickets.json; a rerun creates nothing twice.`);
         return 0;
       }
 
@@ -678,7 +707,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err(USAGE);
         return 2;
     }
   } catch (e) {

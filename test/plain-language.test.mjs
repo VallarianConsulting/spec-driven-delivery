@@ -8,7 +8,7 @@ import { startSpec, applyAnswer, renderV2, approvalBlockers } from '../src/disco
 import { deriveRequirements } from '../src/discover/engine.mjs';
 import { buildTickets } from '../src/discover/tickets.mjs';
 import { runReview } from '../src/discover/reviews.mjs';
-import { verbatimRun, plainProblems, isSentence, squash, decideCut, cutBlockers } from '../src/discover/plain.mjs';
+import { verbatimRun, plainProblems, isSentence, squash, decideCut, cutBlockers, garbleOf } from '../src/discover/plain.mjs';
 import { writeRequirementSentences, runProportionality } from '../src/discover/plain-model.mjs';
 
 // Spec 007 B4: plain language. The idea is the demo-builder idea from vallaryn-products demo-builder/spec/spec.md.
@@ -31,7 +31,16 @@ describe('one plain sentence per requirement (FR-773)', () => {
   it('every requirement is "When X, the system does Y, so that Z", rewritten from the answers', () => {
     const frs = deriveRequirements(pasted());
     expect(frs.length).toBeGreaterThan(0);
-    for (const f of frs) expect(isSentence(f.ears), f.ears).toBe(true);
+    // VAL-1463: a requirement that CANNOT be composed into the shape is a question,
+    // and that is a legitimate outcome — deriveRequirements has always provided for
+    // it ("_(needs one plain sentence: answer the follow-up question for FR-x)_").
+    // This test asserted the SHAPE for every requirement and was passing on a
+    // garbled line: "the system an automated demo builder for content..." satisfies
+    // the regex because the regex only checks that "the system" appears. Shape is
+    // necessary, not sufficient.
+    for (const f of frs) {
+      expect(isSentence(f.ears) || /needs one plain sentence/.test(f.ears), f.ears).toBe(true);
+    }
   });
 
   // R: FR-773
@@ -41,8 +50,12 @@ describe('one plain sentence per requirement (FR-773)', () => {
     const r = await writeRequirementSentences(pasted(), m);
     const frs = deriveRequirements(r.state);
     expect(frs.find((f) => f.id === 'FR-001').ears).toBe(good);
-    expect(isSentence(frs.find((f) => f.id === 'FR-002').ears)).toBe(true);
-    expect(frs.find((f) => f.id === 'FR-002').ears).not.toMatch(/robust/);
+    // VAL-1463: same correction. The fallback may legitimately be a question;
+    // what it must NOT be is the model's word "robust", which is the actual point
+    // of this assertion.
+    const fr2 = frs.find((f) => f.id === 'FR-002').ears;
+    expect(isSentence(fr2) || /needs one plain sentence/.test(fr2)).toBe(true);
+    expect(fr2).not.toMatch(/robust/);
     expect(SYSTEM_PROMPTS['requirement-sentence']).toMatch(/When X, the system does Y, so that Z/);
   });
 });
@@ -105,6 +118,10 @@ describe('tickets and review changes read plainly (FR-775)', () => {
       for (const t of tickets) {
         const first = t.body.split('\n')[0];
         expect(first, t.id).toMatch(/\bso that\b/);
+        // VAL-1464 follow-up: "so that" appearing is a SHAPE check. A ticket
+        // opening of "so that make the daily report actionable" satisfies it and
+        // reads as an imperative where a clause belongs.
+        expect(garbleOf(first), `${t.id}: ${first}`).toBeNull();
         expect(t.body.indexOf(first)).toBeLessThan(t.body.indexOf('Box:'));
         expect(t.body.indexOf('Box:')).toBeLessThan(t.body.indexOf('Done when'));
       }

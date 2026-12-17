@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createInterview, answer, renderSpec, deriveRequirements, pathsFromContext } from '../src/discover/engine.mjs';
+import { garbleOf } from '../src/discover/plain.mjs';
 
 // R: FR-110 — requirements are derived from the answers as EARS FR-### statements.
 describe('discovery agent — FR-### requirements in the locked format', () => {
@@ -11,6 +12,21 @@ describe('discovery agent — FR-### requirements in the locked format', () => {
     expect(frs.length).toBe(1);
     expect(frs[0].id).toBe('FR-001');
     expect(frs[0].ears).toMatch(/When .+ the system /);
+    // VAL-1464 follow-up: shape alone was not enough. This answer is already an
+    // EARS sentence, and the composer used to splice the WHOLE thing in after
+    // "the system" — "the system When the nightly run finishes, the system emails
+    // the..." — which satisfies the regex above and reads as garbage.
+    expect(garbleOf(frs[0].ears), frs[0].ears).toBeNull();
+    // And it must be a REAL sentence, not the question marker. This is what makes
+    // the assertion above bite: the garble guard turns an unclassifiable answer
+    // into a question, and a question also has no garble — so "no garble" alone
+    // passes whether the line is good or the tool gave up on it.
+    // A real requirement, in one of the two shapes the tool emits: the composed
+    // "When X, the system Y, so that Z." or an already-EARS answer used verbatim.
+    // NOT the question marker — that is the tool giving up, and it also has no
+    // garble, so "no garble" alone would pass on it.
+    expect(frs[0].ears).not.toMatch(/needs one plain sentence/);
+    expect(frs[0].ears).toMatch(/^When .+ the system .+\.$/);
   });
 
   // R: FR-111

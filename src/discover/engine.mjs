@@ -120,11 +120,13 @@ export function triageSize(requestText) {
   return { size: 'large', path: 'full' };
 }
 
-// EARS requirement framing (observable behaviour, not implementation):
-// "While <state>, when <trigger>, the <system> shall <response>."
-export function ears({ state, trigger, system, response }) {
-  return `While ${state}, when ${trigger}, the ${system} shall ${response}.`;
-}
+// DEAD CODE REMOVED (VAL-1464 follow-up): `ears({state,trigger,system,response})`
+// lived here and was never called — not by the engine, the CLI, the connector or
+// the dashboard. Its shape, "While <state>, when <trigger>, the <system> shall
+// <response>.", is also NOT the shape the tool actually emits: the live composer
+// in plain.mjs produces "When <trigger>, the system <response>, so that <why>."
+// Keeping a second, unused definition of the requirement sentence is how a garble
+// survives review — the reader checks the one that looks authoritative.
 
 // [NEEDS CLARIFICATION] markers present in the answers. Any marker blocks
 // approval even when the APPROVED marker is present.
@@ -145,15 +147,11 @@ const REQUIREMENT_FIELDS = [
   { field: 'errors', id: 'FR-002' },
 ];
 
-// Normalise an answer into an EARS statement. The interview already frames
-// behaviour as "When <trigger>, the system <response>"; EARS makes the state
-// and system explicit. Best-effort: an already behaviour-framed answer is kept,
-// anything else is wrapped into the EARS shape.
-function toEars(text) {
-  const t = String(text).trim();
-  if (/^\s*when\b/i.test(t)) return t;
-  return `While the system is running, when triggered, the system shall ${t.replace(/\.$/, '')}.`;
-}
+// DEAD CODE REMOVED (VAL-1464 follow-up): `toEars(text)` lived here and was never
+// called. It was the source of a THIRD garble shape — "the system shall no
+// per-service adapters", a noun phrase spliced after "shall" — and because it was
+// unreachable, fixing the live composer left this one looking authoritative in the
+// source while doing nothing.
 
 export function deriveRequirements(state) {
   // Spec 007 B4: one plain sentence "When X, the system does Y, so that Z", never the raw idea pasted in.

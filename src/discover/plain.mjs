@@ -41,6 +41,68 @@ const clip = (t, n) => { const w = String(t || '').replace(/\s+/g, ' ').trim().r
 const lowerFirst = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 const stripWhen = (s) => String(s).replace(/^\s*when\s+/i, '').replace(/^the system\s+/i, '');
 
+// VAL-1463: can this answer follow "the system" as a predicate?
+//
+// The composer splices the answer in after "the system", which is only correct
+// when the answer is a VERB PHRASE ("records the page"). Two real answers broke
+// it: a noun phrase with no verb at all ("no per-service adapters") and a whole
+// sentence with its own subject ("a failed job is retried once"). Both came out
+// garbled — "the system no per-service adapters", "the system a failed job is
+// retried once" — and both were emitted as though they were fine, which is worse
+// than an obvious failure: a garbled requirement still gets approved and built
+// from.
+//
+// The test is deliberately crude and NAMED as a heuristic. An answer that begins
+// with a determiner, pronoun or quantifier cannot be a predicate, so it is not
+// one. Deciding "does this contain a finite verb" without a parser is not
+// possible in general, so the fallback is a list of auxiliaries and finite
+// forms; anything that matches is a clause and is used WITHOUT "the system",
+// anything that does not becomes a question rather than a guess.
+const NON_PREDICATE_START = /^(a|an|the|it|its|they|them|this|that|these|those|no|none|each|every|all|some|any|both|few|many|more|most|my|our|your|his|her)\b/i;
+const FINITE_VERB = /\b(is|are|was|were|be|been|being|has|have|had|will|would|can|could|may|might|must|shall|should|does|do|did|goes|goes|runs|run|ships|ships|records|waits|creates|returns|rejects|fails|passes)\b/i;
+
+// An answer that is ALREADY an EARS sentence: "When <trigger>, the system <response>."
+// Used directly rather than re-composed, because re-composing it splices a whole
+// sentence in after "the system" and produces "the system When the nightly run
+// finishes, the system emails..." — which is the garble, twice over.
+const IS_EARS_SENTENCE = /^when\b[\s\S]*\bthe system\b[\s\S]*\.$/i;
+export const isEarsSentence = (s) => typeof s === 'string' && IS_EARS_SENTENCE.test(s.trim());
+
+export function predicateOrClause(answer) {
+  const t = String(answer).replace(/\s+/g, ' ').trim().replace(/^(shall|does|will)\s+/i, '').replace(/\.$/, '');
+  if (!t) return { kind: 'none' };
+  // stripWhen was DROPPED from here when this function was introduced, so an
+  // answer that already began "When ..." kept its conjunction and was spliced in
+  // after "the system". Restored: the caller's contract is to receive text that
+  // can follow "the system", conjunction and all stripped.
+  const stripped = stripWhen(t).replace(/\.$/, '').trim();
+  if (!stripped) return { kind: 'none' };
+  if (isEarsSentence(answer)) return { kind: 'ears', text: String(answer).trim() };
+  if (!NON_PREDICATE_START.test(stripped)) return { kind: 'predicate', text: stripped };
+  // Not a predicate. Either a clause with its own subject, or nothing usable.
+  return FINITE_VERB.test(stripped) ? { kind: 'clause', text: lowerFirst(stripped) } : { kind: 'none' };
+}
+
+// The garble guard: patterns that mean a composed line reads WRONG even though it
+// has the right shape. This is the belt-and-braces over the classifier above —
+// anything it misses still gets caught here and turned into a question.
+//
+// Bounded and NAMED, not a general grammar: a short list of the splices that
+// actually occurred. An unbounded "is this English?" check would be a guess with
+// a regex attached.
+const GARBLE_PATTERNS = [
+  // a subordinating clause spliced in after "the system"
+  { re: /\bthe system\s+(when|while|if|after|before|once|unless|until|since|though|because)\b/i, why: 'a clause spliced after "the system"' },
+  // "the system" repeated
+  { re: /\bthe system\s+the system\b/i, why: '"the system" repeated' },
+  // an imperative spliced after "so that", which needs a clause not a command
+  { re: /\bso that\s+(make|let|have|keep|ensure|add|use|show|set|run|build|create|give|take|send|open|check|keep|write|read)\b/i, why: 'an imperative after "so that"' },
+];
+export function garbleOf(line) {
+  for (const g of GARBLE_PATTERNS) if (g.re.test(String(line))) return g.why;
+  return null;
+}
+
 // Sentence for one answer field. A model-written sentence (state.plainReqs) wins when it passes; otherwise a
 // short composed one from the answers, each part clipped under the verbatim limit. If nothing usable can be made
 // the requirement is a question (returns null).
@@ -53,9 +115,25 @@ export function requirementSentence(state, id, source) {
   const x = a.trigger || a.who;
   const z = a.goal;
   const when = x ? lowerFirst(clip(stripWhen(x), 9)) : (source === 'errors' ? 'something goes wrong' : 'a person uses it');
-  const does = lowerFirst(clip(stripWhen(y).replace(/^(shall|does|will)\s+/i, ''), 9));
   const so = z ? lowerFirst(clip(z, 9)) : 'the person gets what they came for';
-  const s = `When ${when}, the system ${does}, so that ${so}.`;
+
+  // VAL-1463: the answer must actually be a predicate. Garbling it is worse than
+  // asking again, because a garbled requirement still gets approved.
+  const p = predicateOrClause(y);
+  // An answer that is already an EARS sentence is used as it stands.
+  if (p.kind === 'ears') return plainProblems(p.text, state.idea).length ? null : p.text;
+  if (p.kind !== 'predicate') return null;
+  // FR-773's contract is a FIXED shape: "When X, the system does Y, so that Z".
+  // A clause with its own subject cannot hold that shape without distorting it —
+  // "the system a failed job is retried once" is the garble, and dropping
+  // "the system" to keep the clause would break the contract every other
+  // requirement is held to. So a clause becomes a QUESTION, like an answer with
+  // no verb: the operator is told to answer the follow-up, rather than being
+  // handed a line that reads wrong and gets approved anyway.
+  const s = `When ${when}, the system ${clip(p.text, 9)}, so that ${so}.`;
+  // The guard runs on the COMPOSED line, so a garble the classifier missed still
+  // becomes a question rather than a line that reads wrong and gets approved.
+  if (garbleOf(s)) return null;
   return plainProblems(s, state.idea).length ? null : s;
 }
 
