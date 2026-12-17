@@ -1,8 +1,8 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HOOK = fileURLToPath(new URL('../../.claude/hooks/require-approved-spec.mjs', import.meta.url));
@@ -309,3 +309,100 @@ describe('Bash writes into the protected area are blocked while the spec is unap
     expect(reason(r)).toContain('docs/a.md');
   });
 });
+
+// ---- Specs 012 (install and guide) and 013 (dashboard sign-in): the order of delivery and the approval gate (FR-1227, FR-1277) ----
+// R: FR-1227
+// R: FR-1277
+const REPO_ROOT = join(dirname(HOOK), '..', '..');
+const SPECS = [
+  {
+    name: 'specs/012-install-and-guide', fr: 'FR-12', lastFr: 1227, firstFr: 1200, id: 'FR-1227', lead: 'T-1200',
+    lanes: ['Lane 0: this spec', 'Lane A: the checks', 'Lane B: the install', 'Lane C: doctor and uninstall', 'Lane D: the guide', 'Lane E: acceptance'],
+    tasks: ['T-1200', 'T-1201', 'T-1202', 'T-1203', 'T-1210', 'T-1211', 'T-1212', 'T-1213', 'T-1214', 'T-1220', 'T-1221', 'T-1222', 'T-1230', 'T-1231', 'T-1232', 'T-1233', 'T-1240'],
+  },
+  {
+    name: 'specs/013-dashboard-sign-in', fr: 'FR-12', lastFr: 1278, firstFr: 1250, id: 'FR-1277', lead: 'T-1250',
+    lanes: ['Lane 0: this spec', 'Lane A: state files and the door', 'Lane B: the list and sessions', 'Lane C: sign in with GitHub', 'Lane D: the operator', 'Lane E: the page, settings, documents, acceptance'],
+    tasks: ['T-1250', 'T-1251', 'T-1252', 'T-1253', 'T-1254', 'T-1255', 'T-1256', 'T-1257', 'T-1258', 'T-1259', 'T-1260', 'T-1261', 'T-1262', 'T-1263', 'T-1264', 'T-1265', 'T-1266', 'T-1267'],
+  },
+];
+const readRepo = (p) => readFileSync(join(REPO_ROOT, p), 'utf8');
+const testFiles = (dir = join(REPO_ROOT, 'test')) => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return n === 'fixtures' ? [] : statSync(p).isDirectory() ? testFiles(p) : /\.test\.mjs$/.test(n) ? [p] : []; });
+const frontPaths = (spec) => [...(/^---\n([\s\S]*?)\n---/.exec(spec)?.[1] || '').matchAll(/^\s*-\s+(\S+)\s*$/gm)].map((m) => m[1]);
+
+for (const S of SPECS) {
+  const spec = readRepo(`${S.name}/spec.md`);
+  const tasks = readRepo(`${S.name}/tasks.md`);
+  describe(`${S.name}: the order of delivery (${S.id})`, () => {
+    it('lists the lanes in the order the spec asks for', () => {
+      expect([...tasks.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(S.lanes);
+    });
+    it('puts the tasks in that order, so none depends on a later one', () => {
+      const ids = [...tasks.matchAll(/^- \[[ x]\] (T-\d+) /gm)].map((m) => m[1]);
+      expect(ids).toEqual(S.tasks);
+    });
+    it('gives every task the test file that proves it, and that file carries a tag for each requirement the task lists', () => {
+      for (const id of S.tasks) {
+        const line = tasks.split('\n').find((l) => l.includes(`${id} (`));
+        const frs = [...new Set(line.match(/FR-\d+/g))];
+        const files = [...line.matchAll(/test\/[\w./-]+\.test\.mjs/g)].map((m) => m[0]);
+        expect(frs.length, id).toBeGreaterThan(0);
+        expect(files.length, id).toBeGreaterThan(0);
+        for (const f of files) expect(existsSync(join(REPO_ROOT, f)), `${id}: ${f} exists`).toBe(true);
+        const tagged = files.map(readRepo).join('\n');
+        for (const fr of frs) expect(tagged, `${id} ${fr}`).toMatch(new RegExp(`R:\\s*${fr}\\b`));
+      }
+    });
+    it('has a task for every requirement, and a test tag for every requirement (what the trace check asks)', () => {
+      const frs = [...new Set([...spec.matchAll(/^- \*\*(FR-\d+)\*\*:/gm)].map((m) => m[1]))];
+      expect(frs).toHaveLength(S.lastFr - S.firstFr + 1);
+      const all = testFiles().map((f) => readFileSync(f, 'utf8')).join('\n');
+      for (const fr of frs) { expect(tasks, `${fr} has a task`).toContain(fr); expect(all, `${fr} has a test`).toMatch(new RegExp(`R:\\s*${fr}\\b`)); }
+    });
+  });
+
+  describe(`${S.name}: no file under its paths changes until the APPROVED line is written (${S.id})`, () => {
+    const paths = frontPaths(spec);
+    const hookRepo = (specText) => {
+      const root = mkdtempSync(join(tmpdir(), 'hook-delivery-'));
+      made.push(root);
+      const slug = S.name.split('/')[1];
+      for (const d of [S.name, 'src/dashboard', 'src/auth', 'src/config', 'src/discover', 'kit', 'docs', '.specify', '.git']) mkdirSync(join(root, d), { recursive: true });
+      writeFileSync(join(root, S.name, 'spec.md'), specText);
+      writeFileSync(join(root, '.specify/feature.json'), JSON.stringify({ feature_directory: S.name }));
+      writeFileSync(join(root, '.git/HEAD'), `ref: refs/heads/${slug}\n`);
+      return root;
+    };
+    // This spec's own text, with the approval taken away (a draft) and as it stands (approved).
+    const DRAFT_TEXT = spec.replace(/^Status: APPROVED$/m, 'Status: DRAFT\nhandoff is refused until a human writes the APPROVED marker.').replace(/^APPROVED:.*$/m, '');
+    const bash = (root, rel) => payload(root, 'Bash', { command: `echo changed > ${rel}` });
+    const writable = paths.map((p) => (p.endsWith('/') ? `${p}x-written-by-the-test.txt` : p));
+
+    it('declares paths, and its own text is a draft once the approval is taken away', () => {
+      expect(paths.length).toBeGreaterThan(3);
+      expect(DRAFT_TEXT).toMatch(/^Status: DRAFT$/m);
+      expect(DRAFT_TEXT).not.toMatch(/^APPROVED:/m);
+    });
+    it('refuses an Edit under src/ and a shell write into every path the spec declares while it is a draft', () => {
+      const root = hookRepo(DRAFT_TEXT);
+      for (const f of writable.filter((x) => x.startsWith('src/'))) {
+        // an Edit is judged by the top-level src/ (spec 004 FR-301..303)
+        expect(denied(run(root, payload(root, 'Edit', { file_path: join(root, f), old_string: 'a', new_string: 'b' }))), `Edit ${f}`).toBe(true);
+      }
+      for (const f of writable) expect(denied(run(root, bash(root, f))), `bash > ${f}`).toBe(true);
+    });
+    it('lets the same writes through once the spec carries its APPROVED line', () => {
+      const root = hookRepo(spec);
+      for (const f of writable.filter((x) => x.startsWith('src/'))) expect(denied(run(root, payload(root, 'Edit', { file_path: join(root, f), old_string: 'a', new_string: 'b' }))), `Edit ${f}`).toBe(false);
+      for (const f of writable) expect(denied(run(root, bash(root, f))), `bash > ${f}`).toBe(false);
+    });
+    it('this spec carries an APPROVED line that names who approved it, when, and the go it rests on', () => {
+      expect(spec).toMatch(/^Status: APPROVED$/m);
+      const line = /^APPROVED: (.+)$/m.exec(spec)?.[1] || '';
+      expect(line).toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(line).toMatch(/Kira-prime \(product owner\)/);
+      expect(line).toMatch(/Eric's go/);
+      expect(spec).not.toMatch(/\[NEEDS CLARIFICATION/);
+    });
+  });
+}

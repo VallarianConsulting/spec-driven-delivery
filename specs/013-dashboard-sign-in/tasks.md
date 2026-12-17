@@ -2,7 +2,7 @@
 
 ## Lane 0: this spec
 
-- [ ] T-1250 (FR-1277) write the spec, plan and tasks and put them up for review; no code under the spec's paths until a person writes the APPROVED line: specs/013-dashboard-sign-in/spec.md, specs/013-dashboard-sign-in/plan.md, specs/013-dashboard-sign-in/tasks.md; test/pack/hook.test.mjs (the approval hook, spec 004), red first.
+- [x] T-1250 (FR-1277) write the spec, plan and tasks and put them up for review; no code under the spec's paths until a person writes the APPROVED line: specs/013-dashboard-sign-in/spec.md, specs/013-dashboard-sign-in/plan.md, specs/013-dashboard-sign-in/tasks.md; test/pack/hook.test.mjs (the approval hook, spec 004), red first.
 
 ## Lane A: state files and the door
 

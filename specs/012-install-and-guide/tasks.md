@@ -2,7 +2,7 @@
 
 ## Lane 0: this spec
 
-- [ ] T-1200 (FR-1227) write the spec, plan and tasks and put them up for review; no code under the spec's paths until a person writes the APPROVED line: specs/012-install-and-guide/spec.md, specs/012-install-and-guide/plan.md, specs/012-install-and-guide/tasks.md; test/pack/hook.test.mjs (the approval hook, spec 004), red first.
+- [x] T-1200 (FR-1227) write the spec, plan and tasks and put them up for review; no code under the spec's paths until a person writes the APPROVED line: specs/012-install-and-guide/spec.md, specs/012-install-and-guide/plan.md, specs/012-install-and-guide/tasks.md; test/pack/hook.test.mjs (the approval hook, spec 004), red first.
 
 ## Lane A: the checks
 
