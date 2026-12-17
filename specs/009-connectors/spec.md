@@ -10,6 +10,8 @@ paths:
 # Spec: Connectors for Linear and GitHub, and one settings file
 
 Status: DRAFT (for review; no APPROVED line until a person writes one)
+Decisions from Eric (2026-12-17): tickets are made as the connected person and marked as made via the Spec tool; one shared Vallarian-published app per service; an epic is a parent ticket by default and a Linear Project when configured.
+Ready for approval: no open questions remain; what is left is the person's APPROVED line.
 Stakes: internal (the tool holds a token for a team's tracker and, read-only, for its code)
 
 ## Why
@@ -25,7 +27,7 @@ Eric's decision of 2026-12-16: once testing is done, the default model for the s
 
 ## Goal
 
-A team can connect its own Linear workspace and its own GitHub repo to the spec tool in a few minutes, without a personal key, with the least access that works, and can see and undo that access. Models are chosen per role in one documented settings file that complains clearly when it is wrong. The operator can always get in and reset everything, even with a broken file or a dead connection.
+A team can connect its own Linear workspace and its own GitHub repo to the spec tool in a few minutes, through Vallarian's one shared app for each service, without a personal key, with the least access that works, and can see and undo that access. Models are chosen per role in one documented settings file that complains clearly when it is wrong. The operator can always get in and reset everything, even with a broken file or a dead connection.
 
 ## Words used here
 
@@ -59,22 +61,24 @@ A team can connect its own Linear workspace and its own GitHub repo to the spec 
 
 ## Requirements: the Linear connector
 
-- **FR-930**: The system shall connect to Linear through an OAuth application that the team registers in its own workspace; the configuration holds its `client_id` (`connectors.linear.client_id`) and the loopback callback port, the tool shall use PKCE and shall never need or ship a client secret, and `docs/CONNECT-LINEAR.md` shall give the registration steps and the exact redirect address to register.
-- **FR-931**: When a person runs `spec connect linear` (or presses Connect in the dashboard), the system shall send them to Linear's authorize page with PKCE (S256) and a single-use random `state` that expires in ten minutes, listen for the answer on 127.0.0.1 only for that long, refuse a callback whose `state`, host or path does not match, and then store the tokens.
+- **FR-930**: The system shall connect to Linear through one OAuth application that Vallarian publishes and owns, whose public `client_id` ships in the tool (and can be overridden in `connectors.linear.client_id`); it shall use PKCE, shall never need or ship a client secret, and no team shall have to register an application; `docs/CONNECT-LINEAR.md` shall say which workspace admin approval Linear asks for and how to remove the authorization.
+- **FR-931**: When a person runs `spec connect linear` (or presses Connect in the dashboard), the system shall send them to Linear's authorize page as that person (`actor=user`) with PKCE (S256) and a single-use random `state` that expires in ten minutes, listen for the answer on 127.0.0.1 only for that long, refuse a callback whose `state`, host or path does not match, and then store the tokens.
 - **FR-932**: The system shall ask Linear for exactly the scopes `read` and `issues:create` and no others (no `write`, no `admin`), and a test shall fail if the requested scope list changes; if the granted scope lacks one of them, the connect shall say which and store nothing.
 - **FR-933**: After connecting, the system shall show the workspace name and let the person pick a team, then optionally a project of that team, then optionally an existing epic, and shall save the chosen ids as `tracker: {"kind":"linear","team","project","epic"}` through one validated edit that keeps every other key and is refused when the file is not valid JSON.
 - **FR-934**: The system shall push only into the workspace the connection was made for: if the configured team, project or epic is not in that workspace, the push shall be refused before anything is created, saying which one and that the connection is to workspace "<name>".
-- **FR-935**: Where an epic is set (`tracker.epic` or `spec tickets --push --epic <id or key>`), the system shall check it exists, is not archived and is in the chosen team, and shall create every ticket as its child without creating a new epic, recording the epic in `report/tickets.json`; where no epic is set it shall create one as it does today.
+- **FR-935**: Where `tracker.epic_kind` is `issue` (the default) and an epic is set (`tracker.epic` or `spec tickets --push --epic <id or key>`), the system shall check it exists, is not archived and is in the chosen team, and shall create every ticket as its child without creating a new epic, recording the epic in `report/tickets.json`; where no epic is set it shall create one as it does today.
 - **FR-936**: The system shall never create a ticket twice: it shall put a hidden marker naming the spec folder and the T-id in each ticket, look for that marker among the epic's children before creating, and record each created id in `report/tickets.json` straight after it is created.
 - **FR-937**: While a connection holds a refresh token, the system shall refresh it before it expires and when Linear answers 401, store the new pair atomically under a lock so that the CLI and the dashboard do not refresh at once, and if a refresh succeeded but its answer was lost, repeat it once with the same refresh token as Linear allows.
 - **FR-938**: If Linear's authorization is revoked or the refresh token has expired while a push is running, then the system shall stop at once without creating anything more, keep every id already recorded, mark the connection "needs reconnect", exit 2, and say how many tickets were created, in which epic, and that connecting again and running `spec tickets --push` again creates only the rest.
 - **FR-939**: If Linear is unreachable, rate-limited or answers 5xx, then the system shall wait and retry a bounded number of times, then stop with the progress kept and a message that says it is not a revocation; it shall not mark the connection as needing reconnect.
 - **FR-940**: The command `spec connect revoke linear` shall tell Linear to revoke the tokens and shall delete the stored copy even when Linear cannot be reached or says they are already revoked, saying in that case where in Linear to remove the authorization by hand.
 - **FR-941**: With a connection, the system shall send `Authorization: Bearer <token>`; `LINEAR_API_KEY` stays as the way in when there is no connection or when `--use-api-key` is given, and the ticket status read behind the close-out screen (spec 008) shall use the same connection and show "status unknown" when it is missing or revoked, never an error page.
+- **FR-942**: Where `tracker.epic_kind` is `project`, the system shall treat an existing Linear Project of the chosen team (`tracker.project`, or `--project`) as the epic: it shall check the project exists and is not completed or cancelled, create every ticket in it as its own issue with no parent and no extra epic issue, refuse to start when no project is set, and need no scope beyond FR-932.
+- **FR-943**: The system shall create each Linear ticket as the person who connected (never as a separate bot identity), and shall end every ticket body with the visible footer "via Spec tool" and the spec name, so a reader can tell it was made by the tool; it shall not need a scope for labels.
 
 ## Requirements: the GitHub connector
 
-- **FR-950**: The system shall connect to GitHub as a GitHub App that the team registers in its own organization (the kit ships an app manifest), using the device flow so that the tool holds no client secret and no private key and needs no callback address; the configuration holds `connectors.github.client_id`, and `docs/CONNECT-GITHUB.md` shall explain why an App was chosen over an OAuth app (per-repository install chosen by an owner, read-only permissions, tokens that expire after eight hours with a six-month refresh, and an install the owner can see and remove).
+- **FR-950**: The system shall connect to GitHub as one GitHub App that Vallarian publishes and owns, using the device flow so that the tool holds no client secret and no private key and needs no callback address; its public `client_id` ships in the tool (overridable in `connectors.github.client_id`), no team registers an app, and `docs/CONNECT-GITHUB.md` shall explain why an App was chosen over an OAuth app (per-repository install chosen by an owner, read-only permissions, tokens that expire after eight hours with a six-month refresh, and an install the owner can see and remove).
 - **FR-951**: The system shall ask the App for read access only (Metadata, Contents, Pull requests, Issues) and no write permission, and a test shall fail if the manifest asks for any write permission.
 - **FR-952**: Where a repo is private, the system shall read it only when the App is installed on it and the connecting person can see it; otherwise it shall refuse naming the repo and saying that an organization owner has to add it to the App's installation; it shall touch no repo that is not listed in `evidence_repos` or `tracker.repo`.
 - **FR-953**: Where `evidence_repos` lists repos (`owner/name`, with an optional ref), the system shall accept the evidence citation `owner/name@<ref>:path[:line]`, count it only if that file exists at the commit the ref resolves to, is a regular file of at most 1 MB and (when a line is given) has that line, and record the commit it resolved; the client shall make GET requests only, and a test shall fail if it can send anything else.
@@ -103,6 +107,7 @@ A team can connect its own Linear workspace and its own GitHub repo to the spec 
 5. A push into an existing epic creates children only; a push to a team of another workspace creates nothing.
 6. A stand-in Linear that revokes after the second ticket makes the push stop with two ids kept and exit 2; after reconnecting, the rerun creates only the rest and none twice.
 7. The GitHub client cannot send a non-GET request; a citation to a file at a ref counts, one to a missing line does not; a repo without the installation is refused by name.
+10. A ticket made through the connection is made as the connected person and ends with "via Spec tool"; a push with `epic_kind: project` puts the issues in the project with no parent and no new epic.
 8. With the settings file broken, the connection store unreadable and Linear down, `spec connect reset all` and a human-answered spec still work.
 9. The acceptance run of FR-971 on a real fresh workspace and repo, recorded in `docs/CONNECTORS-PROOF.md`.
 
