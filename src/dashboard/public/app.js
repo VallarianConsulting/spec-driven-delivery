@@ -416,16 +416,17 @@
     const decodes = renderRight(changed && !reduced ? prevTexts : null);
     document.title = `spec: ${v.name}`;
     if (changed && !reduced) converge(decodes);
+    if (window.__specDash.hook) window.__specDash.hook();
   }
 
   // ---- live: server-sent events, with the page re-fetching on each push ----
   function connect() {
     const es = new EventSource('/api/events');
-    es.addEventListener('hello', () => { ui.live = true; if (ui.view) renderHeader(ui.view); });
+    es.addEventListener('hello', () => { ui.live = true; if (ui.view) renderHeader(ui.view); if (window.__specDash.hook) window.__specDash.hook(); });
     es.addEventListener('update', () => { refresh().catch(() => {}); });
-    es.onerror = () => { ui.live = false; if (ui.view) renderHeader(ui.view); };
+    es.onerror = () => { ui.live = false; if (ui.view) renderHeader(ui.view); if (window.__specDash.hook) window.__specDash.hook(); };
   }
 
-  window.__specDash = { ui };
+  window.__specDash = { ui, api, apply, hook: null };
   refresh().then(connect).catch((e) => { root.append(el('div', `padding: 20px; font-family: ${MONO}; color: #E3A73B`, null, `cannot load: ${e.message}`)); });
 })();

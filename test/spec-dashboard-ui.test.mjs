@@ -133,14 +133,13 @@ describe('layout', () => {
   });
 
   // R: FR-673
-  it('stacks the columns at 390px with no sideways page scroll', async () => {
+  it('at 390px the desktop columns give way to the phone page (four tabs) with no sideways page scroll', async () => {
     await page.setViewportSize({ width: 390, height: 900 });
-    const [q, a, s] = await boxes();
-    expect(a.y).toBeGreaterThan(q.y + 50);
-    expect(s.y).toBeGreaterThan(a.y + 50);
-    expect(Math.abs(q.x - a.x)).toBeLessThan(2);
+    await page.waitForSelector('#mroot nav.tabs');
+    expect(await page.$eval('#root', (e) => getComputedStyle(e).display)).toBe('none');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.setViewportSize({ width: 1600, height: 1100 });
+    await page.waitForFunction(() => !document.querySelector('#mroot'));
   });
 });
 

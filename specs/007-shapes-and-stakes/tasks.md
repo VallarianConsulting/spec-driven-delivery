@@ -22,3 +22,11 @@
 
 - [x] T-745 (FR-770, FR-776) `spec_stakes` and `spec_cuts` tools and a `stakes` argument on `spec_start` (agent or lead mode only, as `spec stakes`): src/connector/server.mjs, src/discover/spec-cli.mjs; test/connector.test.mjs, red first.
 - [x] T-746 (FR-770) the dashboard live-indicator test waits (10 s, bounded) for the stream to open instead of reading it once: test/spec-dashboard-ui.test.mjs.
+
+# Tasks: phone layout
+
+- [x] T-750 (FR-764) stages derived from the graph links, and the ticket titles after Done, in the view: src/dashboard/view.mjs; test/dashboard-mobile.test.mjs, red first.
+- [x] T-751 (FR-764, FR-770) the phone page, four bottom tabs (Ask, Graph, Spec, Wrap-up) built from the same view as the desktop, with the stakes selector and question: src/dashboard/public/mobile.js, src/dashboard/public/index.html, src/dashboard/public/app.js, src/dashboard/server.mjs; test/dashboard-mobile.test.mjs, red first.
+- [x] T-752 (FR-764) graph cards with kind label, open count and in/out, and the contract sheet with the kind picker: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
+- [x] T-753 (FR-776) reviews, the run-a-review sheet, cuts to accept or reject, Done, downloads and tickets on Wrap-up: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
+- [x] T-754 (FR-764) the 390px layout test now expects the phone page instead of stacked desktop columns: test/spec-dashboard-ui.test.mjs.

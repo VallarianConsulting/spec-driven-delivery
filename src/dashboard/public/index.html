@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>spec: live</title>
 <style>
 @font-face{font-family:Inter;font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/inter-latin-400-normal.woff2) format("woff2")}
@@ -13,10 +13,13 @@
 @font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/jetbrains-mono-latin-700-normal.woff2) format("woff2")}
 body{margin:0;background:#0E1116}
 a{color:#6FD3AE}a:hover{color:#9BE5C8}
+/* Phone layout (spec 007 follow-up): under 760px mobile.js builds its own page and the desktop tree is hidden. */
+@media (max-width:760px){#root{display:none!important}}
 </style>
 </head>
 <body>
 <div id="root" style="font-family: Inter, system-ui, sans-serif; color: #E6EAF0; background: #0E1116; min-height: 100vh"></div>
 <script src="/app.js" defer></script>
+<script src="/mobile.js" defer></script>
 </body>
 </html>

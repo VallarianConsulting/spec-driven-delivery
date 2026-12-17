@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { REVIEW_KINDS } from '../discover/reviews.mjs';
 import { stakesOf, STAKES, STAKES_LABEL } from '../discover/stakes.mjs';
+import { buildTickets } from '../discover/tickets.mjs';
 import { SHAPES, ALL_KINDS, boxKind, openCount } from '../discover/shapes.mjs';
 import {
   v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers, DEFAULT_BUDGET,
@@ -65,6 +66,49 @@ export function withShapes(arch, state) {
   }) };
 }
 
+// Phone layout: boxes grouped into stages by how deep they sit in the graph (longest path from a box nothing feeds).
+// Derived from the edges every time; a link that would close a loop is ignored so a cycle cannot hide a box.
+export function stagesOf(components = [], edges = []) {
+  const ids = components.map((c) => c.id);
+  const known = new Set(ids);
+  const next = new Map(ids.map((id) => [id, []]));
+  for (const [a, b] of edges) if (known.has(a) && known.has(b) && a !== b) next.get(a).push(b);
+  const seen = new Map(); // 1 = on the walk, 2 = done
+  const forward = new Map(ids.map((id) => [id, []]));
+  const walk = (u) => {
+    seen.set(u, 1);
+    for (const w of next.get(u)) {
+      if (seen.get(w) === 1) continue; // back link: part of a loop, left out of the layering
+      forward.get(u).push(w);
+      if (!seen.has(w)) walk(w);
+    }
+    seen.set(u, 2);
+  };
+  for (const id of ids) if (!seen.has(id)) walk(id);
+  const depth = new Map(ids.map((id) => [id, 0]));
+  const indeg = new Map(ids.map((id) => [id, 0]));
+  for (const u of ids) for (const w of forward.get(u)) indeg.set(w, indeg.get(w) + 1);
+  const queue = ids.filter((id) => indeg.get(id) === 0);
+  while (queue.length) {
+    const u = queue.shift();
+    for (const w of forward.get(u)) {
+      depth.set(w, Math.max(depth.get(w), depth.get(u) + 1));
+      indeg.set(w, indeg.get(w) - 1);
+      if (indeg.get(w) === 0) queue.push(w);
+    }
+  }
+  const top = Math.max(-1, ...depth.values());
+  return Array.from({ length: top + 1 }, (_, d) => ({ n: d + 1, ids: ids.filter((id) => depth.get(id) === d) }));
+}
+
+// After Done: the epic and ticket titles the plan produced (the full text is in report/tickets).
+function ticketsOf(state, dir) {
+  try {
+    const t = buildTickets(state, dir);
+    return t ? { epic: t.epic.title, items: t.tickets.map(({ id, title }) => ({ id, title })) } : null;
+  } catch { return null; }
+}
+
 export function buildView({ root, dir, state, config, human, arch, rows, ephemeral = {} }) {
   const qs = v2Questions(state).filter((q) => q.required);
   const answeredIds = qs.filter((q) => q.id in state.answers).map((q) => q.id);
@@ -102,10 +146,11 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
       menu: Object.entries(REVIEW_KINDS).map(([kind, v]) => ({ kind, label: v.label })),
     },
     approved: !!state.approved,
+    tickets: state.approved ? ticketsOf(state, dir) : null,
     cuts: (state.proportionality?.cuts || []).map(({ id, what, why, decision }) => ({ id, what, why, decision: decision || null })),
     chat: (state.chat || []).slice(-30).map(({ from, who, text, at }) => ({ from, who: who || null, text, at })),
     open: qs.filter((q) => !(q.id in state.answers)).map((q) => q.id),
-    arch: withShapes(arch, state),
+    arch: (() => { const a = withShapes(arch, state); return a && Array.isArray(a.components) ? { ...a, stages: stagesOf(a.components, a.edges || []) } : a; })(),
     kinds: ALL_KINDS.map((k) => ({ kind: k, label: SHAPES[k].label, shape: SHAPES[k].shape })),
     stack: { rows },
     spec: { ...parseSpec(spec), words: bodyWords(state), minWords: MIN_WORDS[tier] },
