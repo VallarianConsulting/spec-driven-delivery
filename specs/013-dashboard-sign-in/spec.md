@@ -12,7 +12,8 @@ paths:
 ---
 # Spec: Sign-in for people outside our network, replacing the token in the URL
 
-Status: DRAFT (for review; no APPROVED line until a person writes one)
+Status: APPROVED
+APPROVED: Kira-prime (product owner) 2026-12-17, on Eric's go for the recommended picks ("Got it. Sounds good.", 22:27Z). Not yet decided by Eric: publishing to npm (012-1) and naming the outside team lead (012-3); both are needed before the acceptance run, not before the build.
 Stakes: internal (it decides who can answer questions and approve a spec on a team's tool, and who can reach it from outside)
 Ticket: child of the 1.0 epic (VAL-1456); siblings are spec 009 (connectors), spec 011 (epic attachment) and spec 012 (install and guide)
 

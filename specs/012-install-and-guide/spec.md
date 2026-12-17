@@ -10,7 +10,8 @@ paths:
 ---
 # Spec: Install in one command, plus a short guide
 
-Status: DRAFT (for review; no APPROVED line until a person writes one)
+Status: APPROVED
+APPROVED: Kira-prime (product owner) 2026-12-17, on Eric's go for the recommended picks ("Got it. Sounds good.", 22:27Z). Not yet decided by Eric: publishing to npm (012-1) and naming the outside team lead (012-3); both are needed before the acceptance run, not before the build.
 Stakes: internal (it writes files into a team's repo and removes them again, and it is the first thing an outside team touches)
 Ticket: child of the 1.0 epic (VAL-1456); siblings are spec 009 (connectors), spec 011 (epic attachment) and spec 013 (login)
 
