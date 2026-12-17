@@ -234,7 +234,7 @@
         },
         "name": {
           "type": "string",
-          "description": "The model name the server knows."
+          "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
         },
         "api_key_env": {
           "type": "string",
@@ -334,7 +334,7 @@
             },
             "name": {
               "type": "string",
-              "description": "The model name the server knows."
+              "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
             },
             "api_key_env": {
               "type": "string",
@@ -430,7 +430,7 @@
             },
             "name": {
               "type": "string",
-              "description": "The model name the server knows."
+              "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
             },
             "api_key_env": {
               "type": "string",
@@ -526,7 +526,7 @@
             },
             "name": {
               "type": "string",
-              "description": "The model name the server knows."
+              "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
             },
             "api_key_env": {
               "type": "string",

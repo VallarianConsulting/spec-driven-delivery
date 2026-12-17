@@ -35,4 +35,4 @@
 
 - [x] T-940 (FR-960, FR-961, FR-962, FR-963) `spec connect reset`, safe mode, the operator log, and local work still running with everything broken: src/discover/spec-cli.mjs, src/connectors/store.mjs, src/config/load.mjs; test/connectors-operator.test.mjs, red first.
 - [x] T-941 (FR-971) the acceptance run on a fresh workspace and repo, one spec end to end, tickets into an existing epic, recorded verbatim: docs/CONNECTORS-PROOF.md; test/connectors-acceptance.test.mjs (stand-in servers, the same steps), red first.
-- [ ] T-942 (FR-911) after Eric says testing is done: this repo's spec.config.json and kit/templates/spec.config.json name Fable explicitly: spec.config.json, kit/templates/spec.config.json, kit/templates/spec-model.md; test/config-default-model.test.mjs, red first.
+- [x] T-942 (FR-911) after Eric says testing is done: this repo's spec.config.json and kit/templates/spec.config.json name Fable explicitly: spec.config.json, kit/templates/spec.config.json, kit/templates/spec-model.md; test/config-default-model.test.mjs, red first.

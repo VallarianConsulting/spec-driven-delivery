@@ -31,7 +31,7 @@ export const ENV_NAME_RE = new RegExp(ENV_NAME);
 const modelProps = () => ({
   provider: str('Which kind of model server to call.', 'openai-compatible', { enum: ['anthropic', 'openai-compatible'] }),
   base_url: str('Where an openai-compatible server answers; a key is only ever sent over https or to this machine.', 'http://localhost:8000/v1'),
-  name: str('The model name the server knows.', 'claude-fable-5-2'),
+  name: str('The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2).', 'claude-fable-5-2'),
   api_key_env: str('The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.', 'SPEC_MODEL_KEY', { pattern: ENV_NAME }),
   timeout_ms: either('How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.', 90000, int('One timeout for every task.', 90000, { min: 1 }), mapOf('A timeout per task name.', { plan: 300000 }, int('A timeout in milliseconds.', 300000, { min: 1 }))),
   max_tokens: either('The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit).', { plan: 32000 }, mapOf('A reply limit per task name.', { plan: 32000 }, int('A reply limit in tokens.', 32000, { min: 1 }))),

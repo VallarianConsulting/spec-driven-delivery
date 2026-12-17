@@ -366,7 +366,7 @@ Where an openai-compatible server answers; a key is only ever sent over https or
 
 ### `model.name`
 
-The model name the server knows.
+The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2).
 
 - Type: string
 - Default: none
@@ -483,7 +483,7 @@ Where an openai-compatible server answers; a key is only ever sent over https or
 
 ### `roles.interviewer.name`
 
-The model name the server knows.
+The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2).
 
 - Type: string
 - Default: none
@@ -591,7 +591,7 @@ Where an openai-compatible server answers; a key is only ever sent over https or
 
 ### `roles.writer.name`
 
-The model name the server knows.
+The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2).
 
 - Type: string
 - Default: none
@@ -699,7 +699,7 @@ Where an openai-compatible server answers; a key is only ever sent over https or
 
 ### `roles.reviewer.name`
 
-The model name the server knows.
+The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2).
 
 - Type: string
 - Default: none
