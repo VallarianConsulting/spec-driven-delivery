@@ -31,9 +31,9 @@ The same steps against stand-in Linear and GitHub servers and a scripted model (
 $ git init
 $ npm init -y
 $ npx --yes github:VallarianConsulting/spec-driven-delivery install
-ok   node: 24.12.0 (needs >=20)
+ok   node: <version> (needs >=20)
 ok   git: inside a git work tree
-ok   npm: npm 10.9.0
+ok   npm: npm <version>
 ok   writable: the folder is writable
 ok   package.json: found and valid
 ok   links: no kit file is a link (15 checked)
@@ -75,9 +75,9 @@ Next steps (the same order as docs/GUIDE.md):
 Optional, separate and later (this install does not run it): the trace dashboard workflow, from a copy of the tool's repository: node scripts/dashboard/install.mjs --repo <your repo>
 [exit 0]
 $ spec doctor
-ok   node: 24.12.0 (needs >=20)
+ok   node: <version> (needs >=20)
 ok   git: inside a git work tree
-ok   npm: npm 10.9.0
+ok   npm: npm <version>
 ok   writable: the folder is writable
 ok   package.json: found and valid
 ok   links: no kit file is a link (15 checked)

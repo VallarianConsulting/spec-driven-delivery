@@ -66,7 +66,7 @@ describe('the guide, followed from an empty folder to tickets in an existing epi
       lines.push(`[exit ${code}]`);
       return code;
     };
-    const norm = (s) => String(s).replaceAll(root, '<folder>').replace(/\/tmp\/[\w.-]+/g, '<tmp>').replace(/127\.0\.0\.1:\d+/g, '<local>').replace(/state=[\w-]+/g, 'state=<state>').replace(/code_challenge=[\w-]+/g, 'code_challenge=<challenge>').replace(/\?t=[\w-]+/g, '?t=<token>').replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/g, '<date> UTC').replace(/\d{4}-\d{2}-\d{2}/g, '<date>');
+    const norm = (s) => String(s).replaceAll(root, '<folder>').replace(/\/tmp\/[\w.-]+/g, '<tmp>').replace(/127\.0\.0\.1:\d+/g, '<local>').replace(/state=[\w-]+/g, 'state=<state>').replace(/code_challenge=[\w-]+/g, 'code_challenge=<challenge>').replace(/\?t=[\w-]+/g, '?t=<token>').replace(/node: \d+\.\d+\.\d+/g, 'node: <version>').replace(/npm \d+\.\d+\.\d+/g, 'npm <version>').replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/g, '<date> UTC').replace(/\d{4}-\d{2}-\d{2}/g, '<date>');
 
     // the folder the guide asks for: a git repo with a package.json (real git, real npm init)
     expect(spawnSync('git', ['init', '-q'], { cwd: root }).status).toBe(0);
