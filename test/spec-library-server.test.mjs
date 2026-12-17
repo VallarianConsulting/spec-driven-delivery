@@ -84,6 +84,15 @@ describe('the pages and their addresses (FR-790)', () => {
   });
 
   // R: FR-790
+  it('/library?t= opens the All specs page from a fresh browser and sets the cookie', async () => {
+    const r = await req(d.port, { path: `/library?t=${d.token}` });
+    expect(r.status).toBe(200);
+    expect(r.text).toContain('id="lib"');
+    expect(String(r.headers['set-cookie'])).toMatch(/spec_token_/);
+    expect((await req(d.port, { path: '/library' })).status).toBe(401);
+  });
+
+  // R: FR-790
   it('/s/<id> opens that spec (and takes ?t= once); an unknown id is a 404', async () => {
     const id = await idOf(other.name);
     const r = await get(`/s/${id}`);
