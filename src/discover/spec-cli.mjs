@@ -73,7 +73,7 @@ const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discard-edits
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
 // `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
 // so the flag is parsed rather than smuggled.
-const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link', 'yes', 'dry-run', 'discard-edits', 'connections'];
+const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link', 'yes', 'dry-run', 'discard-edits', 'connections', 'rotate-token'];
 const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
 
 function parse(argv) {

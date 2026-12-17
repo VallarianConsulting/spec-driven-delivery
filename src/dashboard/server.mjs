@@ -10,6 +10,7 @@ import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { stateDir, readChecked, createPrivate } from '../auth/statefile.mjs';
+import { createDoor } from '../auth/door.mjs';
 import { loadState, saveState as saveStateFile, beginSpec } from '../discover/store.mjs';
 import { listLibrary, resolveSpecId } from '../discover/library.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from '../discover/lifecycle.mjs';
@@ -67,7 +68,7 @@ function readRegular(file) {
   } finally { closeSync(fd); }
 }
 
-export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, trackerOptions = {}, rotateToken = false } = {}) {
+export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, trackerOptions = {}, rotateToken = false, auth: authOpts = {}, notice = () => {} } = {}) {
   // Spec 009 FR-902: the dashboard checks its settings the same way the CLI does: the file is read by the one loader
   // when none is passed, and a passed object is validated, so a wrong key stops it before it binds anything.
   let config;
@@ -95,6 +96,11 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // FR-732: an optional https origin a private proxy (e.g. tailscale serve) fronts the loopback server with,
   // so a person can watch from a phone. The token is still required; only that exact origin is added.
   const pub = (() => { const o = config.dashboard && config.dashboard.public_origin; if (!o) return null; const u = new URL(o); if (u.protocol !== 'https:') throw new Error('dashboard.public_origin must be https'); return u; })();
+  // Spec 013 FR-1271: the one weaker mode, for a private network where the token is already the control. Set by the operator in the
+  // environment, never by a file a pull request can edit.
+  const weakerToken = !!pub && env.SPEC_DASHBOARD_PUBLIC_TOKEN === '1';
+  // Spec 013 FR-1250/FR-1252: with a public origin (and not the weaker mode) a public request needs a session; with none, there is no door at all.
+  const door = pub && !weakerToken ? createDoor({ publicDir: PUBLIC, pub, realRoot, env, config, notice, ...authOpts }) : null;
   const hostsOk = (p) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub ? [pub.host] : [])];
   let boundPort = 0;
   const originsOk = () => [`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`, ...(pub ? [pub.origin] : [])];
@@ -371,7 +377,8 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     ...extra,
   });
   function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
-    res.writeHead(status, baseHeaders(type, extra));
+    // FR-1264: nothing on the public address is cached, so a page that follows a session is never kept by a shared cache.
+    res.writeHead(status, baseHeaders(type, res.isPublic ? { ...extra, 'cache-control': 'no-store' } : extra));
     res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   }
   const fail = (res, status, message) => send(res, status, { error: message });
@@ -380,6 +387,17 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     let n = 0; const chunks = [];
     for await (const c of req) { n += c.length; if (n > MAX_BODY) throw Object.assign(new Error('request too large'), { status: 413 }); chunks.push(c); }
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('body is not JSON'), { status: 400 }); }
+  }
+
+  // The self-hosted fonts: the same answer on the local address (below, unchanged) and on the public one.
+  function serveFont(res, p) {
+    const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
+    if (!f) return false;
+    const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
+    const file = join(dirname(require.resolve(`${pkg}/package.json`)), 'files', f[1]);
+    if (!existsSync(file)) { fail(res, 404, 'no such font'); return true; }
+    send(res, 200, readFileSync(file), 'font/woff2', { 'cache-control': 'public, max-age=86400' });
+    return true;
   }
 
   const server = http.createServer(async (req, res) => {
@@ -393,6 +411,16 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (origin !== undefined && !originsOk().includes(origin)) return fail(res, 403, 'bad Origin');
       if (method !== 'GET' && method !== 'HEAD' && origin === undefined) return fail(res, 403, 'missing Origin');
       const p = url.pathname;
+
+      // Spec 013 FR-1250: the fork. A request with the public origin's Host goes to the door and never reads the token; a local request
+      // goes on, below, exactly as it always did.
+      let person = null;
+      if (door && String(req.headers.host || '').toLowerCase() === pub.host) {
+        res.isPublic = true;
+        const g = await door.gate({ req, res, url, method, send, fail, readBody, serveFont });
+        if (g.handled) return undefined;
+        person = g.person;
+      }
 
       // Public, token-free: only the page script and the self-hosted fonts.
       for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
@@ -416,7 +444,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
       const okCookie = cookie !== undefined && same(cookie, token);
       const okQuery = viaQuery !== null && same(viaQuery, token);
-      if (!okHeader && !okCookie && !okQuery) return fail(res, 401, 'missing or wrong token');
+      if (!person && !okHeader && !okCookie && !okQuery) return fail(res, 401, 'missing or wrong token');
 
       const setCookie = okQuery && !okCookie ? { 'set-cookie': `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict` } : {};
       // The spec page carries the spec's id, so the page can name it on every call and move its own address to /s/<id>.

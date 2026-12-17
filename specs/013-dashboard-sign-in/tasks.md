@@ -7,7 +7,7 @@
 ## Lane A: state files and the door
 
 - [x] T-1251 (FR-1261, FR-1272) the one state-file writer (no symlink, owner, mode 0600, atomic, lock) lifted from `dashboardToken`, which calls it with behaviour unchanged, and the refusal of a damaged file: src/auth/statefile.mjs, src/dashboard/server.mjs; test/auth-statefile.test.mjs, test/dashboard-on-demand.test.mjs (unchanged), red first.
-- [ ] T-1252 (FR-1250, FR-1251, FR-1252) `classify`: a public request never reads the token and gets the sign-in page or 401, a local request is byte for byte as before, and with no `public_origin` no auth route exists: src/dashboard/server.mjs; test/auth-door.test.mjs, test/dashboard.test.mjs and test/dashboard-public-origin.test.mjs (unchanged), red first.
+- [x] T-1252 (FR-1250, FR-1251, FR-1252) `classify`: a public request never reads the token and gets the sign-in page or 401, a local request is byte for byte as before, and with no `public_origin` no auth route exists: src/dashboard/server.mjs; test/auth-door.test.mjs, test/dashboard.test.mjs and test/dashboard-public-origin.test.mjs (unchanged), red first.
 
 ## Lane B: the list and sessions
 
