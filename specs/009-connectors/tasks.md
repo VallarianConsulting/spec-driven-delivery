@@ -19,7 +19,7 @@
 
 ## Lane C: Linear
 
-- [ ] T-920 (FR-930, FR-931, FR-932) the OAuth connect through the shared app: PKCE, state, user actor, fixed loopback listener, exact scopes, granted-scope check, and docs/CONNECT-LINEAR.md: src/connectors/oauth-loopback.mjs, src/connectors/linear-oauth.mjs, docs/CONNECT-LINEAR.md; test/connectors-linear-oauth.test.mjs, red first.
+- [x] T-920 (FR-930, FR-931, FR-932) the OAuth connect through the shared app: PKCE, state, user actor, fixed loopback listener, exact scopes, granted-scope check, and docs/CONNECT-LINEAR.md: src/connectors/oauth-loopback.mjs, src/connectors/linear-oauth.mjs, docs/CONNECT-LINEAR.md; test/connectors-linear-oauth.test.mjs, red first.
 - [ ] T-921 (FR-933, FR-934) the team, project and epic pickers, the validated config edit, and the workspace check: src/connectors/linear.mjs, src/config/edit.mjs; test/connectors-linear-pick.test.mjs, red first.
 - [ ] T-922 (FR-935, FR-942, FR-936, FR-943, FR-941) push into an existing epic or Linear Project, the via-Spec-tool footer, created as the connected person, the marker lookup, ids recorded as created, Bearer auth and the API-key fallback, and status reads on the connection: src/discover/tickets.mjs, src/connectors/linear.mjs, src/discover/ticket-status.mjs; test/connectors-linear-push.test.mjs, red first.
 - [ ] T-923 (FR-937, FR-938, FR-939, FR-940) refresh, revoked-mid-push, transient errors and `spec connect revoke`: src/connectors/linear.mjs, src/connectors/store.mjs, src/discover/spec-cli.mjs; test/connectors-linear-revoke.test.mjs, red first.

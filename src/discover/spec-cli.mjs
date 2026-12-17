@@ -48,6 +48,7 @@ import { configCheckText } from '../config/check.mjs';
 import { writeGenerated } from '../config/generate.mjs';
 import { ConnectionStore } from '../connectors/store.mjs';
 import { connectionStatuses, statusText } from '../connectors/status.mjs';
+import { connectLinear } from '../connectors/linear-oauth.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -228,6 +229,17 @@ export async function main(argv, opts = {}) {
         const sub = rest[0];
         const store = new ConnectionStore({ root, env });
         if (sub === 'status') { out(statusText(connectionStatuses(store))); return 0; }
+        if (sub === 'linear') {
+          // Spec 009 FR-930, FR-931: connect through the shared Linear app. `opts.connect` is how the tests stand in for the browser and Linear.
+          const co = opts.connect || {};
+          const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+          const openUrl = co.openUrl || ((u) => { try { spawn(opener, process.platform === 'win32' ? ['/c', 'start', '', u] : [u], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); } catch { /* the address is printed */ } });
+          try {
+            const r = await connectLinear({ store, config: config(), env, fetch: co.fetch, endpoints: co.endpoints, port: co.port, ttlMs: co.ttlMs, openUrl, say: out });
+            out(`Connected to Linear workspace "${r.workspace.name}" as ${r.user.name}. Granted: ${r.scopes.join(', ')}.`);
+            return 0;
+          } catch (e) { err(`spec connect linear: ${e.message}`); return e.exit || 1; }
+        }
         err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
         return 2;
       }
