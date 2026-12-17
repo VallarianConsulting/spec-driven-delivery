@@ -109,8 +109,11 @@ describe('token hygiene', () => {
     expect(await page.content()).not.toContain(d.token);
     await page.reload();
     await page.waitForSelector('[data-card]');
+    // The page opens its event stream only after the first render, so the indicator reads
+    // "reconnecting" until the stream's hello arrives. Wait for it (bounded); a dropped stream still fails.
+    await page.waitForFunction(() => /live/.test(document.querySelector('[data-role="live"]')?.textContent || ''), null, { timeout: 10000 });
     expect(await page.$eval('[data-role="live"]', (e) => e.textContent)).toMatch(/live/);
-  });
+  }, 20000);
 });
 
 describe('layout', () => {

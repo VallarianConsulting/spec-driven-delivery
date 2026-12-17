@@ -17,3 +17,8 @@
 - [x] T-742 (FR-773, FR-774) one plain requirement sentence and the 12-word guard: src/discover/plain.mjs, src/discover/plain-model.mjs, src/discover/engine.mjs; test/plain-language.test.mjs, red first.
 - [x] T-743 (FR-775) ticket opening sentence and review-change reasons: src/discover/tickets.mjs, src/discover/plan.mjs, src/discover/reviews.mjs, src/discover/stack.mjs; test/plain-language.test.mjs, red first.
 - [x] T-744 (FR-776) proportionality pass, cuts and "What we cut and why": src/discover/plain.mjs, src/discover/prepare.mjs, src/discover/v2.mjs, src/discover/spec-cli.mjs, src/dashboard/server.mjs; test/plain-language.test.mjs, red first.
+
+# Tasks: connector and test follow-ups
+
+- [x] T-745 (FR-770, FR-776) `spec_stakes` and `spec_cuts` tools and a `stakes` argument on `spec_start` (agent or lead mode only, as `spec stakes`): src/connector/server.mjs, src/discover/spec-cli.mjs; test/connector.test.mjs, red first.
+- [x] T-746 (FR-770) the dashboard live-indicator test waits (10 s, bounded) for the stream to open instead of reading it once: test/spec-dashboard-ui.test.mjs.

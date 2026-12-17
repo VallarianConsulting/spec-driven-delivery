@@ -44,8 +44,8 @@ describe('connector tools (FR-640)', () => {
   it('lists every verb as a tool', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'spec_allow_thin', 'spec_ambition', 'spec_answer', 'spec_approve', 'spec_bind', 'spec_cards', 'spec_chat', 'spec_compare', 'spec_done', 'spec_graph',
-      'spec_latest', 'spec_next', 'spec_plan', 'spec_report', 'spec_review', 'spec_reviews', 'spec_start', 'spec_status', 'spec_tier', 'spec_undo', 'spec_versions',
+      'spec_allow_thin', 'spec_ambition', 'spec_answer', 'spec_approve', 'spec_bind', 'spec_cards', 'spec_chat', 'spec_compare', 'spec_cuts', 'spec_done', 'spec_graph',
+      'spec_latest', 'spec_next', 'spec_plan', 'spec_report', 'spec_review', 'spec_reviews', 'spec_stakes', 'spec_start', 'spec_status', 'spec_tier', 'spec_undo', 'spec_versions',
     ]);
   });
 
@@ -65,6 +65,66 @@ describe('connector tools (FR-640)', () => {
     const r = await call('spec_answer', { id: 'f-env', answer: 'A', evidence: ['https://example.com/e/deploy deploys staging first'] });
     expect(r.isError).toBeFalsy();
     expect(text(r)).toMatch(/Recorded f-env/);
+  });
+});
+
+describe('stakes and cuts through the connector (spec 007 T-745, T-746)', () => {
+  const stateOf = () => JSON.parse(readFileSync(join(root, 'specs', readdirSync(join(root, 'specs'))[0], 'state.json'), 'utf8'));
+
+  // R: FR-770
+  it('spec_stakes shows the level and, where the mode allows, sets it', async () => {
+    await start('agent');
+    expect(text(await call('spec_stakes'))).toMatch(/not answered yet/);
+    const noWhy = await call('spec_stakes', { level: 'sensitive' });
+    expect(noWhy.isError).toBe(true); // an agent-set level must carry its reason
+    const r = await call('spec_stakes', { level: 'sensitive', reason: 'it stores customer payment details' });
+    expect(r.isError).toBeFalsy();
+    expect(text(r)).toMatch(/Stakes set to sensitive/);
+    expect(stateOf().stakes).toBe('sensitive');
+    expect(stateOf().meta['f-stakes']).toMatchObject({ by: 'agent', rationale: 'it stores customer payment details' }); // recorded as the agent, never as a person
+    expect(text(await call('spec_stakes'))).toMatch(/^stakes: sensitive/);
+  });
+
+  // R: FR-770
+  it('spec_stakes is refused for the agent in human mode, as the CLI refuses it, and rejects a bad level', async () => {
+    await start('human');
+    const r = await call('spec_stakes', { level: 'internal' });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/a human decides/);
+    const bad = await call('spec_stakes', { level: 'huge' }).catch((e) => ({ isError: true, rejected: String(e) }));
+    expect(bad.isError).toBe(true);
+  });
+
+  // R: FR-770
+  it('spec_start takes an optional stakes level and records it (agent mode); human mode refuses it', async () => {
+    writeFileSync(join(root, 'spec.config.json'), JSON.stringify({ answer_mode: 'agent' }));
+    await reconnect();
+    const r = await call('spec_start', { idea: IDEA, stakes: 'internal', reason: 'our own team tool, no outside users' });
+    expect(r.isError).toBeFalsy();
+    expect(stateOf().stakes).toBe('internal');
+    expect(stateOf().meta['f-stakes']).toMatchObject({ by: 'agent' });
+    expect(text(r)).not.toMatch(/\[f-stakes\]/);
+    const props = Object.keys((await client.listTools()).tools.find((t) => t.name === 'spec_start').inputSchema.properties);
+    expect(props).toContain('stakes');
+    rmSync(join(root, 'specs'), { recursive: true, force: true });
+    writeFileSync(join(root, 'spec.config.json'), JSON.stringify({ answer_mode: 'human' }));
+    await reconnect();
+    const h = await call('spec_start', { idea: IDEA, stakes: 'internal' });
+    expect(h.isError).toBe(true);
+    expect(text(h)).toMatch(/human decides/);
+  });
+
+  // R: FR-776
+  it('spec_cuts lists the offers and records a decision', async () => {
+    await start('agent');
+    const dir = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);
+    const st = stateOf();
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ ...st, proportionality: { cuts: [{ id: 'cut-1', what: 'Drop the second database.', why: 'One person uses this.' }] } }));
+    expect(text(await call('spec_cuts'))).toMatch(/cut-1 \[open\] Drop the second database/);
+    const r = await call('spec_cuts', { id: 'cut-1', decision: 'accept' });
+    expect(r.isError).toBeFalsy();
+    expect(text(r)).toMatch(/Cut cut-1: accept/);
+    expect(stateOf().proportionality.cuts[0].decision).toBe('accept');
   });
 });
 

@@ -20,7 +20,9 @@ const opt = (flag, v) => (v === undefined || v === null || v === '' ? [] : [`--$
 const TOOLS = {
   spec_start: ['Start a spec from an idea and show the first question. The answer mode comes from spec.config.json; it cannot be chosen here.', {
     idea: z.string(), paths: z.string().optional(),
-  }, (a) => ['start', opt('paths', a.paths), [a.idea]]],
+    stakes: z.enum(['internal', 'customer', 'sensitive']).optional().describe('what is at stake: internal, customer or sensitive. Allowed only where answer_mode lets the agent decide (agent or lead); left out, the first question asks it.'),
+    reason: z.string().optional().describe('why this stakes level (required when the agent sets it; stored with the answer)'),
+  }, (a) => ['start', [...opt('paths', a.paths), ...opt('stakes', a.stakes), ...opt('reason', a.reason)], [a.idea]]],
   spec_next: ['Show the next open question, or what still blocks approval.', {}, () => ['next', [], []]],
   spec_answer: ['Record an agent answer (A, B, C, recommended or free text) with evidence. Always answers as the agent: human-owned questions are refused, except in answer_mode lead, where the lead agent answers every question with a reason. A person can overrule in the CLI or the dashboard.', {
     id: noDash, answer: z.string(), evidence: z.array(z.string()).optional(), reason: z.string().optional().describe('lead/agent mode: why this answer (the rationale stored with it)'),
@@ -39,6 +41,13 @@ const TOOLS = {
   spec_status: ['Show answers done, size tier and every approval blocker.', {}, () => ['status', [], []]],
   spec_approve: ['Approve the spec as the agent. Refused unless answer_mode is agent and nothing blocks; a named human approves in the CLI or the dashboard.', {}, () => ['approve', [], []]],
   spec_plan: ['Build the plan from an approved spec. Refuses on an unapproved spec.', {}, () => ['plan', [], []]],
+  spec_stakes: ['Show the stakes level (no level), or set it: internal, customer or sensitive. A change withdraws approval and re-runs the review rounds. Refused unless answer_mode is agent or lead.', {
+    level: z.enum(['internal', 'customer', 'sensitive']).optional(),
+    reason: z.string().optional().describe('why this level (required when setting it; stored with the answer)'),
+  }, (a) => ['stakes', opt('reason', a.reason), a.level ? [a.level] : []]],
+  spec_cuts: ['The proportionality pass: list the cuts offered (no arguments), run the pass (run=true), or accept or reject one (id + decision). An open cut blocks approval.', {
+    id: noDash.optional(), decision: z.enum(['accept', 'reject']).optional(), run: z.boolean().optional(),
+  }, (a) => ['cuts', [], a.id ? [a.id, a.decision ?? ''] : a.run ? ['run'] : []]],
   spec_tier: ['Set the spec size tier.', { tier: noDash, reason: z.string().optional() }, (a) => ['tier', opt('reason', a.reason), [a.tier]]],
   spec_ambition: ['Ambition pass: run, add <text>, or decide <n> accepted|rejected <reason>.', {
     sub: z.enum(['run', 'add', 'decide']), text: z.string().optional(), n: z.number().int().optional(), decision: z.enum(['accepted', 'rejected']).optional(), reason: z.string().optional(),
