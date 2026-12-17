@@ -86,7 +86,7 @@ describe('lead mode fills the written spec (FR-733)', () => {
   // R: FR-733
   it('a later AI answer covering the same section adds to it, and a person\'s own answer is never overwritten', async () => {
     const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => ({ components: [{ id: 'web', label: 'site' }], edges: [] }),
-      'next-question': () => ({ question: 'What ships?', why: 'w', piece: 'web', covers: ['v1slice', 'goal'], options: [{ text: 'The recorder and the cut ship first' }, { text: 'Only the recorder' }, { text: 'Nothing yet' }], recommended: 'A', reason: 'r' }) });
+      'next-question': (() => { let n = 0; return () => ({ question: n++ ? 'Which parts of the product arrive in the very first release?' : 'What ships?', why: 'w', piece: 'web', covers: ['v1slice', 'goal'], options: [{ text: 'The recorder and the cut ship first' }, { text: 'Only the recorder' }, { text: 'Nothing yet' }], recommended: 'A', reason: 'r' }); })() });
     await agent(['start', IDEA], m);
     await spec(['answer', 'goal', 'Make demos without anyone pressing go'], m);
     await agent(['answer', 'ai-q1', 'A', '--reason', 'first'], m);
@@ -104,7 +104,7 @@ describe('lead mode fills the written spec (FR-733)', () => {
   // R: FR-733
   it('adding to an AI-filled section reopens nothing that depends on it', async () => {
     const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => ({ components: [{ id: 'web', label: 'site' }], edges: [] }),
-      'next-question': () => ({ question: 'What is the final form?', why: 'w', piece: 'web', covers: ['fullScope'], options: [{ text: 'A recipe catalogue that re-runs demos on every merge' }, { text: 'One video per product, forever' }, { text: 'Nothing beyond v1' }], recommended: 'A', reason: 'r' }) });
+      'next-question': (() => { let n = 0; return () => ({ question: n++ ? 'Beyond version one, where does this product end up?' : 'What is the final form?', why: 'w', piece: 'web', covers: ['fullScope'], options: [{ text: 'A recipe catalogue that re-runs demos on every merge' }, { text: 'One video per product, forever' }, { text: 'Nothing beyond v1' }], recommended: 'A', reason: 'r' }); })() });
     await agent(['start', IDEA], m);
     await agent(['answer', 'ai-q1', 'A', '--reason', 'first'], m);
     expect(read().answers.fullScope).toMatch(/recipe catalogue/);

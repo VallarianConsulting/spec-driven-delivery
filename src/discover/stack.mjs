@@ -8,7 +8,7 @@ import { componentProblems, normalizeComponent, totalCost } from './plan.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { agentRefusal } from './identity.mjs';
 
-export const DEFAULT_MAX_STACK_ROUNDS = 5;
+export const DEFAULT_MAX_STACK_ROUNDS = 2;
 export const DEFAULT_STACK_CONCURRENCY = 3;
 
 export const STACK_QUESTIONS = [

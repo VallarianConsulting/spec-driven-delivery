@@ -10,6 +10,26 @@ const SPEC_CHARS = 12000;
 const isAi = (state, id) => (state.followUpMeta || {})[id] === 'ai';
 const answered = (state, id) => id in state.answers;
 
+// Repeat check (FR-745). Tokens are lower-case words with punctuation stripped; two questions are
+// near-identical when the shared tokens are at least 0.6 of the SMALLER token set (overlap ratio) and the smaller
+// set has 3+ tokens, so a short reworded repeat is caught but a one-word overlap is not.
+export const REPEAT_RATIO = 0.6;
+const tokens = (t) => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(Boolean));
+export function overlapRatio(a, b) {
+  const A = tokens(a), B = tokens(b);
+  if (Math.min(A.size, B.size) < 3) return A.size && B.size && [...A].join(' ') === [...B].join(' ') ? 1 : 0;
+  let n = 0;
+  for (const t of A) if (B.has(t)) n += 1;
+  return n / Math.min(A.size, B.size);
+}
+// The AI questions asked so far with the gist of each answer, for the model's input.
+export function askedSoFar(state) {
+  return Object.keys(state.followUpMeta || {}).filter((id) => isAi(state, id)).map((id) => {
+    const p = (state.pendingFollowUps || []).find((f) => f.id === id);
+    return { id, question: p ? p.prompt : '', answer: id in state.answers ? String(state.answers[id]).slice(0, 200) : null };
+  });
+}
+
 // Required checklist questions still open (never follow-ups, never AI questions).
 export function openChecklist(state) {
   return v2Questions(state).filter((q) => q.required && q.group !== 'followup' && !answered(state, q.id)).map((q) => ({ id: q.id, ask: q.prompt || q.ask || q.id }));
@@ -23,7 +43,7 @@ export async function aiNextQuestion(state, { model, budget, dir }) {
   const checklist = openChecklist(state);
   const arch = dir ? readArch(dir) : null;
   const specFile = dir ? join(dir, 'spec.md') : null;
-  const input = {
+  const base = {
     idea: state.idea,
     spec: specFile && existsSync(specFile) ? readFileSync(specFile, 'utf8').slice(0, SPEC_CHARS) : '',
     graph: arch ? { components: arch.components.map(({ id, label, assumed, why, alternative }) => ({ id, label, assumed: !!assumed, why: why || null, alternative: alternative || null })), edges: arch.edges } : null,
@@ -31,19 +51,31 @@ export async function aiNextQuestion(state, { model, budget, dir }) {
     chat: (state.chat || []).slice(-10).map(({ from, text }) => ({ from, text })),
     checklist,
   };
-  let m;
-  try { m = await metered(state, model, 'next-question', input, budget); } catch (e) {
-    if (e instanceof BudgetError) return { state, questionId: null, note: `no AI question: ${e.message}` };
-    throw e;
+  const asked = askedSoFar(state);
+  // One try, and at most one retry when the reply is a repeat (FR-745). Still one model call at a time.
+  let cur = state, r, q = '', opts;
+  const avoid = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let m;
+    try { m = await metered(cur, model, 'next-question', { ...base, asked, ...(avoid.length ? { dropped: avoid } : {}) }, budget); } catch (e) {
+      if (e instanceof BudgetError) return { state: cur, questionId: null, note: `no AI question: ${e.message}` };
+      throw e;
+    }
+    cur = m.state;
+    r = m.result;
+    opts = r && validateOptionsReply(r);
+    q = r && typeof r.question === 'string' ? r.question.trim().slice(0, 500) : '';
+    if (m.err || !q || !opts) {
+      cur = { ...cur, log: [...cur.log, { ev: 'ai-question-dropped', why: m.err ? m.err.message : 'malformed reply' }] };
+      return { state: cur, questionId: null, note: m.err ? `no AI question: the model failed (${m.err.message})` : 'no AI question: the model reply was malformed' };
+    }
+    const why = repeatReason(cur, q, r);
+    if (!why) break;
+    cur = { ...cur, log: [...cur.log, { ev: 'ai-question-dropped', why, question: q.slice(0, 200) }] };
+    avoid.push(q.slice(0, 200));
+    q = '';
   }
-  let cur = m.state;
-  const r = m.result;
-  const opts = r && validateOptionsReply(r);
-  const q = r && typeof r.question === 'string' ? r.question.trim().slice(0, 500) : '';
-  if (m.err || !q || !opts) {
-    cur = { ...cur, log: [...cur.log, { ev: 'ai-question-dropped', why: m.err ? m.err.message : 'malformed reply' }] };
-    return { state: cur, questionId: null, note: m.err ? `no AI question: the model failed (${m.err.message})` : 'no AI question: the model reply was malformed' };
-  }
+  if (!q) return { state: cur, questionId: null, note: 'no AI question: the model repeated an earlier question' };
   // FR-733: a section filled only by an earlier AI answer can still be covered (added to) by a later one.
   const open = new Set([...checklist.map((c) => c.id), ...Object.keys(cur.meta || {}).filter((k) => cur.meta[k] && cur.meta[k].coveredBy)]);
   const covers = Array.isArray(r.covers) ? [...new Set(r.covers.filter((x) => typeof x === 'string' && open.has(x)))] : [];
@@ -58,6 +90,18 @@ export async function aiNextQuestion(state, { model, budget, dir }) {
     log: [...cur.log, { ev: 'ai-question', qid: id, covers }],
   };
   return { state: cur, questionId: id, note: null };
+}
+
+// Why a reply must be dropped, or null (FR-745): it repeats an earlier AI question, or all it covers is settled.
+// Settled = answered directly. A section an earlier AI answer covered stays open to a later AI answer that adds
+// to it (FR-733), so that one is not counted; repeats of the same topic are caught by the overlap check instead.
+function repeatReason(state, q, r) {
+  for (const a of askedSoFar(state)) {
+    if (a.question && overlapRatio(q, a.question) >= REPEAT_RATIO) return `near-identical to ${a.id} (repeat)`;
+  }
+  const ids = Array.isArray(r.covers) ? [...new Set(r.covers.filter((x) => typeof x === 'string'))] : [];
+  if (ids.length && ids.every((x) => x in state.answers && !state.meta?.[x]?.coveredBy)) return `covers only checklist ids already answered/covered (${ids.join(', ')})`;
+  return null;
 }
 
 // After an AI question is answered: tick off the checklist items it covers that are still open.

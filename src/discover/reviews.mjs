@@ -5,6 +5,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { metered, BudgetError } from './v2.mjs';
+import { askedSoFar } from './ai-question.mjs';
 import { readArch } from '../dashboard/arch.mjs';
 
 export const REVIEW_KINDS = {
@@ -17,6 +18,8 @@ export const REVIEW_KINDS = {
 const KIND_OF = Object.fromEntries(Object.entries(REVIEW_KINDS).flatMap(([k, v]) => [[k, k], [v.label, k]]));
 export const reviewKind = (s) => KIND_OF[String(s || '').trim().toLowerCase()] || null;
 const SPEC_CHARS = 12000;
+// FR-746: one review opens at most this many questions, the model's most serious first.
+export const MAX_REVIEW_QUESTIONS = 3;
 const fresh = () => ({ suggested: [], run: [], graphAt: null });
 
 function context(state, dir) {
@@ -65,7 +68,7 @@ export async function runReview(state, kindIn, { model, budget, dir, by = 'human
   const { input } = context(state, dir);
   if (!model) return { state, summary: null, questionIds: [], note: 'no model: the review did not run' };
   let m;
-  try { m = await metered(state, model, 'review', { ...input, kind, ask: REVIEW_KINDS[kind].ask }, budget); } catch (e) {
+  try { m = await metered(state, model, 'review', { ...input, kind, ask: REVIEW_KINDS[kind].ask, answers: state.answers, asked: askedSoFar(state) }, budget); } catch (e) {
     if (e instanceof BudgetError) return { state, summary: null, questionIds: [], note: `the review did not run: ${e.message}` };
     throw e;
   }
@@ -74,16 +77,19 @@ export async function runReview(state, kindIn, { model, budget, dir, by = 'human
   if (!findings) return { state: cur, summary: null, questionIds: [], note: m.err ? `the review failed: ${m.err.message}` : 'the review reply was malformed; nothing was applied' };
   const ids = [];
   let fine = 0;
+  const dropped = [];
   for (const f of findings.slice(0, 20)) {
     if (!f || typeof f !== 'object') continue;
     const q = typeof f.question === 'string' ? f.question.trim().slice(0, 500) : '';
     if ((f.decision === 'add-question' || f.decision === 'change' || f.decision === 'grow') && q) {
+      if (ids.length >= MAX_REVIEW_QUESTIONS) { dropped.push(q.slice(0, 200)); continue; }
       const n = Object.values(cur.followUpMeta || {}).filter((v) => v === 'review').length + 1;
       const id = `rv-q${n}`;
       cur = { ...cur, pendingFollowUps: [...cur.pendingFollowUps, { id, prompt: `[${REVIEW_KINDS[kind].label} review] ${q}` }], followUpMeta: { ...cur.followUpMeta, [id]: 'review' } };
       ids.push(id);
     } else if (f.decision === 'accept') fine += 1;
   }
+  if (dropped.length) cur = { ...cur, log: [...cur.log, { ev: 'review-questions-dropped', kind, dropped }] };
   if (ids.length && cur.approved) cur = { ...cur, approved: false, approvedBy: null, approvedOn: null, log: [...cur.log, { ev: 'approval-withdrawn', why: `${kind} review opened questions` }] };
   const label = REVIEW_KINDS[kind].label;
   const summary = `${label[0].toUpperCase()}${label.slice(1)} review: ${fine} piece check${fine === 1 ? '' : 's'} fine, ${ids.length} question${ids.length === 1 ? '' : 's'} opened.`;

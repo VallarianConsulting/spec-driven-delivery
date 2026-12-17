@@ -122,3 +122,4 @@
 - [x] T-715 (FR-742) tickets under an epic: src/discover/tickets.mjs, src/discover/spec-cli.mjs; test/done-tickets.test.mjs (3, red first).
 - [x] T-716 (FR-743) lead-mode Done ratifies the lead's answers: src/discover/v2.mjs; test/lead-mode.test.mjs, red first.
 - [x] T-717 (FR-744) lead decides, person presses Done: src/discover/identity.mjs; test/lead-mode.test.mjs, red first.
+- [x] T-718 (FR-745..748) shorter runs: src/discover/ai-question.mjs, src/discover/reviews.mjs, src/discover/model.mjs, src/discover/stack.mjs; test/shorter-runs.test.mjs (8, red first), test/discover-v2-stack.test.mjs, test/model-token-limits.test.mjs.

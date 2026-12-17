@@ -17,7 +17,7 @@ const oa = (f, extra = {}) => new OpenAICompatibleModel({ baseUrl: 'http://127.0
 describe('token limits per task (FR-701)', () => {
   // R: FR-701
   it('asks for the documented limit for each task', async () => {
-    const want = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000, other: 3000 };
+    const want = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000, other: 3000 };
     for (const [task, n] of Object.entries(want)) {
       const f = fetchSeq(okBody({ a: 1 }));
       await oa(f).run(task, {});
@@ -39,7 +39,7 @@ describe('token limits per task (FR-701)', () => {
     const { model } = resolveModel({ env: {}, config: { model: { provider: 'openai-compatible', base_url: 'http://127.0.0.1:1/v1', name: 'm', max_tokens: { options: 1234 } } }, fetch: f });
     await model.run('options', {});
     await model.run('plan', {});
-    expect(f.sent.map((b) => b.max_tokens)).toEqual([1234, 12000]);
+    expect(f.sent.map((b) => b.max_tokens)).toEqual([1234, 32000]);
   });
 });
 
