@@ -319,7 +319,7 @@ export async function main(argv, opts = {}) {
         if (forcedBy) { err('spec uninstall: removing the install is done by a person at a terminal, not through the connector'); return 1; }
         const { uninstall } = await import('../../kit/uninstall.mjs');
         const ask = opts.ask || (process.stdin.isTTY ? async (q) => { const { createInterface } = await import('node:readline/promises'); const rl = createInterface({ input: process.stdin, output: process.stdout }); try { return await rl.question(q); } finally { rl.close(); } } : null);
-        return uninstall({ cwd: root, yes: !!flags.yes, dryRun: !!flags['dry-run'], discardEdits: !!flags['discard-edits'], connections: !!flags.connections, store: new ConnectionStore({ root, env, uid: (opts.connect || {}).uid }), ask, exec: checkExec, out, err });
+        return uninstall({ cwd: root, yes: !!flags.yes, dryRun: !!flags['dry-run'], discardEdits: !!flags['discard-edits'], connections: !!flags.connections, hooks: opts.uninstallHooks || {}, store: new ConnectionStore({ root, env, uid: (opts.connect || {}).uid }), ask, exec: checkExec, out, err });
       }
 
       case 'config': {

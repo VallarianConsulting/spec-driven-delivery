@@ -1,28 +1,38 @@
 // Spec 012 FR-1214..FR-1218: take back what the install added, and nothing else.
 //
-// The manifest (.spec-install.json) is the ALLOWLIST: a file is never in the removal list unless the install recorded it, so a bug in
-// this file cannot widen the list to the team's own work. Even so, each recorded path is checked again before anything is touched
-// (relative, inside the repo, not the team's specs, report, git folder or package.json, not a link): a manifest is a file in a repo,
-// and a file in a repo can be edited.
+// The ALLOWLIST comes from CODE: the fixed set of files this installer can write (plannedFiles plus the carried pages). The manifest
+// (.spec-install.json) is a file in a repo, and a file in a repo can be edited by a pull request, so it can only NARROW that set: a recorded
+// path outside it is refused even with a matching hash. Each recorded path is also checked again before anything is touched (relative,
+// inside the repo, no protected folder at any depth in any letter case, not a link), and again just before each unlink.
 import { existsSync, lstatSync, readFileSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
 import { join, normalize, isAbsolute, sep, dirname } from 'node:path';
 import { MANIFEST, readManifest, sha256, writeManifest } from './manifest.mjs';
 import { OWN_PACKAGE, npmCommand, npmFailure, defaultExec } from './checks.mjs';
 import { escapes } from './guard.mjs';
-import { plan as initPlan } from './init.mjs';
+import { plan as initPlan, plannedFiles } from './init.mjs';
 import { kitExtra } from './install.mjs';
 import { connectionStatuses, statusText } from '../src/connectors/status.mjs';
 
 const NEVER = ['specs', 'report', '.git', 'node_modules'];
 const NEVER_FILES = ['package.json', 'package-lock.json', MANIFEST];
 
-/** Why a recorded path may not be touched, or null when it may. */
-export function refusal(cwd, rel) {
+/** The fixed set of files the installer can write, and the folders above them: the only things an uninstall may ever touch. */
+export const allowedFiles = () => new Set(plannedFiles(kitExtra()));
+export const allowedDirs = () => { const d = new Set(); for (const f of allowedFiles()) { const p = f.split('/').slice(0, -1); for (let i = 1; i <= p.length; i++) d.add(p.slice(0, i).join('/')); } return d; };
+
+// One path segment as a file system may see it: case folded, trailing dots and spaces dropped (Windows), and the 8.3 short name of .git.
+const fold = (seg) => seg.toLowerCase().replace(/[. ]+$/, '');
+const protectedSeg = (seg) => { const f = fold(seg); return NEVER.includes(f) || /^(git|node_m|specs|report)~\d+$/.test(f); };
+
+/** Why a recorded path may not be touched, or null when it may. `allowed` is the code's set (default: the installer's own). */
+export function refusal(cwd, rel, allowed = allowedFiles()) {
   if (typeof rel !== 'string' || !rel || isAbsolute(rel) || /^[A-Za-z]:/.test(rel) || rel.includes('\0')) return 'it is not a path inside this repository';
   const parts = rel.split(/[\\/]+/);
   if (parts.includes('..') || parts.includes('.') || normalize(rel).split(sep).includes('..')) return 'it climbs out of this repository';
-  if (NEVER.includes(parts[0])) return `${parts[0]} is yours: the uninstall never touches it`;
-  if (NEVER_FILES.includes(rel)) return `${rel} is not a kit file`;
+  const bad = parts.find(protectedSeg);
+  if (bad) return `${bad} is yours: the uninstall never touches it, at any depth`;
+  if (NEVER_FILES.some((n) => fold(rel) === fold(n))) return `${rel} is not a kit file`;
+  if (allowed && !allowed.has(rel)) return 'it is not a file this installer can write, so the record cannot ask for it to be removed';
   return null;
 }
 const isLinkOrUnder = (cwd, rel) => {
@@ -54,7 +64,7 @@ const isEmptyDir = (p) => { try { return lstatSync(p).isDirectory() && readdirSy
  * `spec uninstall`. `ask` takes a question and returns the person's answer; with no TTY and no --yes it is never reached (the plan is
  * printed and nothing is removed). `connections` is the hook that lists stored connections (FR-1217), supplied by the CLI.
  */
-export async function uninstall({ cwd, yes = false, dryRun = false, discardEdits = false, connections = false, store = null, ask, exec = defaultExec, out, err }) {
+export async function uninstall({ cwd, yes = false, dryRun = false, discardEdits = false, connections = false, store = null, ask, exec = defaultExec, out, err, hooks = {} }) {
   const manifest = readManifest(cwd);
   if (manifest && manifest.error) { err(`${manifest.error}, so nothing was removed.`); return 2; }
   if (!manifest) return noRecord({ cwd, store, out });
@@ -83,9 +93,19 @@ export async function uninstall({ cwd, yes = false, dryRun = false, discardEdits
     depRemoved = true;
   }
   const removed = [];
-  for (const r of plan.remove) { try { unlinkSync(join(cwd, r.path)); removed.push(r.path); } catch (e) { err(`could not remove ${r.path}: ${e.code || 'error'}`); } }
+  for (const r of plan.remove) {
+    const p = join(cwd, r.path);
+    if (hooks.beforeRemove) hooks.beforeRemove(p, r.path);
+    // L7: look again, right before the unlink. Between the plan and now the file may have been swapped for a link, or changed.
+    let st = null; try { st = lstatSync(p); } catch { /* gone */ }
+    if (!st) continue;
+    let same = false; try { same = !st.isSymbolicLink() && st.isFile() && sha256(readFileSync(p)) === manifest.files.find((f) => f.path === r.path).sha256; } catch { /* unreadable */ }
+    if (st.isSymbolicLink() || !st.isFile() || isLinkOrUnder(cwd, r.path) || (!same && !r.edited)) { err(`kept ${r.path}: it changed while the uninstall ran (a link, or different content), so it was not removed`); continue; }
+    try { unlinkSync(p); removed.push(r.path); } catch (e) { err(`could not remove ${r.path}: ${e.code || 'error'}`); }
+  }
   // Folders the install made, deepest first, and only when they are empty now.
-  const dirs = [...(manifest.directories || [])].filter((d) => !refusal(cwd, d)).sort((a, b) => b.split('/').length - a.split('/').length);
+  const okDirs = allowedDirs();
+  const dirs = [...(manifest.directories || [])].filter((d) => okDirs.has(d) && !refusal(cwd, d, null)).sort((a, b) => b.split('/').length - a.split('/').length);
   const droppedDirs = [];
   for (const d of dirs) { const p = join(cwd, d); if (!isLinkOrUnder(cwd, d) && isEmptyDir(p)) { try { rmdirSync(p); droppedDirs.push(d); } catch { /* not ours to force */ } } }
 
