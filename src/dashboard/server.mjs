@@ -4,12 +4,12 @@
 // and Host check on every request, paths pinned inside the repo, and the human
 // identity comes from the server (--as or config), never from the request.
 import http from 'node:http';
-import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
-import { readFileSync, realpathSync, existsSync, watch, writeFileSync, openSync, closeSync, fstatSync, fchmodSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
-import { homedir } from 'node:os';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFileSync, realpathSync, existsSync, watch, openSync, closeSync, fstatSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { stateDir, readChecked, createPrivate } from '../auth/statefile.mjs';
 import { loadState, saveState as saveStateFile, beginSpec } from '../discover/store.mjs';
 import { listLibrary, resolveSpecId } from '../discover/library.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from '../discover/lifecycle.mjs';
@@ -605,33 +605,20 @@ export async function startDashboard({ root, specDir, as = null, config: configI
 // fallback). It is opened O_NOFOLLOW and must be a regular file owned by us, mode exactly 0600, holding at least 32
 // base64url characters; anything else is refused, never silently repaired. rotate deletes and recreates it.
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,}$/;
-export function tokenPath(realRoot, env = process.env) {
-  const base = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
-  return join(base, 'spec-dashboard', createHash('sha256').update(realRoot).digest('hex').slice(0, 16), 'token');
-}
+export const tokenPath = (realRoot, env = process.env) => join(stateDir(realRoot, env), 'token');
 function dashboardToken(realRoot, persist, env, rotate) {
   if (!persist) return randomBytes(24).toString('base64url');
   const file = tokenPath(realRoot, env);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   if (rotate) { try { unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
-  let fd;
-  try { fd = openSync(file, fsc.O_RDONLY | fsc.O_NOFOLLOW); } catch (e) {
-    if (e.code === 'ELOOP') throw new Error(`dashboard token file ${file} is a symlink; refusing to use it`);
-    if (e.code !== 'ENOENT') throw e;
-  }
-  if (fd !== undefined) {
-    try {
-      const st = fstatSync(fd);
-      if (!st.isFile()) throw new Error(`dashboard token file ${file} is not a regular file`);
-      if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw new Error(`dashboard token file ${file} is owned by uid ${st.uid}, not this user; refusing to use it`);
-      if ((st.mode & 0o777) !== 0o600) throw new Error(`dashboard token file ${file} has mode ${(st.mode & 0o777).toString(8)}, must be exactly 0600; fix or delete it`);
-      const t = readFileSync(fd, 'utf8').trim();
-      if (!TOKEN_RE.test(t)) throw new Error(`dashboard token file ${file} must hold at least 32 base64url characters; fix or delete it`);
-      return t;
-    } finally { closeSync(fd); }
+  // Spec 013 FR-1261: the open-and-check rules live in src/auth/statefile.mjs, shared with the sign-in state files.
+  const text = readChecked(file, 'dashboard token file');
+  if (text !== null) {
+    const t = text.trim();
+    if (!TOKEN_RE.test(t)) throw new Error(`dashboard token file ${file} must hold at least 32 base64url characters; fix or delete it`);
+    return t;
   }
   const t = randomBytes(24).toString('base64url');
-  const w = openSync(file, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL | fsc.O_NOFOLLOW, 0o600);
-  try { fchmodSync(w, 0o600); writeFileSync(w, t + '\n'); } finally { closeSync(w); }
+  createPrivate(file, t + '\n');
   return t;
 }
