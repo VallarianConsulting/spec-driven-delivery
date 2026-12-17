@@ -319,6 +319,33 @@ The https address the dashboard is reached at when it sits behind a proxy.
 - Allowed: text
 - Example: `{"dashboard":{"public_origin":"https://spec.example.com"}}`
 
+### `dashboard.auth`
+
+How long a person stays signed in on the public address (it applies only when public_origin is set); who may sign in is never a setting.
+
+- Type: object
+- Default: none
+- Allowed: an object with the keys listed below
+- Example: `{"dashboard":{"auth":{"idle_hours":8,"max_days":7}}}`
+
+### `dashboard.auth.idle_hours`
+
+A session ends after this many hours without a request.
+
+- Type: integer
+- Default: `8`
+- Allowed: a whole number from 1 to 24
+- Example: `{"dashboard":{"auth":{"idle_hours":8}}}`
+
+### `dashboard.auth.max_days`
+
+A session ends this many days after it began, however often it was used.
+
+- Type: integer
+- Default: `7`
+- Allowed: a whole number from 1 to 30
+- Example: `{"dashboard":{"auth":{"max_days":7}}}`
+
 ### `dashboard.status_timeout_ms`
 
 How long the dashboard waits for the tracker before it shows "status unknown", in milliseconds.

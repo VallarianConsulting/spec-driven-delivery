@@ -69,6 +69,7 @@ export function validateConfig(raw) {
     if (node.type === 'integer' || node.type === 'number') {
       if (typeof value !== 'number' || !Number.isFinite(value) || (node.type === 'integer' && !Number.isInteger(value))) return add(path, shown(value, node), allowedOf(node));
       if (node.min !== undefined && value < node.min) return add(path, shown(value, node), allowedOf(node));
+      if (node.max !== undefined && value > node.max) return add(path, shown(value, node), allowedOf(node));
       return undefined;
     }
     if (node.type === 'boolean') { if (typeof value !== 'boolean') add(path, shown(value, node), allowedOf(node)); return undefined; }
