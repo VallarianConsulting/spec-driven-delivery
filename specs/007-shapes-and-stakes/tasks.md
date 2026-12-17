@@ -8,7 +8,7 @@
 - [x] T-733 (FR-763) a ticket per answer that implies work, linked to the box: src/discover/tickets.mjs; test/shapes-checklists.test.mjs, red first.
 - [x] T-734 (FR-765) who runs it: src/discover/shapes.mjs, src/dashboard/arch.mjs; test/shapes-checklists.test.mjs, red first.
 - [x] T-735 (FR-764) kind change re-opens the checklist: src/discover/shapes.mjs; test/shapes-checklists.test.mjs, red first.
-- [x] T-736 (FR-764) kind shape and label, open-question count, kind picker: src/dashboard/view.mjs, src/dashboard/server.mjs, src/dashboard/public/app.js; test/shapes-dashboard.test.mjs, red first.
+- [x] T-736 (FR-764) kind shape and label, open-question count, kind picker: src/dashboard/view.mjs, src/dashboard/server.mjs, src/dashboard/public/app.js; test/shapes-dashboard.test.mjs, test/spec-dashboard-arch.test.mjs, test/spec-dashboard-ui.test.mjs, red first.
 
 # Tasks: stakes dial and plain language (lane B)
 
@@ -54,3 +54,7 @@
 # Tasks: add shapes to a frozen graph
 
 - [x] T-769 (FR-760) `spec kinds`, the `spec_kinds` tool and the dashboard "Add shapes" button: one model call gives each box that lacks a kind its kind from the fixed list (anything else becomes unknown), sets only `kind` and `short` through setKind, never changes boxes or links, recorded as the agent with its reason or as the person, refused on a closed spec: src/discover/kinds.mjs, src/discover/model.mjs, src/discover/spec-cli.mjs, src/connector/server.mjs, src/dashboard/server.mjs, src/dashboard/arch.mjs, src/dashboard/view.mjs, src/dashboard/public/app.js, src/dashboard/public/mobile.js; test/kinds.test.mjs, red first.
+
+# Tasks: simpler shape system
+
+- [x] T-764 (FR-764) five true geometric shapes by family (circle, square, hexagon, diamond, triangle) from one kind-to-family table, colour by state (new green, existing grey, open questions amber), shapes at least 44px with the short label under them, a 5-shape 3-colour legend under the graph on desktop and phone; replaces the 11 per-kind outlines: src/dashboard/public/app.js, src/dashboard/public/mobile.js, src/dashboard/layout.mjs; test/shapes-diagram.test.mjs, test/shapes-dashboard.test.mjs, test/spec-dashboard-arch.test.mjs, test/spec-dashboard-ui.test.mjs, red first.

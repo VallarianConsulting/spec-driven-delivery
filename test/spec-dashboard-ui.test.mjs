@@ -173,8 +173,8 @@ describe('answering and animation', () => {
     expect(full - start).toBeGreaterThan(900);
     expect(full - start).toBeLessThan(2400);
     expect(await page.$eval('canvas[data-converge]', (c) => c.width > 0 && c.height > 0)).toBe(true);
-    expect(await page.$eval('[data-card="voice"]', (e) => e.textContent)).toContain('+new');
-    expect(await page.$eval('[data-card="queue"]', (e) => e.textContent)).not.toContain('+new');
+    expect(await page.$eval('[data-card="voice"]', (e) => e.dataset.new)).toBe('true'); // T-764: new is the green state now, no +new tag
+    expect(await page.$eval('[data-card="queue"]', (e) => e.dataset.new)).toBe('false');
   });
 
   // R: FR-675

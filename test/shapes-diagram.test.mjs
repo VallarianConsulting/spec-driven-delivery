@@ -12,9 +12,12 @@ import { makeRepo } from './helpers/dash-fixture.mjs';
 // T-765..T-769 (FR-764, Eric 2026-12-17): each box is drawn as its kind's shape with a one or two word label;
 // the full name, kind, why and tech stack open on tap. Proven by reading the DOM, never a screenshot. Red first.
 const KINDS = ['agent', 'service', 'database', 'file_store', 'queue', 'outside_service', 'browser', 'schedule', 'person', 'screen', 'unknown'];
-const PART = { agent: 'spark', service: 'body', database: 'cap', file_store: 'tab', queue: 'pipe-ring', outside_service: 'cloud', browser: 'topbar', schedule: 'clock', person: 'head', screen: 'stand', unknown: 'dashed-body' };
+// T-764 (FR-764, Eric 2026-12-17 "Sounds good"): SHAPE = what it is (5 true geometric families), COLOUR = state (new green, existing grey, open>0 amber).
+const FAMILY = { agent: 'circle', person: 'circle', service: 'square', screen: 'square', browser: 'square', database: 'hexagon', file_store: 'hexagon', outside_service: 'diamond', queue: 'triangle', schedule: 'triangle', unknown: 'square' };
+const POINTS = { hexagon: 6, diamond: 4, triangle: 3 };
+const OPEN_KINDS = ['agent', 'database', 'queue', 'service'];
 const LONG = (k) => `the ${k.replace('_', ' ')} that handles the whole long pipeline service`;
-const COMPONENTS = KINDS.map((k) => ({ id: `b-${k.replace('_', '-')}`, label: LONG(k), kind: k, why: `why ${k}`, new: k === 'agent', external: k === 'outside_service' }));
+const COMPONENTS = KINDS.map((k) => ({ id: `b-${k.replace('_', '-')}`, label: LONG(k), kind: k, why: `why ${k}`, new: k === 'agent' || k === 'person', external: k === 'outside_service' }));
 const EDGES = COMPONENTS.slice(1).map((c, i) => [COMPONENTS[i].id, c.id]);
 const words = (s) => s.trim().split(/\s+/).filter(Boolean);
 
@@ -22,7 +25,7 @@ let browser; let d; let repo;
 beforeAll(async () => {
   repo = makeRepo();
   writeFileSync(`${repo.dir}/arch.json`, JSON.stringify({ components: COMPONENTS, edges: EDGES }));
-  saveState(repo.dir, syncShapes(loadState(repo.dir), COMPONENTS));
+  saveState(repo.dir, syncShapes(loadState(repo.dir), COMPONENTS.filter((c) => OPEN_KINDS.includes(c.kind))));
   d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null });
   browser = await chromium.launch();
 }, 60000);
@@ -81,26 +84,61 @@ const open = async (w, h, touch) => {
 for (const [w, h, touch, scope] of [[1280, 900, false, ''], [390, 844, true, '#mroot ']]) {
   describe(`diagram shapes at ${w}`, () => {
     // R: FR-764
-    it('draws every kind as its own svg outline with a shape-specific part, and a short label of at most 2 words', async () => {
+    it('draws each kind as its family geometry (circle, rect, 6/4/3-point polygon) with a short label of at most 2 words', async () => {
       const page = await open(w, h, touch);
       const got = await page.$$eval(`${scope}[data-card]`, (cs) => cs.map((c) => {
         const s = c.querySelector('svg[data-role="shape"]');
-        return { id: c.dataset.card, kind: c.dataset.kind, svgKind: s?.dataset.kind, parts: [...(s?.querySelectorAll('[data-part]') || [])].map((p) => p.dataset.part),
-          sig: s ? [...s.querySelectorAll('path,rect,ellipse,circle,line')].map((p) => `${p.tagName}:${p.getAttribute('d') || ''}${p.getAttribute('rx') || ''}${p.getAttribute('stroke-dasharray') || ''}`).join('|') : '',
-          label: c.querySelector('[data-role="short-label"]')?.textContent, text: c.textContent, open: c.querySelector('[data-role="open-count"]')?.textContent };
+        const g = s && s.querySelector('[data-part="geometry"]');
+        const r = (c.querySelector('[data-role="hit"]') || s)?.getBoundingClientRect(); // phone: the pannable diagram is scaled to fit, so the tap target is the 44px hit area
+        return { kind: c.dataset.kind, family: s?.dataset.family, tag: g?.tagName, pts: g?.tagName === 'polygon' ? g.getAttribute('points').trim().split(/\s+/).length : 0, dashed: !!g?.getAttribute('stroke-dasharray'),
+          label: c.querySelector('[data-role="short-label"]')?.textContent, text: c.textContent, open: c.querySelector('[data-role="open-count"]')?.textContent, side: Math.min(r?.width || 0, r?.height || 0) };
       }));
       expect(got.map((g) => g.kind).sort()).toEqual([...KINDS].sort());
       for (const g of got) {
-        expect(g.svgKind).toBe(g.kind);
-        expect(g.parts).toContain(PART[g.kind]);
-        expect(g.label && words(g.label).length).toBeGreaterThan(0);
+        const fam = FAMILY[g.kind];
+        expect(g.family).toBe(fam);
+        if (fam === 'circle') expect(g.tag).toBe('circle');
+        else if (fam === 'square') expect(g.tag).toBe('rect');
+        else { expect(g.tag).toBe('polygon'); expect(g.pts).toBe(POINTS[fam]); }
+        expect(g.dashed).toBe(g.kind === 'unknown');
+        expect(g.side).toBeGreaterThanOrEqual(43.5);
+        expect(words(g.label).length).toBeGreaterThan(0);
         expect(words(g.label).length).toBeLessThanOrEqual(2);
         expect(g.label.length).toBeLessThanOrEqual(16);
         expect(g.text).not.toContain('whole long');
         expect(g.open).toBeDefined();
       }
-      expect(new Set(got.map((g) => g.sig)).size).toBe(KINDS.length);
       expect(await page.$$(`${scope}[data-card] [data-role="kind-label"]`)).toHaveLength(0);
+      await page.context().close();
+    });
+
+    // R: FR-764
+    it('colours by state: new is green, existing is grey, and any open question makes it amber', async () => {
+      const page = await open(w, h, touch);
+      const got = await page.$$eval(`${scope}[data-card]`, (cs) => cs.map((c) => {
+        const g = c.querySelector('svg[data-role="shape"] [data-part="geometry"]');
+        return { kind: c.dataset.kind, isNew: c.dataset.new === 'true', open: Number(c.dataset.open), state: c.dataset.state, stroke: g ? getComputedStyle(g).stroke : '' };
+      }));
+      const COLOUR = { new: 'rgb(111, 211, 174)', existing: 'rgb(90, 100, 114)', open: 'rgb(227, 167, 59)' };
+      for (const g of got) {
+        const want = g.open > 0 ? 'open' : (g.isNew ? 'new' : 'existing');
+        expect(g.state).toBe(want);
+        expect(g.stroke).toBe(COLOUR[want]);
+      }
+      expect(new Set(got.map((g) => g.state))).toEqual(new Set(['new', 'existing', 'open']));
+      expect(got.find((g) => g.kind === 'agent')).toMatchObject({ isNew: true, state: 'open' });
+      await page.context().close();
+    });
+
+    // R: FR-764
+    it('shows a legend under the graph with exactly 5 shapes and 3 colours', async () => {
+      const page = await open(w, h, touch);
+      const lg = await page.$eval(`${scope}[data-role="legend"]`, (e) => ({
+        shapes: [...e.querySelectorAll('[data-role="legend-shape"]')].map((x) => [x.dataset.family, x.textContent.trim().length > 0]),
+        colours: [...e.querySelectorAll('[data-role="legend-colour"]')].map((x) => [x.dataset.state, x.textContent.trim().length > 0]) }));
+      expect(lg.shapes.map((x) => x[0])).toEqual(['circle', 'square', 'hexagon', 'diamond', 'triangle']);
+      expect(lg.colours.map((x) => x[0])).toEqual(['new', 'existing', 'open']);
+      expect([...lg.shapes, ...lg.colours].every((x) => x[1])).toBe(true);
       await page.context().close();
     });
 
