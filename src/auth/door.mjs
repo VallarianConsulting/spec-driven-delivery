@@ -1,27 +1,54 @@
-// Spec 013 FR-1250, FR-1264: the door of the PUBLIC address. A request that arrives with the Host of dashboard.public_origin needs a
+// Spec 013 FR-1250, FR-1264, FR-1272: the door of the PUBLIC address. A request that arrives with the Host of dashboard.public_origin needs a
 // session; the dashboard token is never read on it. The door answers every public request itself or lets it through with `person` set.
 // A local request never reaches this file (src/dashboard/server.mjs forks on the host before calling it), so the local code is untouched.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stateDir, JsonStateFile, StateFileError } from './statefile.mjs';
+import { Sessions, cookieValue } from './sessions.mjs';
+import { AccessList } from './access.mjs';
+import { AuthLog } from './log.mjs';
 
-export function createDoor({ publicDir, pub }) {
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function createDoor({ publicDir, pub, realRoot, env = process.env, config = {}, notice = () => {}, now = () => Date.now() }) {
+  const dir = stateDir(realRoot, env);
+  const cfg = (config.dashboard && config.dashboard.auth) || {};
+  const sessions = new Sessions(dir, { now, idleHours: cfg.idle_hours, maxDays: cfg.max_days });
+  const access = new AccessList(dir, { now });
+  const links = new JsonStateFile(join(dir, 'links.json'), { empty: () => ({ links: [] }) });
+  const log = new AuthLog(dir, { now });
   const html = () => readFileSync(join(publicDir, 'signin.html'));
   const js = () => readFileSync(join(publicDir, 'signin.js'));
+
+  // FR-1272: every sign-in file is checked on every public request; one that fails the rules closes the whole public side.
+  const stateProblem = () => { try { access.file.read(); sessions.file.read(); links.read(); return null; } catch (e) { if (e instanceof StateFileError) return e; throw e; } };
 
   /**
    * @returns {Promise<{handled: true} | {handled: false, person: object}>}
    */
   async function gate({ req, res, url, method, send, fail, serveFont }) {
     const p = url.pathname;
+    const isApi = p.startsWith('/api/');
     // Every request that changes anything must come from the public address itself, and no other (FR-1264).
     if (method !== 'GET' && method !== 'HEAD' && req.headers.origin !== pub.origin) { fail(res, 403, 'bad Origin'); return { handled: true }; }
-    if (method === 'GET' && (p === '/signin.html')) { send(res, 200, html(), 'text/html; charset=utf-8'); return { handled: true }; }
+    const problem = stateProblem();
+    if (problem) {
+      if (isApi) fail(res, 503, problem.message);
+      else send(res, 503, `<!doctype html><meta charset="utf-8"><title>Sign-in is closed</title><body style="font:15px system-ui;max-width:40em;margin:2em auto;padding:0 1em"><p>${escapeHtml(problem.message)}</p>`, 'text/html; charset=utf-8');
+      return { handled: true };
+    }
+    if (method === 'GET' && p === '/signin.html') { send(res, 200, html(), 'text/html; charset=utf-8'); return { handled: true }; }
     if (method === 'GET' && p === '/signin.js') { send(res, 200, js(), 'text/javascript; charset=utf-8'); return { handled: true }; }
     if (method === 'GET' && serveFont(res, p)) return { handled: true };
-    // Everything else needs a session. Without one: the sign-in page for a page, 401 for the API, the same whether or not the path exists.
-    if (p.startsWith('/api/') || (method !== 'GET' && method !== 'HEAD')) { fail(res, 401, 'sign in required'); return { handled: true }; }
+
+    const auth = await sessions.authenticate(cookieValue(req.headers.cookie));
+    if (auth && auth.person) return { handled: false, person: auth.person };
+    if (auth && auth.expired) log.append('session expired', `${auth.login} (${auth.expired})`);
+
+    // No session: the sign-in page for a page, 401 for the API, the same whether or not the path exists.
+    if (isApi || (method !== 'GET' && method !== 'HEAD')) { fail(res, 401, 'sign in required'); return { handled: true }; }
     send(res, 200, html(), 'text/html; charset=utf-8');
     return { handled: true };
   }
-  return { gate };
+  return { gate, dir, sessions, access, links, log, now, stateProblem };
 }
