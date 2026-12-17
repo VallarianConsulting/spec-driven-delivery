@@ -3,6 +3,7 @@ import { rmSync, writeFileSync, readFileSync, existsSync, mkdirSync, symlinkSync
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { plannedFiles } from '../kit/init.mjs';
+import { CARRIED } from '../kit/install.mjs';
 import { OWN_PACKAGE } from '../kit/checks.mjs';
 import { tmp, standIn, install, goodFolder } from './helpers/install-fixture.mjs';
 
@@ -20,7 +21,7 @@ describe('the manifest records what the install wrote (spec 012 FR-1209)', () =>
     const m = manifest();
     expect(m.version).toBe(OWN_PACKAGE.version);
     expect(m.addedDependency).toBe(true);
-    expect(m.files.map((f) => f.path).sort()).toEqual(plannedFiles().sort());
+    expect(m.files.map((f) => f.path).sort()).toEqual([...plannedFiles(), ...CARRIED].sort());
     for (const f of m.files) { expect(f.sha256, f.path).toMatch(/^[0-9a-f]{64}$/); expect(f.sha256, f.path).toBe(sha(join(dir, f.path))); }
     expect(m.files.some((f) => f.path === '.spec-install.json')).toBe(false);
   });

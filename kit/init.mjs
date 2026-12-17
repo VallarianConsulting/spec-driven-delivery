@@ -27,10 +27,11 @@ const MAP = {
 // so a new install always carries the version that matches the tool it installed.
 const GENERATED = { 'spec.config.schema.json': jsonSchema, 'docs/SETTINGS.md': settingsDoc };
 
-const sourcesOf = () => [...Object.entries(MAP).map(([src, dest]) => [dest, () => readFileSync(join(TEMPLATES, src))]), ...Object.entries(GENERATED).map(([dest, make]) => [dest, make])];
+// `extra` (spec 012): more files for the same writer, as [dest, make] pairs. `init` run directly passes none, so it does what it always did.
+const sourcesOf = (extra = []) => [...Object.entries(MAP).map(([src, dest]) => [dest, () => readFileSync(join(TEMPLATES, src))]), ...Object.entries(GENERATED).map(([dest, make]) => [dest, make]), ...extra];
 
 /** Where every kit file lands in the team's repo, relative to it. The installer's link check and its file list read this. */
-export const plannedFiles = () => sourcesOf().map(([dest]) => dest);
+export const plannedFiles = (extra = []) => sourcesOf(extra).map(([dest]) => dest);
 
 // Why a file would not be written: it is a link, it sits under a linked directory, or it already exists.
 const blocked = (cwd, target, force) => {
@@ -41,8 +42,8 @@ const blocked = (cwd, target, force) => {
 };
 
 /** What `init` would do, file by file, without writing anything (spec 012). A kept file that exists is `unchanged` when it equals the template and `edited` when it does not. */
-export function plan({ cwd = process.cwd(), force = false } = {}) {
-  return sourcesOf().map(([dest, content]) => {
+export function plan({ cwd = process.cwd(), force = false, extra = [] } = {}) {
+  return sourcesOf(extra).map(([dest, content]) => {
     const target = resolve(cwd, dest);
     const why = blocked(cwd, target, force);
     if (!why) return { dest, action: 'write' };
@@ -53,11 +54,11 @@ export function plan({ cwd = process.cwd(), force = false } = {}) {
   });
 }
 
-export function init({ cwd = process.cwd(), force = false } = {}) {
+export function init({ cwd = process.cwd(), force = false, extra = [] } = {}) {
   const written = [];
   const skipped = [];
   const reasons = {}; // additive (spec 012): why each skipped file was kept
-  for (const [dest, content] of sourcesOf()) {
+  for (const [dest, content] of sourcesOf(extra)) {
     const target = resolve(cwd, dest);
     const why = blocked(cwd, target, force);
     if (why) { skipped.push(dest); reasons[dest] = why; continue; }

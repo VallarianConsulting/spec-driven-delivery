@@ -4,7 +4,8 @@
 //
 // The order, and why (plan 012): 1. every check, read only, all reported; 2. the dependency; 3. the kit files; 4. the next steps.
 import { realpathSync, readFileSync, writeFileSync, existsSync, lstatSync, rmSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pathToFileURL } from 'node:url';
 import { init, plan, plannedFiles } from './init.mjs';
 import { MANIFEST, readManifest, buildManifest, writeManifest } from './manifest.mjs';
@@ -12,6 +13,11 @@ import { runChecks, formatCheck, defaultExec, npmFailure, npmCommand, OWN_PACKAG
 
 export const USAGE = 'usage: spec-driven-delivery [install] [--dry-run] [--force] [--skip-checks]';
 // Fixed in code (FR-1207): the one network call is npm's, for this source. Switched to the package name when it is published.
+// FR-1211: the guide the team reads is the guide of the version they installed, copied from THIS package's docs/GUIDE.md: one source, no second copy.
+// The two connect pages are carried with it because the guide sends the reader to them, and a page that is not in the repo is a dead pointer.
+const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const CARRIED = ['docs/GUIDE.md', 'docs/CONNECT-LINEAR.md', 'docs/CONNECT-GITHUB.md'];
+const carried = () => CARRIED.map((dest) => [dest, () => readFileSync(join(PACKAGE_ROOT, dest))]);
 export const SOURCE = 'github:VallarianConsulting/spec-driven-delivery';
 const FLAGS = ['--dry-run', '--force', '--skip-checks', '--help', '-h'];
 
@@ -23,7 +29,7 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   const force = args.includes('--force');
 
   // 1. Read-only checks (FR-1201): all of them run, all are reported, none writes.
-  const results = await runChecks({ cwd, dests: [...plannedFiles(), MANIFEST], exec, nodeVersion, canWrite });
+  const results = await runChecks({ cwd, dests: [...plannedFiles(carried()), MANIFEST], exec, nodeVersion, canWrite });
   for (const r of results) out(formatCheck(r));
   const failed = results.filter((r) => !r.ok);
   const dryRun = args.includes('--dry-run');
@@ -33,7 +39,7 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   if (dryRun) {
     // FR-1208: every check result is above; here is everything the real run would do, and nothing is written.
     if (!hasDependency(cwd)) out(`would run: npm install -D ${SOURCE}`);
-    for (const p of plan({ cwd, force })) out(p.action === 'write' ? `would write ${p.dest}` : `would keep ${p.dest} (${KEPT[p.reason]})`);
+    for (const p of plan({ cwd, force, extra: carried() })) out(p.action === 'write' ? `would write ${p.dest}` : `would keep ${p.dest} (${KEPT[p.reason]})`);
     return failed.length ? 2 : 0;
   }
 
@@ -42,19 +48,33 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   if (dep.failed) return 1;
 
   // 3. The kit files, exactly as `init` writes them.
-  const todo = plan({ cwd, force });
+  const todo = plan({ cwd, force, extra: carried() });
   const why = Object.fromEntries(todo.filter((p) => p.action === 'keep').map((p) => [p.dest, p.reason]));
   const createdDirs = newDirs(cwd, todo.filter((p) => p.action === 'write').map((p) => p.dest));
-  const r = init({ cwd, force });
+  const r = init({ cwd, force, extra: carried() });
   for (const f of r.written) out(`wrote ${f}`);
   for (const f of r.skipped) out(`kept  ${f} (${KEPT[why[f] || r.reasons[f]]})`);
 
   // 4. The record of what was written (FR-1209).
   try { writeManifest(cwd, buildManifest({ cwd, prev: readManifest(cwd), written: r.written, version: OWN_PACKAGE.version, addedDependency: dep.added, createdDirs })); } catch (e) { err(`The files are written, but ${e.message}, so the record of them was not made.\nWithout the record, \`spec uninstall\` cannot tell your files from the installer's.\nFix: remove the link, then run this command again.`); return 1; }
+  out(NEXT_STEPS);
+  out(NEXT_STEPS);
   return 0;
 }
 
 // FR-1208: one sentence per kept file, in plain words. `edited` and `unchanged` are what the plan could see; init reports `exists`.
+// FR-1210: in the order of the guide. The trace dashboard is a separate, later step; it is not part of this install and is not run by it.
+const NEXT_STEPS = `
+Next steps (the same order as docs/GUIDE.md):
+  1. Open docs/GUIDE.md. It takes about 30 minutes from here to your first tickets.
+  2. Sign in: node scripts/spec.mjs dashboard --as "<your name>"   (people on other computers: docs/GUIDE.md, section 2)
+  3. Connect Linear:  node scripts/spec.mjs connect linear
+  4. Connect GitHub:  node scripts/spec.mjs connect github
+  5. Describe one piece of work:  node scripts/spec.mjs start "<your idea>"
+  6. Open the dashboard and answer its questions:  node scripts/spec.mjs dashboard
+  7. Push the tickets into an epic you already have:  node scripts/spec.mjs tickets --push --epic-parent <the epic's id or key>
+Optional, separate and later (this install does not run it): the trace dashboard workflow, from a copy of the tool's repository: node scripts/dashboard/install.mjs --repo <your repo>`;
+
 const KEPT = {
   edited: 'you have changed it; run with --force to overwrite',
   unchanged: 'already there, unchanged',

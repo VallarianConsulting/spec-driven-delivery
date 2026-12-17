@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rmSync, writeFileSync, readFileSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { init, plan, plannedFiles } from '../kit/init.mjs';
+import { CARRIED } from '../kit/install.mjs';
 import { tmp, snapshot, standIn, install, goodFolder } from './helpers/install-fixture.mjs';
 
 let dir;
@@ -31,7 +32,7 @@ describe('a second run keeps what the team changed (spec 012 FR-1208)', () => {
     await install([], { cwd: dir });
     const second = await install([], { cwd: dir });
     const kept = lines(second.out, /^kept /);
-    expect(kept.map((l) => l.split(/\s+/)[1]).sort()).toEqual(plannedFiles().slice().sort());
+    expect(kept.map((l) => l.split(/\s+/)[1]).sort()).toEqual([...plannedFiles(), ...CARRIED].sort());
     for (const l of kept) expect(l).toMatch(/unchanged/);
   });
   // R: FR-1208
@@ -54,7 +55,7 @@ describe('--dry-run (spec 012 FR-1208)', () => {
     const r = await install(['--dry-run'], { cwd: dir });
     expect(r.code).toBe(0);
     for (const id of ['node', 'git', 'npm', 'writable', 'package.json', 'links', 'config']) expect(r.out).toMatch(new RegExp(`^ok   ${id.replace('.', '\\.')}:`, 'm'));
-    for (const f of plannedFiles()) expect(r.out).toMatch(new RegExp(`^would write ${f.replace(/\./g, '\\.')}$`, 'm'));
+    for (const f of [...plannedFiles(), ...CARRIED]) expect(r.out).toMatch(new RegExp(`^would write ${f.replace(/\./g, '\\.')}$`, 'm'));
     expect(r.out).toMatch(/would run: npm install -D github:VallarianConsulting\/spec-driven-delivery/);
     expect(snapshot(dir)).toEqual(before);
     expect(r.exec.calls.some((c) => c.args[0] === 'install')).toBe(false);
