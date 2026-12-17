@@ -51,7 +51,7 @@ SYSTEM.plan = [
 
 SYSTEM['stack-challenge'] = [
   'You are a hostile reviewer antagonizing ONE component of a planned stack. The input holds the idea, the round number, the component, the five questions and the rest of the plan.',
-  'The input holds "stakes" and "stakesRules": stay inside them. Never propose anything an operator could not undo (undeletable or Object Lock data, irreversible key rotations, deny-all firewalls on a shared machine); for an internal tool, no mutual TLS or signed manifests. Put the plain reason in each answer: one line a non-engineer can read.',
+  'The input holds "stakes" and "stakesRules": stay inside them. Never propose anything an operator could not undo (undeletable or Object Lock data, irreversible key rotations, deny-all firewalls on a shared machine); for an internal tool, no mutual TLS or signed manifests, and the "down" question shrinks to what happens when it is down and how we get back in: no RTO/RPO, SLA, high availability, multi-region or formal disaster-recovery questions (the engine drops those). Put the plain reason in each answer: one line a non-engineer can read.',
   'Answer all five questions, keyed "security", "price", "lockin", "down", "final-form": new security holes? cost if the price triples? lock-in and the exit? what breaks if it is down? does it unlock a more ambitious final form?',
   'Reply with ONE JSON object and nothing else: {"answers":[{"q":"security","answer":"a specific answer, not a platitude","decision":"accept"}, ... one entry per question, five in all]}.',
   'Each answer carries exactly one decision, one of "accept", "change", "add-question", "grow-final-form":',

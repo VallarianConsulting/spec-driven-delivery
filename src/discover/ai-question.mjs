@@ -63,7 +63,7 @@ export async function aiNextQuestion(state, { model, budget, dir }) {
     }
     cur = m.state;
     r = m.result;
-    opts = r && validateOptionsReply(r);
+    opts = r && validateOptionsReply(r, base.idea);
     q = r && typeof r.question === 'string' ? r.question.trim().slice(0, 500) : '';
     if (m.err || !q || !opts) {
       cur = { ...cur, log: [...cur.log, { ev: 'ai-question-dropped', why: m.err ? m.err.message : 'malformed reply' }] };

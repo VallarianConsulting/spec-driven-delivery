@@ -20,7 +20,7 @@ import { join, resolve, sep } from 'node:path';
 import { parseAnswer } from './answer-format.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { STAKES_QUESTION, STAKES_LABEL, stakesFromAnswer, setStakes, stakesOf } from './stakes.mjs';
-import { cutBlockers, cutsSection } from './plain.mjs';
+import { cutBlockers, cutsSection, verbatimRun } from './plain.mjs';
 import { shapeQuestions, shapeBlockers, RUNS_IT } from './shapes.mjs';
 
 // ---------------------------------------------------------------------------
@@ -135,11 +135,11 @@ const V1SLICE = {
 
 // Questions that have no hand-written options get three generic concrete ones
 // anchored on the idea, so the B1 format holds for every question.
-function genericOptions(q, idea) {
+function genericOptions(q) {
   const broad = q.id === 'fullScope';
   return {
     options: [
-      opt('A', `Take it from the idea as written: "${idea}"`),
+      opt('A', 'Keep it as the idea describes'), // FR-774: never quote the idea back
       opt('B', 'Narrower than the idea: only the part the idea names explicitly'),
       opt('C', 'Broader than the idea: include the adjacent needs the idea implies'),
     ],
@@ -164,11 +164,13 @@ const plainOption = (t) => plain(String(t ?? '').replace(/[*_`]/g, '')).replace(
 const plain = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 
 // Returns { options, recommended, reason } or null when the reply is not the exact shape.
-export function validateOptionsReply(r) {
+export function validateOptionsReply(r, idea = '') {
   if (!r || typeof r !== 'object' || !Array.isArray(r.options) || r.options.length !== 3) return null;
   const objs = r.options.map((o) => (o && typeof o === 'object' ? o : { text: o }));
   const texts = objs.map((o) => (typeof o.text === 'string' ? plainOption(o.text) : ''));
   if (texts.some((t) => !t)) return null;
+  // Spec 007 B4 / FR-774: option text may not paste the raw idea (12 or more words in a row).
+  if (idea && texts.some((t) => verbatimRun(t, idea))) return null;
   let rec = r.recommended;
   if (rec === undefined || rec === null) {
     const flagged = objs.map((o, i) => (o.recommended === true ? 'ABC'[i] : null)).filter(Boolean);
@@ -187,16 +189,20 @@ export async function ensureOptions(state, model, budget, qid) {
   if (!model || !OPTION_IDS.includes(qid) || state.optionsCache?.[qid] || state.optionsFailed?.[qid]) return { state, events: [] };
   const q = findQuestion(state, qid);
   if (!q) return { state, events: [] };
-  let m;
-  try {
-    m = await metered(state, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: state.answers }, budget);
-  } catch (e) {
-    if (e instanceof BudgetError) return { state, events: [{ type: 'budget', qid, message: e.message }] };
-    throw e;
-  }
   const failed = (st) => ({ ...st, optionsFailed: { ...(st.optionsFailed || {}), [qid]: true } }); // FR-696
-  if (m.err) return { state: m.err.truncated ? m.state : failed(m.state), events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
-  const v = validateOptionsReply(m.result);
+  // One call, and one retry when the reply holds no usable options (FR-774). Both count toward the call budget.
+  let cur = state, v = null, m;
+  for (let attempt = 0; attempt < 2 && !v; attempt++) {
+    try {
+      m = await metered(cur, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: state.answers }, budget);
+    } catch (e) {
+      if (e instanceof BudgetError) return { state: cur, events: [{ type: 'budget', qid, message: e.message }] };
+      throw e;
+    }
+    cur = m.state;
+    if (m.err) return { state: m.err.truncated ? m.state : failed(m.state), events: [{ type: 'options-error', qid, message: `model error: ${m.err.message}` }] };
+    v = validateOptionsReply(m.result, state.idea);
+  }
   if (!v) return { state: failed(m.state), events: [{ type: 'options-invalid', qid, message: 'the model reply was not exactly three usable options with one recommended; generic options stay' }] };
   return { state: { ...m.state, optionsCache: { ...(m.state.optionsCache || {}), [qid]: v } }, events: [{ type: 'options-generated', qid }] };
 }
@@ -204,7 +210,7 @@ export async function ensureOptions(state, model, budget, qid) {
 export function decorate(q, state) {
   if (q.options) return q;
   const cached = OPTION_IDS.includes(q.id) || (state.followUpMeta || {})[q.id] === 'ai' ? state.optionsCache?.[q.id] : null;
-  const base = { ...q, ...(cached || { ...genericOptions(q, state.idea || 'this idea'), generic: true }) };
+  const base = { ...q, ...(cached || { ...genericOptions(q), generic: true }) };
   base.owner = base.owner || (HUMAN_CORE.has(q.id) || q.group === 'pack' ? 'human' : 'evidence');
   base.required = q.required ?? (REQUIRED_CORE.includes(q.id) || q.group === 'pack');
   return base;
