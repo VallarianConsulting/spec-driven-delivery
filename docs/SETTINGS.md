@@ -46,7 +46,7 @@ Who answers the questions of a spec: a person, an agent, an agent that must cite
 
 - Type: string
 - Default: `"human"`
-- Allowed: human or agent or evidence or lead
+- Allowed: human, agent, evidence or lead
 - Example: `{"answer_mode":"human"}`
 
 ### `human_name`
@@ -145,7 +145,7 @@ Which plug-in this entry is.
 
 - Type: string
 - Default: none
-- Allowed: stdout or webhook or slack or email
+- Allowed: stdout, webhook, slack or email
 - Example: `{"notify":[{"type":"webhook"}]}`
 
 ### `notify[].url`
@@ -384,21 +384,21 @@ The NAME of the environment variable that holds the key (never the key itself); 
 
 ### `model.timeout_ms`
 
-How long one model call may take, in milliseconds, before it is cut off.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
+- Allowed: a whole number, 1 or more, or an object of task name to whole number, 1 or more
 - Example: `{"model":{"timeout_ms":90000}}`
 
 ### `model.max_tokens`
 
-The reply limit for every task, in tokens; each task has its own generous limit when this is not set.
+The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit).
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
-- Example: `{"model":{"max_tokens":8000}}`
+- Allowed: an object of task name to whole number, 1 or more
+- Example: `{"model":{"max_tokens":{"plan":32000}}}`
 
 ### `model.extra_body`
 
@@ -424,7 +424,7 @@ The reasoning effort per task name: low, medium or high.
 
 - Type: object
 - Default: none
-- Allowed: an object
+- Allowed: an object of task name to low, medium or high
 - Example: `{"model":{"reasoning":{"plan":"high"}}}`
 
 ### `model.price_in_per_mtok`
@@ -501,21 +501,21 @@ The NAME of the environment variable that holds the key (never the key itself); 
 
 ### `roles.interviewer.timeout_ms`
 
-How long one model call may take, in milliseconds, before it is cut off.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
+- Allowed: a whole number, 1 or more, or an object of task name to whole number, 1 or more
 - Example: `{"roles":{"interviewer":{"timeout_ms":90000}}}`
 
 ### `roles.interviewer.max_tokens`
 
-The reply limit for every task, in tokens; each task has its own generous limit when this is not set.
+The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit).
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
-- Example: `{"roles":{"interviewer":{"max_tokens":8000}}}`
+- Allowed: an object of task name to whole number, 1 or more
+- Example: `{"roles":{"interviewer":{"max_tokens":{"plan":32000}}}}`
 
 ### `roles.interviewer.extra_body`
 
@@ -541,7 +541,7 @@ The reasoning effort per task name: low, medium or high.
 
 - Type: object
 - Default: none
-- Allowed: an object
+- Allowed: an object of task name to low, medium or high
 - Example: `{"roles":{"interviewer":{"reasoning":{"plan":"high"}}}}`
 
 ### `roles.interviewer.price_in_per_mtok`
@@ -609,21 +609,21 @@ The NAME of the environment variable that holds the key (never the key itself); 
 
 ### `roles.writer.timeout_ms`
 
-How long one model call may take, in milliseconds, before it is cut off.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
+- Allowed: a whole number, 1 or more, or an object of task name to whole number, 1 or more
 - Example: `{"roles":{"writer":{"timeout_ms":90000}}}`
 
 ### `roles.writer.max_tokens`
 
-The reply limit for every task, in tokens; each task has its own generous limit when this is not set.
+The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit).
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
-- Example: `{"roles":{"writer":{"max_tokens":8000}}}`
+- Allowed: an object of task name to whole number, 1 or more
+- Example: `{"roles":{"writer":{"max_tokens":{"plan":32000}}}}`
 
 ### `roles.writer.extra_body`
 
@@ -649,7 +649,7 @@ The reasoning effort per task name: low, medium or high.
 
 - Type: object
 - Default: none
-- Allowed: an object
+- Allowed: an object of task name to low, medium or high
 - Example: `{"roles":{"writer":{"reasoning":{"plan":"high"}}}}`
 
 ### `roles.writer.price_in_per_mtok`
@@ -717,21 +717,21 @@ The NAME of the environment variable that holds the key (never the key itself); 
 
 ### `roles.reviewer.timeout_ms`
 
-How long one model call may take, in milliseconds, before it is cut off.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
+- Allowed: a whole number, 1 or more, or an object of task name to whole number, 1 or more
 - Example: `{"roles":{"reviewer":{"timeout_ms":90000}}}`
 
 ### `roles.reviewer.max_tokens`
 
-The reply limit for every task, in tokens; each task has its own generous limit when this is not set.
+The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit).
 
-- Type: integer
+- Type: either
 - Default: none
-- Allowed: a whole number, 1 or more
-- Example: `{"roles":{"reviewer":{"max_tokens":8000}}}`
+- Allowed: an object of task name to whole number, 1 or more
+- Example: `{"roles":{"reviewer":{"max_tokens":{"plan":32000}}}}`
 
 ### `roles.reviewer.extra_body`
 
@@ -757,7 +757,7 @@ The reasoning effort per task name: low, medium or high.
 
 - Type: object
 - Default: none
-- Allowed: an object
+- Allowed: an object of task name to low, medium or high
 - Example: `{"roles":{"reviewer":{"reasoning":{"plan":"high"}}}}`
 
 ### `roles.reviewer.price_in_per_mtok`

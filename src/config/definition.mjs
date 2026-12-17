@@ -17,6 +17,10 @@ const num = (description, example, o = {}) => ({ type: 'number', description, ex
 const bool = (description, example, o = {}) => ({ type: 'boolean', description, example, ...o });
 const arr = (description, example, items, o = {}) => ({ type: 'array', description, example, items, ...o });
 const obj = (description, example, props, o = {}) => ({ type: 'object', description, example, props, ...o });
+// A value that may be one of several shapes (a number for every task, or an object of task to number).
+const either = (description, example, ...anyOf) => ({ type: 'either', description, example, anyOf });
+// An object whose keys are free (task names) and whose values all satisfy `values`.
+const mapOf = (description, example, values) => ({ type: 'object', description, example, props: {}, open: true, values });
 
 // SPEC_ names only: spec.config.json lives in the repo, so a pull request can edit it, and it may never point at
 // an arbitrary secret of the machine (AWS_*). The rule that existed before spec 009 and stays (FR-904).
@@ -29,11 +33,11 @@ const modelProps = () => ({
   base_url: str('Where an openai-compatible server answers; a key is only ever sent over https or to this machine.', 'http://localhost:8000/v1'),
   name: str('The model name the server knows.', 'claude-fable-5-2'),
   api_key_env: str('The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.', 'SPEC_MODEL_KEY', { pattern: ENV_NAME }),
-  timeout_ms: int('How long one model call may take, in milliseconds, before it is cut off.', 90000, { min: 1 }),
-  max_tokens: int('The reply limit for every task, in tokens; each task has its own generous limit when this is not set.', 8000, { min: 1 }),
+  timeout_ms: either('How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.', 90000, int('One timeout for every task.', 90000, { min: 1 }), mapOf('A timeout per task name.', { plan: 300000 }, int('A timeout in milliseconds.', 300000, { min: 1 }))),
+  max_tokens: either('The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit).', { plan: 32000 }, mapOf('A reply limit per task name.', { plan: 32000 }, int('A reply limit in tokens.', 32000, { min: 1 }))),
   extra_body: obj('Extra fields sent with every request to an openai-compatible server (it may not set model, messages or max_tokens).', { top_p: 0.9 }, {}, { open: true }),
   reasoning_param: str('How reasoning effort is sent; only "openrouter" is known.', 'openrouter', { enum: ['openrouter'] }),
-  reasoning: obj('The reasoning effort per task name: low, medium or high.', { plan: 'high' }, {}, { open: true, valueEnum: ['low', 'medium', 'high'] }),
+  reasoning: mapOf('The reasoning effort per task name: low, medium or high.', { plan: 'high' }, str('One effort level.', 'high', { enum: ['low', 'medium', 'high'] })),
   price_in_per_mtok: num('What this model charges per million input tokens, in US dollars, used to count cost.', 3, { min: 0 }),
   price_out_per_mtok: num('What this model charges per million output tokens, in US dollars, used to count cost.', 15, { min: 0 }),
 });
@@ -105,7 +109,9 @@ export function flatten(node = DEFINITION, prefix = '') {
 }
 
 export function allowedOf(n) {
-  if (n.enum) return n.enum.join(' or ');
+  if (n.type === 'either') return n.anyOf.map((x) => allowedOf(x)).join(', or ');
+  if (n.type === 'object' && n.values) return `an object of task name to ${allowedOf(n.values).replace(/^an? /, '')}`;
+  if (n.enum) return n.enum.length > 2 ? `${n.enum.slice(0, -1).join(', ')} or ${n.enum[n.enum.length - 1]}` : n.enum.join(' or ');
   if (n.pattern) return `text matching ${n.pattern}`;
   if (n.type === 'integer') return n.min !== undefined ? `a whole number, ${n.min} or more` : 'a whole number';
   if (n.type === 'number') return n.min !== undefined ? `a number, ${n.min} or more` : 'a number';
@@ -118,6 +124,7 @@ export function allowedOf(n) {
 const jsType = { string: 'string', integer: 'integer', number: 'number', boolean: 'boolean', array: 'array', object: 'object' };
 
 function schemaOf(n) {
+  if (n.type === 'either') return { anyOf: n.anyOf.map(schemaOf), description: n.description };
   const s = { type: jsType[n.type], description: n.description };
   if (n.enum) s.enum = n.enum;
   if (n.pattern) s.pattern = n.pattern;
@@ -126,7 +133,7 @@ function schemaOf(n) {
   if (n.type === 'array' && n.items) s.items = schemaOf(n.items);
   if (n.type === 'object') {
     if (n.props && Object.keys(n.props).length) { s.properties = Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, schemaOf(v)])); s.additionalProperties = false; }
-    else s.additionalProperties = n.valueEnum ? { type: 'string', enum: n.valueEnum } : true;
+    else s.additionalProperties = n.values ? schemaOf(n.values) : true;
   }
   return s;
 }

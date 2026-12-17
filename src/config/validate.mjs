@@ -50,6 +50,15 @@ export function validateConfig(raw) {
   const secretValue = (path, v) => add(path, 'a secret-looking value (not shown)', 'the name of an environment variable (it must start with SPEC_)', { secret: true });
 
   const walk = (node, value, path) => {
+    if (node.type === 'either') {
+      const tries = node.anyOf.map((alt) => { const keep = problems.length; walk(alt, value, path); return problems.splice(keep); });
+      if (tries.some((t) => t.length === 0)) return undefined;
+      // report the alternative that fits the shape best: the one of the same kind as the value
+      const kind = (x) => (x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x === 'object' ? 'object' : 'scalar');
+      const idx = node.anyOf.findIndex((a) => kind(value) === (a.type === 'object' ? 'object' : a.type === 'array' ? 'array' : 'scalar'));
+      if (idx >= 0 && tries[idx].some((p) => p.secret)) { problems.push(...tries[idx]); return undefined; }
+      return add(path, shown(value, node), allowedOf(node));
+    }
     if (node.type === 'string') {
       if (typeof value !== 'string') return add(path, typeName(value), allowedOf(node));
       if (looksLikeToken(value)) return secretValue(path, value);
@@ -79,7 +88,7 @@ export function validateConfig(raw) {
       if (isSecretName(k)) { add(child, 'a key that holds a secret (its value is not shown)', 'an environment variable name in a key that ends _env (it must start with SPEC_)', { secret: true }); continue; }
       if (node.open) {
         if (looksLikeToken(v)) { secretValue(child, v); continue; }
-        if (node.valueEnum && !node.valueEnum.includes(v)) add(child, shown(v), node.valueEnum.join(' or '));
+        if (node.values) walk(node.values, v, child);
         continue;
       }
       const hint = closestKey(k, known);

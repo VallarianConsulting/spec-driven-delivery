@@ -242,14 +242,37 @@
           "pattern": "^SPEC_[A-Z0-9_]+$"
         },
         "timeout_ms": {
-          "type": "integer",
-          "description": "How long one model call may take, in milliseconds, before it is cut off.",
-          "minimum": 1
+          "anyOf": [
+            {
+              "type": "integer",
+              "description": "One timeout for every task.",
+              "minimum": 1
+            },
+            {
+              "type": "object",
+              "description": "A timeout per task name.",
+              "additionalProperties": {
+                "type": "integer",
+                "description": "A timeout in milliseconds.",
+                "minimum": 1
+              }
+            }
+          ],
+          "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
         },
         "max_tokens": {
-          "type": "integer",
-          "description": "The reply limit for every task, in tokens; each task has its own generous limit when this is not set.",
-          "minimum": 1
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "A reply limit per task name.",
+              "additionalProperties": {
+                "type": "integer",
+                "description": "A reply limit in tokens.",
+                "minimum": 1
+              }
+            }
+          ],
+          "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
         },
         "extra_body": {
           "type": "object",
@@ -268,6 +291,7 @@
           "description": "The reasoning effort per task name: low, medium or high.",
           "additionalProperties": {
             "type": "string",
+            "description": "One effort level.",
             "enum": [
               "low",
               "medium",
@@ -318,14 +342,37 @@
               "pattern": "^SPEC_[A-Z0-9_]+$"
             },
             "timeout_ms": {
-              "type": "integer",
-              "description": "How long one model call may take, in milliseconds, before it is cut off.",
-              "minimum": 1
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "description": "One timeout for every task.",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "description": "A timeout per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A timeout in milliseconds.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
             },
             "max_tokens": {
-              "type": "integer",
-              "description": "The reply limit for every task, in tokens; each task has its own generous limit when this is not set.",
-              "minimum": 1
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "A reply limit per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A reply limit in tokens.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
             },
             "extra_body": {
               "type": "object",
@@ -344,6 +391,7 @@
               "description": "The reasoning effort per task name: low, medium or high.",
               "additionalProperties": {
                 "type": "string",
+                "description": "One effort level.",
                 "enum": [
                   "low",
                   "medium",
@@ -390,14 +438,37 @@
               "pattern": "^SPEC_[A-Z0-9_]+$"
             },
             "timeout_ms": {
-              "type": "integer",
-              "description": "How long one model call may take, in milliseconds, before it is cut off.",
-              "minimum": 1
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "description": "One timeout for every task.",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "description": "A timeout per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A timeout in milliseconds.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
             },
             "max_tokens": {
-              "type": "integer",
-              "description": "The reply limit for every task, in tokens; each task has its own generous limit when this is not set.",
-              "minimum": 1
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "A reply limit per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A reply limit in tokens.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
             },
             "extra_body": {
               "type": "object",
@@ -416,6 +487,7 @@
               "description": "The reasoning effort per task name: low, medium or high.",
               "additionalProperties": {
                 "type": "string",
+                "description": "One effort level.",
                 "enum": [
                   "low",
                   "medium",
@@ -462,14 +534,37 @@
               "pattern": "^SPEC_[A-Z0-9_]+$"
             },
             "timeout_ms": {
-              "type": "integer",
-              "description": "How long one model call may take, in milliseconds, before it is cut off.",
-              "minimum": 1
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "description": "One timeout for every task.",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "description": "A timeout per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A timeout in milliseconds.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
             },
             "max_tokens": {
-              "type": "integer",
-              "description": "The reply limit for every task, in tokens; each task has its own generous limit when this is not set.",
-              "minimum": 1
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "A reply limit per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A reply limit in tokens.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
             },
             "extra_body": {
               "type": "object",
@@ -488,6 +583,7 @@
               "description": "The reasoning effort per task name: low, medium or high.",
               "additionalProperties": {
                 "type": "string",
+                "description": "One effort level.",
                 "enum": [
                   "low",
                   "medium",

@@ -61,7 +61,7 @@ describe('every problem at once (FR-902)', () => {
     expect(validateConfig({ answer_mode: 'lead', human_name: 'A', max_model_calls: 5, max_cost_usd: 0.5, price_in_per_mtok: 0, price_out_per_mtok: 0, max_stack_rounds: 3, stack_concurrency: 1,
       evidence_roots: ['docs'], evidence_repos: ['acme/app@main', 'acme/other'], notify: [{ type: 'email', to: 'a@b.c', from: 'd@e.f', hostEnv: 'SPEC_H', portEnv: 'SPEC_P', userEnv: 'SPEC_U', passEnv: 'SPEC_PW' }],
       tracker: { kind: 'linear', team: 't', project: 'p', epic: 'ENG-1', epic_kind: 'project' }, dashboard: { port: 0, idle_minutes: 5, persist_token: true, public_origin: 'https://x.example', status_timeout_ms: 100, spec_roots: ['..'] },
-      model: { provider: 'openai-compatible', base_url: 'http://localhost:1/v1', name: 'n', api_key_env: 'SPEC_K', timeout_ms: 5, max_tokens: 100, extra_body: { top_p: 1 }, reasoning_param: 'openrouter', reasoning: { plan: 'high' } },
+      model: { provider: 'openai-compatible', base_url: 'http://localhost:1/v1', name: 'n', api_key_env: 'SPEC_K', timeout_ms: { plan: 5 }, max_tokens: { plan: 100 }, extra_body: { top_p: 1 }, reasoning_param: 'openrouter', reasoning: { plan: 'high' } },
       roles: { reviewer: { name: 'x', price_in_per_mtok: 1 } }, connectors: { linear: { client_id: 'abcd1234' }, github: { client_id: 'Iv1.abcd1234' } } })).toEqual([]);
   });
 
@@ -105,7 +105,7 @@ describe('a secret in the file (FR-904)', () => {
     }
   });
   it('does not refuse names that only point at a secret or count tokens', () => {
-    expect(validateConfig({ model: { api_key_env: 'SPEC_KEY', max_tokens: 4000 } })).toEqual([]);
+    expect(validateConfig({ model: { api_key_env: 'SPEC_KEY', max_tokens: { plan: 4000 } } })).toEqual([]);
   });
 });
 

@@ -8,6 +8,7 @@
 //                  and record. A gate never passes because the model was absent.
 import { readFileSync } from 'node:fs';
 import { Agent } from 'undici';
+import { ROLES, RoleRouter, roleBlock, roleEnvName } from '../config/roles.mjs';
 
 export const NO_MODEL_MESSAGE = 'skipped: no model configured';
 
@@ -369,35 +370,67 @@ for (const C of [AnthropicModel, OpenAICompatibleModel]) {
   };
 }
 
-// Picks the model. `config` is the parsed spec.config.json. Order: the fake
-// (tests), then config `model.provider: "openai-compatible"`, then
-// ANTHROPIC_API_KEY, then nothing (loud skip).
-export function resolveModel({ env = process.env, config = {}, readFile = (p) => readFileSync(p, 'utf8'), fetch: f } = {}) {
-  if (env.SPEC_FAKE_MODEL) return { model: new FakeModel(JSON.parse(readFile(env.SPEC_FAKE_MODEL))), note: null };
-  const mc = config.model || {};
+// Builds ONE model from a model block (`config.model`, or a role's block laid over it). The key guards live here and
+// are applied to every block separately (spec 009 FR-906): the SPEC_ prefix on the key variable, https or loopback only,
+// and hosts the user (not the repo file) trusted.
+function buildModel(mc, { env, f, name = null, baseUrlFromEnv = true, who = 'model', requireKey = false }) {
   const timeoutMs = mc.timeout_ms ?? null;
   if (mc.provider === 'openai-compatible') {
     // spec.config.json lives in the repo, so a PR can edit it. It may only name
     // a key in the SPEC_* namespace (never an arbitrary secret like AWS_*), and a
     // key is only ever sent over https or to this machine.
     if (mc.api_key_env && !/^SPEC_[A-Z0-9_]+$/.test(mc.api_key_env)) {
-      throw new Error(`model.api_key_env must name a SPEC_* variable (got "${mc.api_key_env}")`);
+      throw new Error(`${who}.api_key_env must name a SPEC_* variable (got "${mc.api_key_env}")`);
     }
-    const baseUrl = env.SPEC_BASE_URL || mc.base_url;
+    const envUrl = baseUrlFromEnv ? env.SPEC_BASE_URL : null;
+    const baseUrl = envUrl || mc.base_url;
     const apiKey = mc.api_key_env ? env[mc.api_key_env] || null : null;
+    if (requireKey && mc.api_key_env && !apiKey) throw new Error(`the key variable ${mc.api_key_env} is not set: export it, or remove ${who}.api_key_env`);
     if (apiKey && baseUrl) {
       const u = new URL(baseUrl);
       const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
       if (u.protocol !== 'https:' && !local) throw new Error('refusing to send an API key over plain http: use an https base_url');
       // The key only goes where the USER (env), not the repo file, said it may.
       const trusted = (env.SPEC_KEY_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
-      if (!env.SPEC_BASE_URL && !local && !trusted.includes(u.hostname.toLowerCase())) {
+      if (!envUrl && !local && !trusted.includes(u.hostname.toLowerCase())) {
         throw new Error(`refusing to send an API key to ${u.hostname}, which came from repo config: set SPEC_BASE_URL or list the host in SPEC_KEY_HOSTS`);
       }
     }
-    return { model: new OpenAICompatibleModel({ baseUrl, name: env.SPEC_MODEL || mc.name, apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens, extraBody: mc.extra_body, reasoningParam: mc.reasoning_param, reasoning: mc.reasoning }), note: null };
+    return new OpenAICompatibleModel({ baseUrl, name: name || mc.name, apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens, extraBody: mc.extra_body, reasoningParam: mc.reasoning_param, reasoning: mc.reasoning });
   }
-  if (mc.provider && mc.provider !== 'anthropic') throw new Error(`unknown model.provider "${mc.provider}": use anthropic or openai-compatible`);
-  if (env.ANTHROPIC_API_KEY) return { model: new AnthropicModel({ apiKey: env.ANTHROPIC_API_KEY, model: env.SPEC_MODEL || mc.name || undefined, fetch: f, timeoutMs, maxTokens: mc.max_tokens }), note: null };
-  return { model: null, note: NO_MODEL_MESSAGE };
+  if (mc.provider && mc.provider !== 'anthropic') throw new Error(`unknown ${who}.provider "${mc.provider}": use anthropic or openai-compatible`);
+  if (env.ANTHROPIC_API_KEY) return new AnthropicModel({ apiKey: env.ANTHROPIC_API_KEY, model: name || mc.name || undefined, fetch: f, timeoutMs, maxTokens: mc.max_tokens });
+  if (requireKey && mc.provider === 'anthropic') throw new Error(`${who} uses the anthropic provider but ANTHROPIC_API_KEY is not set: export it, or choose another provider`);
+  return null;
+}
+
+// Picks the model. `config` is the parsed spec.config.json. Order: the fake
+// (tests), then config `model.provider: "openai-compatible"`, then
+// ANTHROPIC_API_KEY (Fable unless a name is set: FR-910), then nothing (loud skip).
+// With a `roles` object (spec 009) each role gets its own model, built with the same guards; a role that cannot be
+// built is named with its fix and the other roles keep working (FR-912). Without `roles` this is exactly the single
+// model it always was (FR-909).
+export function resolveModel({ env = process.env, config = {}, readFile = (p) => readFileSync(p, 'utf8'), fetch: f } = {}) {
+  if (env.SPEC_FAKE_MODEL) return { model: new FakeModel(JSON.parse(readFile(env.SPEC_FAKE_MODEL))), note: null };
+  if (!config.roles || !Object.keys(config.roles).length) {
+    const m = buildModel(config.model || {}, { env, f, name: env.SPEC_MODEL || null });
+    return m ? { model: m, note: null } : { model: null, note: NO_MODEL_MESSAGE };
+  }
+  const models = {};
+  const failures = {};
+  const own = config.roles || {};
+  for (const role of ROLES) {
+    const block = roleBlock(config, role);
+    const name = env[roleEnvName(role)] || env.SPEC_MODEL || null;
+    try {
+      models[role] = buildModel(block, { env, f, name, baseUrlFromEnv: !(own[role] && own[role].base_url), who: `roles.${role}`, requireKey: true });
+    } catch (e) {
+      models[role] = null;
+      failures[role] = `role ${role}: ${e.message}. The other roles keep working.`;
+    }
+  }
+  let base = null;
+  try { base = buildModel(config.model || {}, { env, f, name: env.SPEC_MODEL || null }); } catch { base = null; }
+  if (!Object.values(models).some(Boolean) && !Object.keys(failures).length) return { model: null, note: NO_MODEL_MESSAGE };
+  return { model: new RoleRouter({ models, failures, base }), note: null, failures };
 }
