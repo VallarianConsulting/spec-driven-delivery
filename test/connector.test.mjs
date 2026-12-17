@@ -75,10 +75,13 @@ describe('stakes and cuts through the connector (spec 007 T-745, T-746)', () => 
   it('spec_stakes shows the level and, where the mode allows, sets it', async () => {
     await start('agent');
     expect(text(await call('spec_stakes'))).toMatch(/not answered yet/);
-    const r = await call('spec_stakes', { level: 'sensitive' });
+    const noWhy = await call('spec_stakes', { level: 'sensitive' });
+    expect(noWhy.isError).toBe(true); // an agent-set level must carry its reason
+    const r = await call('spec_stakes', { level: 'sensitive', reason: 'it stores customer payment details' });
     expect(r.isError).toBeFalsy();
     expect(text(r)).toMatch(/Stakes set to sensitive/);
     expect(stateOf().stakes).toBe('sensitive');
+    expect(stateOf().meta['f-stakes']).toMatchObject({ by: 'agent', rationale: 'it stores customer payment details' }); // recorded as the agent, never as a person
     expect(text(await call('spec_stakes'))).toMatch(/^stakes: sensitive/);
   });
 
@@ -96,9 +99,10 @@ describe('stakes and cuts through the connector (spec 007 T-745, T-746)', () => 
   it('spec_start takes an optional stakes level and records it (agent mode); human mode refuses it', async () => {
     writeFileSync(join(root, 'spec.config.json'), JSON.stringify({ answer_mode: 'agent' }));
     await reconnect();
-    const r = await call('spec_start', { idea: IDEA, stakes: 'internal' });
+    const r = await call('spec_start', { idea: IDEA, stakes: 'internal', reason: 'our own team tool, no outside users' });
     expect(r.isError).toBeFalsy();
     expect(stateOf().stakes).toBe('internal');
+    expect(stateOf().meta['f-stakes']).toMatchObject({ by: 'agent' });
     expect(text(r)).not.toMatch(/\[f-stakes\]/);
     const props = Object.keys((await client.listTools()).tools.find((t) => t.name === 'spec_start').inputSchema.properties);
     expect(props).toContain('stakes');

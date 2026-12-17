@@ -186,7 +186,7 @@ export async function main(argv, opts = {}) {
           if (forcedBy && !['agent', 'lead'].includes(answerMode)) { err(`the agent may not set stakes unless answer_mode is agent or lead (it is ${answerMode}): a human decides`); return 2; }
           const k = { internal: 'A', customer: 'B', sensitive: 'C' }[String(flags.stakes)];
           if (!k) { err(`unknown --stakes "${flags.stakes}": internal, customer or sensitive`); return 2; }
-          st0 = applyAnswer(st0, 'f-stakes', k, { by: 'human' });
+          st0 = applyAnswer(st0, 'f-stakes', k, { by: actor, rationale: flags.reason || null }); // who set it is recorded; an agent must give its reason
         }
         saveState(dir, st0);
         await redraw(dir, 'start'); // FR-713: the graph exists from the first message
@@ -430,7 +430,7 @@ export async function main(argv, opts = {}) {
         if (no) return refuse(dir, st, 'stakes', no);
         if (!STAKES.includes(rest[0])) { err(`usage: spec stakes <${STAKES.join('|')}> (got "${rest[0]}")`); return 2; }
         const base = st.askStakes || 'f-stakes' in st.answers ? st : { ...st, askStakes: true };
-        const next = applyAnswer(base, 'f-stakes', { internal: 'A', customer: 'B', sensitive: 'C' }[rest[0]], { by: 'human' });
+        const next = applyAnswer(base, 'f-stakes', { internal: 'A', customer: 'B', sensitive: 'C' }[rest[0]], { by: actor, rationale: flags.reason || null });
         saveState(dir, next);
         out(`Stakes set to ${rest[0]} (${STAKES_LABEL[rest[0]]}).`);
         await rerun(dir);
