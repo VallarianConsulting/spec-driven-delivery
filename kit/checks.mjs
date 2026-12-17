@@ -5,10 +5,12 @@
 // stack trace.
 import { readFileSync, existsSync, lstatSync, accessSync, constants as fsc } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { dirname, join, sep, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { jsonErrorAt } from '../src/config/load.mjs';
 import { escapes } from './guard.mjs';
+import { MANIFEST, readManifest } from './manifest.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const OWN_PACKAGE = JSON.parse(readFileSync(join(HERE, '..', 'package.json'), 'utf8'));
@@ -49,6 +51,24 @@ export const MESSAGES = {
     why: 'The install writes its files here.',
     fix: `Fix: make the folder writable (for example \`chmod u+w ${dir}\`) or run this command in a folder you own.`,
     risk: 'every write will fail',
+  }),
+  'manifest-none': () => ({
+    found: `There is no ${MANIFEST} in this folder: nothing records what an install wrote here.`,
+    why: 'Without the record, doctor cannot tell whether the kit files are still in place, and `spec uninstall` cannot tell your files from the installer\'s.',
+    fix: 'Fix: run the install command again (it keeps every file you changed and writes the record).',
+    risk: 'none',
+  }),
+  'manifest-bad': ({ found }) => ({
+    found,
+    why: 'The record is what doctor and `spec uninstall` work from.',
+    fix: 'Fix: move that file aside and run the install command again (it keeps every file you changed).',
+    risk: 'none',
+  }),
+  'file-missing': ({ path }) => ({
+    found: `${path} is missing: the install wrote it and it is no longer there.`,
+    why: 'The tool or its guide may point at it.',
+    fix: 'Fix: run the install command again (it writes the missing file and keeps every file you changed).',
+    risk: 'none',
   }),
   'package.json-missing': () => ({
     found: 'There is no package.json in this folder.',
@@ -189,4 +209,25 @@ export function npmFailure(stderr, stdout = '') {
     why: 'Nothing was changed: package.json is as you had it and no kit file was written.',
     fix: NPM_FIX[kind],
   };
+}
+
+/** FR-1212: the record, and for each file in it whether it is still there and still what was written. A file the team changed is theirs, and is not a problem. */
+export function checkManifest({ cwd }) {
+  const m = readManifest(cwd);
+  if (m === null) return [fail('manifest', 'manifest-none', {})];
+  if (m.error) return [fail('manifest', 'manifest-bad', { found: m.error + '.' })];
+  const results = [pass('manifest', `${MANIFEST} lists ${m.files.length} file${m.files.length === 1 ? '' : 's'} (installed version ${m.version})`)];
+  for (const f of m.files) {
+    const p = join(cwd, f.path);
+    if (!existsSync(p)) { results.push({ ...fail(`file ${f.path}`, 'file-missing', { path: f.path }) }); continue; }
+    let same = false;
+    try { same = createHash('sha256').update(readFileSync(p)).digest('hex') === f.sha256; } catch { /* unreadable: treat as changed */ }
+    results.push(pass(`file ${f.path}`, same ? 'present and unchanged' : 'changed since the install (it is yours now: an uninstall keeps it)'));
+  }
+  return results;
+}
+
+/** `spec doctor`: the seven checks, then the record. Reads only; offline (git and `npm --version` are local programs). */
+export async function runDoctor({ cwd, dests, ...rest }) {
+  return [...(await runChecks({ cwd, dests, ...rest })), ...checkManifest({ cwd })];
 }

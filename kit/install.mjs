@@ -17,6 +17,8 @@ export const USAGE = 'usage: spec-driven-delivery [install] [--dry-run] [--force
 // The two connect pages are carried with it because the guide sends the reader to them, and a page that is not in the repo is a dead pointer.
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CARRIED = ['docs/GUIDE.md', 'docs/CONNECT-LINEAR.md', 'docs/CONNECT-GITHUB.md'];
+/** Every file the install writes, relative to the repo, and the record of them: what the link check and doctor look at. */
+export const kitFiles = () => [...plannedFiles(carried()), MANIFEST];
 const carried = () => CARRIED.map((dest) => [dest, () => readFileSync(join(PACKAGE_ROOT, dest))]);
 export const SOURCE = 'github:VallarianConsulting/spec-driven-delivery';
 const FLAGS = ['--dry-run', '--force', '--skip-checks', '--help', '-h'];
@@ -29,7 +31,7 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   const force = args.includes('--force');
 
   // 1. Read-only checks (FR-1201): all of them run, all are reported, none writes.
-  const results = await runChecks({ cwd, dests: [...plannedFiles(carried()), MANIFEST], exec, nodeVersion, canWrite });
+  const results = await runChecks({ cwd, dests: kitFiles(), exec, nodeVersion, canWrite });
   for (const r of results) out(formatCheck(r));
   const failed = results.filter((r) => !r.ok);
   const dryRun = args.includes('--dry-run');

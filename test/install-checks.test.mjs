@@ -133,7 +133,7 @@ describe('npm, the folder, package.json, links and the config (spec 012 FR-1204)
 describe('every failure says what, why and the one fix, with no stack trace (spec 012 FR-1205)', () => {
   const SAMPLES = {
     node: { found: '18.1.0', needs: '>=20' }, git: {}, 'git-missing': {}, npm: {}, writable: { dir: '/some/dir' },
-    'package.json-missing': {}, 'package.json-invalid': { at: 'line 2, column 5' }, links: { file: 'docs/a.md', link: 'docs' }, config: { at: 'line 1, column 2: expected a value' },
+    'package.json-missing': {}, 'manifest-none': {}, 'manifest-bad': { found: '.spec-install.json is not valid JSON.' }, 'file-missing': { path: 'docs/a.md' }, 'package.json-invalid': { at: 'line 2, column 5' }, links: { file: 'docs/a.md', link: 'docs' }, config: { at: 'line 1, column 2: expected a value' },
   };
   // R: FR-1205
   it('has a sample for every message, so a new message cannot slip past this walk', () => {
