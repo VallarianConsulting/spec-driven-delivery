@@ -859,7 +859,7 @@ export async function main(argv, opts = {}) {
         const dir = dirOf();
         const { startDashboard } = await import('../dashboard/server.mjs');
         const { model: m } = model();
-        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs, rotateToken: argv.includes('--rotate-token'), onIdle: () => { out('Dashboard idle; exiting.'); exit(0); } });
+        const d = await startDashboard({ root, specDir: dir, as: flags.as || null, config: config(), env, model: m, notifyTransports, notifier, notifyWaitMs, rotateToken: argv.includes('--rotate-token'), notice: out, auth: opts.dashAuth || {}, onIdle: () => { out('Dashboard idle; exiting.'); exit(0); } });
         if (onServer) onServer(d);
         if (argv.includes('--rotate-token')) out('Dashboard token rotated: every old link and bookmark stops working.');
         out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);

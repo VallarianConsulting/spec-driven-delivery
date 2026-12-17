@@ -1,8 +1,9 @@
 // Spec 013 FR-1265..FR-1270: `spec auth`, the operator's controls. It is the ONLY way to change or read the access list, to end a session
 // by hand or to reset sign-in, and it is for a person at a terminal: an agent, and the MCP connector, are refused every verb of it.
 // Everything here works offline and needs no valid spec.config.json (src/discover/spec-cli.mjs lets this verb through the settings gate).
-import { realpathSync } from 'node:fs';
-import { stateDir, ensureDir, StateFileError } from './statefile.mjs';
+import { realpathSync, readdirSync, rmSync, lstatSync } from 'node:fs';
+import { join } from 'node:path';
+import { stateDir, ensureDir, StateFileError, JsonStateFile } from './statefile.mjs';
 import { AccessList, AccessError } from './access.mjs';
 import { Sessions } from './sessions.mjs';
 import { AuthLog } from './log.mjs';
@@ -74,7 +75,23 @@ export async function runAuth({ rest, root, env, loaded, forcedBy, byAgent, out,
       if (env.SPEC_DASHBOARD_PUBLIC_TOKEN === '1') out('WARNING: SPEC_DASHBOARD_PUBLIC_TOKEN=1 is set: the token opens the public address without a session. That is for a private network only.');
       return 0;
     }
-    if (sub === 'link' || sub === 'reset') return link ? link({ sub, arg, dir, access, sessions, log, cfg, out, err, now }) : (err(`spec auth ${sub}: not available here`), 1);
+    if (sub === 'reset') {
+      // FR-1267: offline, and it needs nothing to be valid: it deletes the three files whatever state they are in (a link is removed, never followed), with their locks and temp files.
+      const found = [];
+      for (const [name, key, one, many] of [['access.json', 'people', 'the access list', null], ['sessions.json', 'sessions', 'session', 'sessions'], ['links.json', 'links', 'pending link', 'pending links']]) {
+        let there = false; try { lstatSync(join(dir, name)); there = true; } catch { /* none */ }
+        if (!there) continue;
+        let n = null; try { const v = new JsonStateFile(join(dir, name), { empty: () => ({}), uid }).read()[key]; n = Array.isArray(v) ? v.length : 0; } catch { n = null; }
+        found.push(many === null ? one : n === null ? `a damaged ${name.replace('.json', '')} file` : `${n} ${n === 1 ? one : many}`);
+      }
+      for (const f of readdirSync(dir)) if (/^(access|sessions|links)\.json(\.lock|\.[^/]*\.tmp)?$/.test(f)) rmSync(join(dir, f), { recursive: true, force: true });
+      log.append('reset', '', { os: true });
+      const list = found.length ? found.length === 1 ? found[0] : `${found.slice(0, -1).join(', ')} and ${found[found.length - 1]}` : '';
+      out(found.length ? `Deleted ${list} on this machine.` : 'Nothing to delete: there was no access list, no session and no pending link.');
+      out('Nobody can sign in now. Add the first person with: spec auth allow <github-login>');
+      return 0;
+    }
+    if (sub === 'link') return link ? link({ sub, arg, dir, access, sessions, log, cfg, out, err, now }) : (err('spec auth link: not available here'), 1);
     return 2;
   } catch (e) {
     if (e instanceof AccessError || e instanceof StateFileError) { err(`spec auth ${sub || ''}: ${e.message}`.replace('  ', ' ')); return e.exit || 2; }

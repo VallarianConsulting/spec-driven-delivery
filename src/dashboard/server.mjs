@@ -107,6 +107,12 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   const weakerToken = !!pub && env.SPEC_DASHBOARD_PUBLIC_TOKEN === '1';
   // Spec 013 FR-1250/FR-1252: with a public origin (and not the weaker mode) a public request needs a session; with none, there is no door at all.
   const door = pub && !weakerToken ? createDoor({ publicDir: PUBLIC, pub, realRoot, env, config, notice, ...authOpts }) : null;
+  // Spec 013 FR-1273, FR-1272: at start, say how to add the first person, or which sign-in file is damaged and the fix.
+  if (door) {
+    const problem = door.stateProblem();
+    if (problem) notice(`Sign-in is closed to public requests: ${problem.message}`);
+    else if (door.access.isEmpty()) notice('Nobody can sign in yet: the access list is empty. Add the first person with: spec auth allow <github-login>');
+  }
   const hostsOk = (p) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub ? [pub.host] : [])];
   let boundPort = 0;
   const originsOk = () => [`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`, ...(pub ? [pub.origin] : [])];

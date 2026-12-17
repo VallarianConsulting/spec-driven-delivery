@@ -24,7 +24,7 @@
 ## Lane D: the operator
 
 - [x] T-1259 (FR-1265, FR-1266, FR-1269, FR-1270) the `spec auth` verb: allow, remove, list, sessions, revoke, status, the log line for each, and the refusal to an agent and through the connector: src/discover/spec-cli.mjs, src/auth/log.mjs; test/auth-cli.test.mjs, red first.
-- [ ] T-1260 (FR-1267, FR-1273) `spec auth reset` offline, a local request that still gets in with broken settings, no network and an empty list, and the empty-list start message: src/discover/spec-cli.mjs, src/dashboard/server.mjs; test/auth-operator.test.mjs, red first.
+- [x] T-1260 (FR-1267, FR-1273) `spec auth reset` offline, a local request that still gets in with broken settings, no network and an empty list, and the empty-list start message: src/discover/spec-cli.mjs, src/dashboard/server.mjs; test/auth-operator.test.mjs, red first.
 - [ ] T-1261 (FR-1268) the operator link: 15 minutes, single use, stored as a hash, GET shows and POST signs in, a fetch does not use it up, and the session is marked as made by link: src/auth/link.mjs, src/dashboard/server.mjs, src/discover/spec-cli.mjs; test/auth-link.test.mjs, red first.
 - [ ] T-1262 (FR-1271) the stricter-only rule: no setting weakens the door, and `SPEC_DASHBOARD_PUBLIC_TOKEN=1` is the one weaker mode, with its start warning and log line: src/dashboard/server.mjs, src/auth/log.mjs; test/auth-weaker-mode.test.mjs, red first.
 
