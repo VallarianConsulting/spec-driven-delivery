@@ -19,7 +19,7 @@ export const STAKES_QUESTION = {
 
 // What each level asks of the security and outage rounds. Handed to the model and shown to the person.
 export const STAKES_RULES = {
-  internal: 'Internal tool. Basic hygiene only: keys are referenced by vault name and never written into files; nothing unapproved is published; no private data in logs; nothing may make an operator unable to get back in. Do NOT propose mutual TLS, signed manifests, undeletable or immutable backups, or an audit trail.',
+  internal: 'Internal tool. Basic hygiene only: keys are referenced by vault name and never written into files; nothing unapproved is published; no private data in logs; nothing may make an operator unable to get back in. Do NOT propose mutual TLS, signed manifests, undeletable or immutable backups, or an audit trail. Outage questions stay small: only "what happens when it is down, and how do we get back in"; no RTO/RPO, SLA, high availability, multi-region or formal disaster-recovery questions.',
   customer: 'Customer-facing. Hygiene, plus: authentication, rate limits, backups with a restore test, and monitoring. Do NOT propose anything an operator could not undo.',
   sensitive: 'Money, health or personal data. Hygiene and customer-facing controls, plus: an audit trail, encryption at rest, least privilege, and data retention rules. Do NOT propose anything an operator could not undo.',
 };
@@ -51,6 +51,8 @@ const RULES = [
   { rule: 'deny-all-firewall', why: 'a deny-all firewall on a shared machine can cut the operator off from it',
     re: /((deny[\s-]all|default[\s-]deny(\s+all)?|block all (inbound|incoming)|drop all (inbound|incoming)|close all ports)[^.\n]{0,60}(firewall|iptables|ufw|nftables|security group|host|machine|server)|(firewall|iptables|ufw|nftables|security group)[^.\n]{0,60}(deny[\s-]all|default[\s-]deny(\s+all)?|block all (inbound|incoming)|drop all (inbound|incoming)|close all ports))/i },
 ];
+// FR-771: an internal tool is not asked bank-grade outage questions. Dropped (not made optional) unless the person asked.
+const INTERNAL_OUTAGE_OVERKILL = /\b(?:(rto|rpo|recovery (time|point) (objective|target)s?|slas?|service[\s-]level (agreement|objective)s?|slos?|high[\s-]availability|ha (cluster|setup|deployment)|multi[\s-]?(region|az|zone|site)|active[\s-](active|passive)|(formal |full )?disaster[\s-]recovery|failover (region|site|cluster)|\bdr (plan|site|drill|runbook)|degraded[\s-]mode (replay|operation)|five nines)\b|99\.9+\s*%)/i;
 const INTERNAL_OVERKILL = /\b(mutual[\s-]tls|m-?tls|signed (release )?manifests?|manifests?[^.\n]{0,40}\b(signed|signing|signature)|(signed|signing)[^.\n]{0,20}manifests?|manifest[\s-]sign\w*|sign(?:ing)? (the )?(release )?manifests?)\b/i;
 
 // The text the person actually wrote: the idea and their own answers, never the review or stack follow-ups
@@ -73,6 +75,9 @@ export function screenProposal(state, ...texts) {
   const asked = personText(state);
   for (const r of RULES) {
     if (r.re.test(text) && !r.re.test(asked)) return { verdict: 'refuse', rule: r.rule, why: `Refused: ${r.why}. Nobody asked for it, and a review round may not add anything an operator cannot undo.` };
+  }
+  if (effectiveStakes(state) === 'internal' && INTERNAL_OUTAGE_OVERKILL.test(text) && !INTERNAL_OUTAGE_OVERKILL.test(asked)) {
+    return { verdict: 'refuse', rule: 'internal-outage-overkill', why: 'Dropped: recovery targets, SLAs and multi-region setups are more than a tool only our own team uses needs. The question that stays is what happens when it is down and how we get back in.' };
   }
   if (effectiveStakes(state) === 'internal' && INTERNAL_OVERKILL.test(text) && !INTERNAL_OVERKILL.test(asked)) {
     return { verdict: 'optional', rule: 'internal-overkill', why: 'Optional only: mutual TLS and signed manifests are more than a tool only our own team uses needs.' };

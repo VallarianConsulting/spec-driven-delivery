@@ -30,3 +30,10 @@
 - [x] T-752 (FR-764) graph cards with kind label, open count and in/out, and the contract sheet with the kind picker: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
 - [x] T-753 (FR-776) reviews, the run-a-review sheet, cuts to accept or reject, Done, downloads and tickets on Wrap-up: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
 - [x] T-754 (FR-764) the 390px layout test now expects the phone page instead of stacked desktop columns: test/spec-dashboard-ui.test.mjs.
+
+# Tasks: stack challenge stakes and option guard
+
+- [x] T-760 (FR-770, FR-771) the stack challenge reads the stakes level through lane B's helper; on an internal spec RTO/RPO, SLA, HA, multi-region and formal DR questions are dropped and recorded as cuts, and the outage question shrinks to "down, and how do we get back in": src/discover/stakes.mjs, src/discover/model.mjs; test/stack-stakes-options.test.mjs, red first.
+- [x] T-761 (FR-772) stack proposals go through the same never-lock-out screen (Object Lock and the rest) with a customer-facing control: src/discover/stack.mjs; test/stack-stakes-options.test.mjs, red first.
+- [x] T-762 (FR-774) the 12-word verbatim guard applies to question options, and the fallback option A no longer quotes the idea: src/discover/v2.mjs, src/discover/ai-question.mjs; test/stack-stakes-options.test.mjs, red first.
+- [x] T-763 (FR-774) one retry when the model returns no usable options, counted in the model-call budget: src/discover/v2.mjs; test/stack-stakes-options.test.mjs, red first.
