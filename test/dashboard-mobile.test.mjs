@@ -32,6 +32,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await d?.close(); });
 
 const post = async (path, body) => (await req(d.port, { method: 'POST', path, headers: authed(d), body })).json();
+const mode = async (m) => { await tab('graph'); await page.click(`#mroot [data-testid="seg-${m}"]`); await page.waitForSelector(m === 'list' ? '#mroot [data-testid^="lane-"]' : '#mroot [data-testid="graph-diagram"]'); };
 const tab = async (id) => { await page.click(`#mroot [data-testid="tab-${id}"]`); await page.waitForSelector(`#mroot main[data-testid="${id}-main"]`); };
 
 describe('phone layout at 390x844', () => {
@@ -67,7 +68,7 @@ describe('phone layout at 390x844', () => {
 
   // R: FR-764
   it('Graph groups boxes into stages derived from the links, one card per box with in/out, kind and open count', async () => {
-    await tab('graph');
+    await mode('list');
     const lanes = await page.$$eval('#mroot [data-testid^="lane-"]', (ls) => ls.map((l) => [...l.querySelectorAll('[data-id]')].map((n) => n.dataset.id)));
     expect(lanes).toEqual(stagesOf(COMPONENTS, EDGES).map((s) => s.ids));
     expect(lanes.length).toBeGreaterThan(3);
@@ -81,6 +82,7 @@ describe('phone layout at 390x844', () => {
 
   // R: FR-764
   it('tapping a card opens its contract card as a bottom sheet, with the kind picker', async () => {
+    await mode('list');
     expect(await page.$('#mroot [data-testid="contract-sheet"]')).toBeNull();
     await page.tap('#mroot [data-testid="node-queue"]');
     await page.waitForSelector('#mroot [data-testid="contract-sheet"]');
@@ -100,9 +102,135 @@ describe('phone layout at 390x844', () => {
     expect(await page.$('#mroot [data-testid="contract-sheet"]')).toBeNull();
   });
 
+  // R: FR-764 (T-755..T-758) the Graph tab opens on the same architecture picture the desktop draws, with a Diagram | List switch
+  it('Graph opens on Diagram by default: the same boxes and links as the view, each with its kind and open-question badge', async () => {
+    const fresh = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
+    await fresh.goto(d.url);
+    await fresh.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await fresh.click('#mroot [data-testid="tab-graph"]');
+    await fresh.waitForSelector('#mroot [data-testid="graph-diagram"]');
+    expect(await fresh.$eval('#mroot [data-testid="seg-diagram"]', (a) => a.getAttribute('aria-pressed'))).toBe('true');
+    expect(await fresh.$eval('#mroot [data-testid="seg-list"]', (a) => a.getAttribute('aria-pressed'))).toBe('false');
+    expect(await fresh.$$('#mroot [data-testid^="lane-"]')).toHaveLength(0);
+    const v = (await req(d.port, { path: '/api/view', headers: authed(d) })).json();
+    expect(await fresh.$$eval('#mroot [data-testid="graph-diagram"] [data-card]', (cs) => cs.map((c) => c.dataset.card).sort())).toEqual(v.arch.components.map((c) => c.id).sort());
+    expect(await fresh.$$eval('#mroot [data-testid="graph-diagram"] svg[data-edge]', (e) => e.length)).toBe(EDGES.length);
+    for (const c of v.arch.components) {
+      const t = await fresh.$eval(`#mroot [data-testid="graph-diagram"] [data-card="${c.id}"]`, (e) => ({ kind: e.querySelector('[data-role="kind-label"]')?.textContent, open: e.querySelector('[data-role="open-count"]')?.textContent }));
+      expect(t.kind).toBe(c.kindLabel || c.kind);
+      expect(t.open).toBe(String(c.open || 0));
+    }
+    await fresh.close();
+  });
+
+  // R: FR-764
+  it('Diagram fits the phone width on open, scrolls nothing sideways, and keeps every box inside its own frame', async () => {
+    await mode('diagram');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth)).toBe(true);
+    const r = await page.evaluate(() => {
+      const f = document.querySelector('#mroot [data-testid="diagram-frame"]').getBoundingClientRect();
+      const cs = [...document.querySelectorAll('#mroot [data-testid="graph-diagram"] [data-card]')].map((c) => c.getBoundingClientRect());
+      return { f: { l: f.left, r: f.right, t: f.top, b: f.bottom }, inside: cs.every((c) => c.left >= f.left - 1 && c.right <= f.right + 1 && c.top >= f.top - 1 && c.bottom <= f.bottom + 1), vp: document.querySelector('#mroot [data-testid="diagram-frame"]').dataset };
+    });
+    expect(r.f.l).toBeGreaterThanOrEqual(0);
+    expect(r.f.r).toBeLessThanOrEqual(390);
+    expect(r.inside).toBe(true);
+    expect(Number(r.vp.scale)).toBeGreaterThan(0);
+    expect(Number(r.vp.scale)).toBeLessThanOrEqual(1);
+  });
+
+  // R: FR-764
+  it('every box has a tap target of at least 44px at the default fit, and the Fit and zoom buttons are 44px', async () => {
+    await mode('diagram');
+    const small = await page.$$eval('#mroot [data-testid="graph-diagram"] [data-card]', (cs) => cs.map((c) => { const r = (c.querySelector('[data-role="hit"]') || c).getBoundingClientRect(); return { id: c.dataset.card, w: r.width, h: r.height }; }).filter((x) => x.h < 43.5 || x.w < 43.5));
+    expect(small).toEqual([]);
+    const btns = await page.$$eval('#mroot [data-testid="diagram-fit"], #mroot [data-testid="diagram-zoom-in"], #mroot [data-testid="diagram-zoom-out"]', (bs) => bs.map((b) => b.getBoundingClientRect().height));
+    expect(btns).toHaveLength(3);
+    for (const h of btns) expect(h).toBeGreaterThanOrEqual(43.5);
+  });
+
+  // R: FR-764
+  it('tapping a box in the diagram opens the contract-card bottom sheet', async () => {
+    await mode('diagram');
+    expect(await page.$('#mroot [data-testid="contract-sheet"]')).toBeNull();
+    await page.tap('#mroot [data-card="queue"]');
+    await page.waitForSelector('#mroot [data-testid="contract-sheet"]');
+    expect(await page.$eval('#mroot [data-testid="contract-sheet"]', (s) => s.dataset.piece)).toBe('queue');
+    expect(await page.$eval('#mroot [data-testid="contract-sheet"]', (s) => s.textContent)).toContain('Holds every job until the voice step is free.');
+    await page.click('#mroot [data-testid="sheet-close"]');
+    expect(await page.$('#mroot [data-testid="contract-sheet"]')).toBeNull();
+  });
+
+  // R: FR-764
+  it('pinch zooms, drag pans without opening a sheet, a tap still works afterwards, and Fit resets', async () => {
+    await mode('diagram');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const st = () => page.$eval('#mroot [data-testid="diagram-frame"]', (f) => ({ s: Number(f.dataset.scale), x: Number(f.dataset.tx), y: Number(f.dataset.ty) }));
+    const fr = await page.$eval('#mroot [data-testid="diagram-frame"]', (f) => { const r = f.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; });
+    const s0 = await st();
+    // pinch out
+    await touch('touchStart', [[fr.cx - 30, fr.cy], [fr.cx + 30, fr.cy]]);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [[fr.cx - 30 - i * 15, fr.cy], [fr.cx + 30 + i * 15, fr.cy]]);
+    await touch('touchEnd', []);
+    const s1 = await st();
+    expect(s1.s).toBeGreaterThan(s0.s * 1.5);
+    // boxes are bigger now, so the text is bigger on screen
+    expect(await page.$eval('#mroot [data-card="queue"]', (c) => c.getBoundingClientRect().width)).toBeGreaterThan(200);
+    // drag pans and never counts as a tap
+    await touch('touchStart', [[fr.cx, fr.cy]]);
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [[fr.cx - i * 10, fr.cy - i * 14]]);
+    await touch('touchEnd', []);
+    const s2 = await st();
+    expect(s2.s).toBeCloseTo(s1.s, 5);
+    expect(Math.abs(s2.x - s1.x) + Math.abs(s2.y - s1.y)).toBeGreaterThan(40);
+    expect(await page.$('#mroot [data-testid="contract-sheet"]')).toBeNull();
+    // a drag that starts on a box does not open it either
+    const q = await page.$eval('#mroot [data-card="queue"]', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await touch('touchStart', [[q.x, q.y]]);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', [[q.x + i * 8, q.y]]);
+    await touch('touchEnd', []);
+    expect(await page.$('#mroot [data-testid="contract-sheet"]')).toBeNull();
+    // a tap on whichever box is visible now still opens its sheet
+    const vis = await page.evaluate(() => { const f = document.querySelector('#mroot [data-testid="diagram-frame"]').getBoundingClientRect(); const c = [...document.querySelectorAll('#mroot [data-card]')].map((e) => ({ id: e.dataset.card, r: e.getBoundingClientRect() })).find((x) => { const cx = x.r.left + x.r.width / 2; const cy = x.r.top + x.r.height / 2; return cx > f.left + 10 && cx < f.right - 10 && cy > f.top + 10 && cy < f.bottom - 10; }); return c ? { id: c.id, x: c.r.left + c.r.width / 2, y: c.r.top + c.r.height / 2 } : null; });
+    expect(vis).not.toBeNull();
+    await page.touchscreen.tap(vis.x, vis.y);
+    await page.waitForSelector('#mroot [data-testid="contract-sheet"]');
+    expect(await page.$eval('#mroot [data-testid="contract-sheet"]', (s) => s.dataset.piece)).toBe(vis.id);
+    await page.click('#mroot [data-testid="sheet-close"]');
+    // the zoom survived the sheet opening and closing
+    expect((await st()).s).toBeCloseTo(s1.s, 5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.click('#mroot [data-testid="diagram-fit"]');
+    const s3 = await st();
+    expect(s3.s).toBeCloseTo(s0.s, 5);
+    expect(s3.x).toBeCloseTo(s0.x, 3);
+    expect(s3.y).toBeCloseTo(s0.y, 3);
+    await page.click('#mroot [data-testid="diagram-zoom-in"]');
+    expect((await st()).s).toBeGreaterThan(s0.s);
+  });
+
+  // R: FR-764
+  it('the switch to List shows the stages, is remembered across a reload, and switching back shows the diagram', async () => {
+    await mode('list');
+    expect(await page.$$('#mroot [data-testid^="lane-"]')).not.toHaveLength(0);
+    expect(await page.$('#mroot [data-testid="graph-diagram"]')).toBeNull();
+    expect(await page.$eval('#mroot [data-testid="seg-list"]', (a) => a.getAttribute('aria-pressed'))).toBe('true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.reload();
+    await page.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await tab('graph');
+    expect(await page.$$('#mroot [data-testid^="lane-"]')).not.toHaveLength(0);
+    await mode('diagram');
+    await page.reload();
+    await page.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await tab('graph');
+    await page.waitForSelector('#mroot [data-testid="graph-diagram"]');
+  });
+
   // R: FR-764
   it('the last graph card is not covered by the tab bar', async () => {
-    await tab('graph');
+    await mode('list');
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const { card, nav } = await page.evaluate(() => { const cs = [...document.querySelectorAll('#mroot [data-id]')]; return { card: cs[cs.length - 1].getBoundingClientRect().bottom, nav: document.querySelector('#mroot nav.tabs').getBoundingClientRect().top }; });
     expect(card).toBeLessThanOrEqual(nav);
