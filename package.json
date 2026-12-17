@@ -43,6 +43,9 @@
     "src",
     "kit",
     "scripts/trace",
+    "docs/GUIDE.md",
+    "docs/CONNECT-LINEAR.md",
+    "docs/CONNECT-GITHUB.md",
     "docs/SIGN-IN.md"
   ]
 }

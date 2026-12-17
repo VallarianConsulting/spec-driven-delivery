@@ -52,6 +52,12 @@ export const MESSAGES = {
     fix: `Fix: make the folder writable (for example \`chmod u+w ${dir}\`) or run this command in a folder you own.`,
     risk: 'every write will fail',
   }),
+  'package-incomplete': ({ file }) => ({
+    found: `This copy of the tool is missing ${file}.`,
+    why: 'The install copies that file into your project, and a copy with a file missing is a damaged download.',
+    fix: 'Fix: run the install command again to fetch a fresh copy.',
+    risk: 'none',
+  }),
   'manifest-none': () => ({
     found: `There is no ${MANIFEST} in this folder: nothing records what an install wrote here.`,
     why: 'Without the record, doctor cannot tell whether the kit files are still in place, and `spec uninstall` cannot tell your files from the installer\'s.',

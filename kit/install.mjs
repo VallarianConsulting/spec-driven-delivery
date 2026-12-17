@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { pathToFileURL } from 'node:url';
 import { init, plan, plannedFiles } from './init.mjs';
 import { MANIFEST, readManifest, buildManifest, writeManifest } from './manifest.mjs';
-import { runChecks, formatCheck, defaultExec, npmFailure, npmCommand, OWN_PACKAGE } from './checks.mjs';
+import { runChecks, formatCheck, formatFailure, defaultExec, npmFailure, npmCommand, OWN_PACKAGE, MESSAGES } from './checks.mjs';
 
 export const USAGE = 'usage: spec-driven-delivery [install] [--dry-run] [--force] [--skip-checks]';
 // Fixed in code (FR-1207): the one network call is npm's, for this source. Switched to the package name when it is published.
@@ -30,6 +30,10 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   const unknown = args.filter((a) => !FLAGS.includes(a));
   if (unknown.length) { err(`unknown argument "${unknown[0]}": it is not one this command takes.\n${USAGE}`); return 2; }
   const force = args.includes('--force');
+
+  // The guide and the pages it points to come out of this very package (FR-1211). A copy that lacks one is damaged: say so, write nothing.
+  const lacking = CARRIED.filter((f) => !existsSync(join(PACKAGE_ROOT, f)));
+  if (lacking.length) { err(formatFailure({ id: 'package', ...MESSAGES['package-incomplete']({ file: lacking[0] }) })); return 2; }
 
   // 1. Read-only checks (FR-1201): all of them run, all are reported, none writes.
   const results = await runChecks({ cwd, dests: kitFiles(), exec, nodeVersion, canWrite });
