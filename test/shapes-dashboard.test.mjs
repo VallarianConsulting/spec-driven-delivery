@@ -38,11 +38,11 @@ describe('kind and open count on each box (FR-764)', () => {
 
   // R: FR-764
   it('draws each kind as its own svg outline and the open count on the box (FR-764, Eric 2026-12-17: shapes, not kind labels)', async () => {
-    expect(await page.$eval('[data-card="triage"] svg[data-role="shape"]', (e) => e.dataset.kind)).toBe('agent');
-    expect(await page.$eval('[data-card="db"] svg[data-role="shape"]', (e) => e.dataset.kind)).toBe('database');
+    expect(await page.$eval('[data-card="triage"] svg[data-role="shape"]', (e) => e.dataset.family)).toBe('circle');
+    expect(await page.$eval('[data-card="db"] svg[data-role="shape"]', (e) => e.dataset.family)).toBe('hexagon');
     expect(await count('triage')).toBe('1');
     expect(await count('db')).toBe('6');
-    const outline = (id) => page.$eval(`[data-card="${id}"] svg`, (e) => [...e.children].map((c) => c.tagName + (c.getAttribute('d') || '')).join('|'));
+    const outline = (id) => page.$eval(`[data-card="${id}"] svg`, (e) => [...e.children].map((c) => c.tagName).join('|'));
     expect(await outline('triage')).not.toBe(await outline('db'));
     expect(await page.$eval('[data-card="triage"]', (e) => e.dataset.shape)).toBe('leaf');
   });

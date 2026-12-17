@@ -5,7 +5,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 const elk = new ELK();
 export const CARD_W = 200;
 export const CARD_W_EXTERNAL = 128; // outside services are the narrow dashed side cards of the mock
-export const CARD_H = 56;
+export const CARD_H = 84;
 const MARGIN = 24;
 
 export async function layoutDiagram({ components = [], edges = [] }) {

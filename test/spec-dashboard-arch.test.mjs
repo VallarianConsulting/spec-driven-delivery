@@ -121,7 +121,7 @@ describe('stack.json and layout', () => {
     const by = Object.fromEntries(L.nodes.map((n) => [n.id, n]));
     expect(by.queue.y).toBeGreaterThan(by.intake.y);
     expect(by.voice.y).toBeGreaterThan(by.queue.y);
-    for (const n of L.nodes) { expect(n.w).toBeGreaterThan(0); expect(n.h).toBe(56); }
+    for (const n of L.nodes) { expect(n.w).toBeGreaterThan(0); expect(n.h).toBe(84); }
     expect(L.edges).toHaveLength(2);
     expect(L.edges[0].points.length).toBeGreaterThanOrEqual(2);
     expect(L.width).toBeGreaterThan(0);

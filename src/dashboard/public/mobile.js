@@ -394,7 +394,8 @@
       h('div', 'dtools', null,
         tool('diagram-zoom-out', '', '−', 'Zoom out', () => zoomAt(...centre(), state.dz.s / 1.4)),
         tool('diagram-fit', 'fit', 'Fit', 'Fit the whole diagram', () => { state.dz = { ...fitOf(), key }; apply(); }),
-        tool('diagram-zoom-in', '', '+', 'Zoom in', () => zoomAt(...centre(), state.dz.s * 1.4))));
+        tool('diagram-zoom-in', '', '+', 'Zoom in', () => zoomAt(...centre(), state.dz.s * 1.4))),
+      sd.buildLegend());
   }
 
   function sheet(v) {
