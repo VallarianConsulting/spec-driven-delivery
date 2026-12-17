@@ -17,6 +17,7 @@ export async function startGitHub(opts = {}) {
       'acme/secret': { private: true, default_branch: 'main', refs: { main: 'd'.repeat(40) }, commits: { ['d'.repeat(40)]: {} }, pulls: [] },
       'acme/other': { private: false, default_branch: 'main', refs: { main: 'e'.repeat(40) }, commits: { ['e'.repeat(40)]: {} }, pulls: [] },
     },
+    interval: opts.interval ?? 5, // the polling interval the stand-in tells the sign-in, in seconds
     devices: new Map(), tokens: new Map(), refreshes: new Map(),
     accessHours: opts.accessHours ?? 8,
     requests: [], deviceCalls: [], tokenCalls: [],
@@ -46,8 +47,8 @@ export async function startGitHub(opts = {}) {
         if (f.client_secret) S.sawSecret = true;
         if (!S.deviceFlowEnabled) return json(res, 200, { error: 'device_flow_disabled', error_description: 'Device flow must be explicitly enabled for this App.' });
         const device_code = rnd('dev'); const user_code = 'WDJB-MJHT';
-        S.devices.set(device_code, { user_code, approved: false, denied: false, user: 'octo', polls: 0, lastPoll: 0, interval: 5 });
-        return json(res, 200, { device_code, user_code, verification_uri: `${S.url}/login/device`, expires_in: 900, interval: 5 });
+        S.devices.set(device_code, { user_code, approved: false, denied: false, user: 'octo', polls: 0, lastPoll: 0, interval: S.interval });
+        return json(res, 200, { device_code, user_code, verification_uri: `${S.url}/login/device`, expires_in: 900, interval: S.interval });
       }
       if (url.pathname === '/login/oauth/access_token' && req.method === 'POST') {
         const f = await readForm(req); S.tokenCalls.push({ ...f });

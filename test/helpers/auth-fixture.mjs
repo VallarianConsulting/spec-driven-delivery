@@ -8,34 +8,40 @@ import { startGitHub } from './github-standin.mjs';
 import { makeRepo, req } from './dash-fixture.mjs';
 import { stateDir } from '../../src/auth/statefile.mjs';
 import { JsonStateFile } from '../../src/auth/statefile.mjs';
+import { startTlsProxy } from './https-proxy.mjs';
 
 export const PUB = 'https://box.tailnet.ts.net:8448';
 export const PUB_HOST = 'box.tailnet.ts.net:8448';
 
 /** Everything one sign-in test needs. `close()` stops what was started and removes the folders. */
-export async function startAuth({ config = {}, env = {}, as = 'Operator', github = true, now, notice, model = null, authExtra = null } = {}) {
+export async function startAuth({ config = {}, env = {}, as = 'Operator', github = true, now, notice, model = null, authExtra = null, tls = false, realClock = false, githubInterval } = {}) {
   const repo = makeRepo();
   const state = mkdtempSync(join(tmpdir(), 'auth-state-'));
-  const G = github ? await startGitHub() : null;
+  const G = github ? await startGitHub(githubInterval ? { interval: githubInterval } : {}) : null;
+  // `tls`: a real https front on a loopback port, and the public origin is its address (a browser can then really visit it)
+  const proxy = tls ? await startTlsProxy() : null;
+  const origin = proxy ? proxy.origin : PUB;
+  const originHost = proxy ? proxy.hostHeader : PUB_HOST;
   const fullEnv = { XDG_STATE_HOME: state, ...env };
   const clock = { t: Date.parse('2026-12-17T12:00:00Z') };
   const notices = [];
   const boot = () => startDashboard({
     root: repo.root, specDir: repo.dir, as, env: fullEnv, model,
-    config: { human_name: undefined, ...config, dashboard: { public_origin: PUB, ...(config.dashboard || {}) } },
-    auth: { fetch: globalThis.fetch, endpoints: G ? G.endpoints : undefined, now: now || (() => clock.t), ...(authExtra || {}) },
+    config: { human_name: undefined, ...config, dashboard: { public_origin: origin, ...(config.dashboard || {}) } },
+    auth: { fetch: globalThis.fetch, endpoints: G ? G.endpoints : undefined, now: now || (realClock ? () => Date.now() : () => clock.t), ...(authExtra || {}) },
     notice: notice || ((s) => notices.push(s)),
   });
   const d0 = await boot();
+  if (proxy) proxy.target(d0.port);
   const dir = stateDir(repo.root, fullEnv);
   if (G) { G.users.ada = { id: 10, login: 'ada', name: 'Ada Lovelace' }; G.users.bob = { id: 11, login: 'bob', name: null }; G.users.mallory = { id: 12, login: 'mallory', name: 'Mal' }; }
   const cookieOf = (res) => { const raw = res.headers['set-cookie']; const c = Array.isArray(raw) ? raw : raw ? [raw] : []; return c.find((x) => x.startsWith('__Host-spec_session=')) || null; };
   const api = {
-    d: d0, G, repo, state, dir, clock, notices, env: fullEnv,
+    d: d0, G, proxy, PUB: origin, PUB_HOST: originHost, repo, state, dir, clock, notices, env: fullEnv,
     /** A request as the public address, optionally with a session cookie value. */
-    pub: (path, { method = 'GET', session, headers = {}, body = null, origin = PUB } = {}) => req(api.d.port, {
+    pub: (path, { method = 'GET', session, headers = {}, body = null, origin: org = origin } = {}) => req(api.d.port, {
       method, path, body,
-      headers: { host: PUB_HOST, ...(method !== 'GET' ? { ...(origin === null ? {} : { origin }), 'content-type': 'application/json' } : {}), ...(session ? { cookie: `__Host-spec_session=${session}` } : {}), ...headers },
+      headers: { host: originHost, ...(method !== 'GET' ? { ...(org === null ? {} : { origin: org }), 'content-type': 'application/json' } : {}), ...(session ? { cookie: `__Host-spec_session=${session}` } : {}), ...headers },
     }),
     /** A request as the local address, with the token. */
     local: (path, { method = 'GET', headers = {}, body = null, token = true } = {}) => req(api.d.port, {
@@ -56,8 +62,8 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
     files: () => (existsSync(dir) ? readdirSync(dir).sort() : []),
     text: (name) => readFileSync(join(dir, name), 'utf8'),
     /** Stop the dashboard and start it again on the same repo and state folder: what a restart is. */
-    restart: async () => { await api.d.close(); api.d = await boot(); return api.d; },
-    close: async () => { await api.d.close(); if (G) await G.close(); rmSync(repo.root, { recursive: true, force: true }); rmSync(state, { recursive: true, force: true }); },
+    restart: async () => { await api.d.close(); api.d = await boot(); if (proxy) proxy.target(api.d.port); return api.d; },
+    close: async () => { await api.d.close(); if (proxy) await proxy.close(); if (G) await G.close(); rmSync(repo.root, { recursive: true, force: true }); rmSync(state, { recursive: true, force: true }); },
   };
   return api;
 }

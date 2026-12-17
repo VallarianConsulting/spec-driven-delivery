@@ -392,7 +392,14 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     ...extra,
   });
+  // Spec 013 FR-1263: a page served on the public address carries the small Sign out bar; a local page is served as it always was.
+  const forPublic = (res, body, type) => {
+    if (!res.isPublic || !/^text\/html/.test(type)) return body;
+    const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body);
+    return t.includes('/signin.js') ? body : t.replace('</body>', '<script src="/signout.js" defer></script>\n</body>');
+  };
   function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
+    body = forPublic(res, body, type);
     // FR-1264: nothing on the public address is cached, so a page that follows a session is never kept by a shared cache.
     res.writeHead(status, baseHeaders(type, res.isPublic ? { ...extra, 'cache-control': 'no-store' } : extra));
     res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));

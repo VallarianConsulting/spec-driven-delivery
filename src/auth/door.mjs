@@ -95,6 +95,9 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
         send(res, 200, { status: 'signed out' }, 'application/json; charset=utf-8', { 'set-cookie': clearedCookie() });
         return { handled: true };
       }
+      // What a signed-in person's pages need: who they are, and the small script that shows it and offers Sign out (public pages only).
+      if (method === 'GET' && p === '/api/whoami') { send(res, 200, { signedIn: { name: auth.person.name, display: auth.person.display, kind: auth.person.kind } }); return { handled: true }; }
+      if (method === 'GET' && p === '/signout.js') { send(res, 200, readFileSync(join(publicDir, 'signout.js')), 'text/javascript; charset=utf-8'); return { handled: true }; }
       return { handled: false, person: auth.person };
     }
     if (auth && auth.expired) log.append('session expired', `${auth.login} (${auth.expired})`);
