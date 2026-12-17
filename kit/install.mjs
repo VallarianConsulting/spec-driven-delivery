@@ -7,6 +7,7 @@ import { realpathSync, readFileSync, writeFileSync, existsSync, lstatSync, rmSyn
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { init, plan, plannedFiles } from './init.mjs';
+import { MANIFEST, readManifest, buildManifest, writeManifest } from './manifest.mjs';
 import { runChecks, formatCheck, defaultExec, npmFailure, npmCommand, OWN_PACKAGE } from './checks.mjs';
 
 export const USAGE = 'usage: spec-driven-delivery [install] [--dry-run] [--force] [--skip-checks]';
@@ -22,7 +23,7 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   const force = args.includes('--force');
 
   // 1. Read-only checks (FR-1201): all of them run, all are reported, none writes.
-  const results = await runChecks({ cwd, dests: plannedFiles(), exec, nodeVersion, canWrite });
+  const results = await runChecks({ cwd, dests: [...plannedFiles(), MANIFEST], exec, nodeVersion, canWrite });
   for (const r of results) out(formatCheck(r));
   const failed = results.filter((r) => !r.ok);
   const dryRun = args.includes('--dry-run');
@@ -41,10 +42,15 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   if (dep.failed) return 1;
 
   // 3. The kit files, exactly as `init` writes them.
-  const why = Object.fromEntries(plan({ cwd, force }).filter((p) => p.action === 'keep').map((p) => [p.dest, p.reason]));
+  const todo = plan({ cwd, force });
+  const why = Object.fromEntries(todo.filter((p) => p.action === 'keep').map((p) => [p.dest, p.reason]));
+  const createdDirs = newDirs(cwd, todo.filter((p) => p.action === 'write').map((p) => p.dest));
   const r = init({ cwd, force });
   for (const f of r.written) out(`wrote ${f}`);
   for (const f of r.skipped) out(`kept  ${f} (${KEPT[why[f] || r.reasons[f]]})`);
+
+  // 4. The record of what was written (FR-1209).
+  try { writeManifest(cwd, buildManifest({ cwd, prev: readManifest(cwd), written: r.written, version: OWN_PACKAGE.version, addedDependency: dep.added, createdDirs })); } catch (e) { err(`The files are written, but ${e.message}, so the record of them was not made.\nWithout the record, \`spec uninstall\` cannot tell your files from the installer's.\nFix: remove the link, then run this command again.`); return 1; }
   return 0;
 }
 
@@ -56,6 +62,12 @@ const KEPT = {
   symlink: 'it is a symbolic link, and the installer never writes through one',
   escapes: 'it sits under a linked directory, and the installer never writes through one',
 };
+/** The directories above these files that do not exist yet: the ones this run will create. */
+function newDirs(cwd, dests) {
+  const out = new Set();
+  for (const d of dests) { const parts = d.split('/').slice(0, -1); for (let i = 1; i <= parts.length; i++) { const rel = parts.slice(0, i).join('/'); if (!existsSync(join(cwd, rel))) out.add(rel); } }
+  return [...out];
+}
 const read = (p) => (existsSync(p) ? readFileSync(p) : null);
 const hasDependency = (cwd) => {
   try { const pj = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')); return ['dependencies', 'devDependencies', 'optionalDependencies'].some((k) => pj[k] && pj[k][OWN_PACKAGE.name]); } catch { return false; }
