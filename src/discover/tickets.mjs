@@ -151,7 +151,7 @@ export async function pushTickets(set, dir, client, { epicTarget = null, epicInf
 
 // The real trackers. GitHub: the gh CLI (epic issue + child issues, each child listed in the epic as a task line).
 // Linear: GraphQL with LINEAR_API_KEY, children created with parentId.
-export function trackerClient(tracker, { env = process.env, run, fetch: fetchImpl = globalThis.fetch, store = null, useApiKey = false, endpoints, folder = null, makeBase = null } = {}) {
+export function trackerClient(tracker, { env = process.env, run, fetch: fetchImpl = globalThis.fetch, store = null, useApiKey = false, endpoints, folder = null, makeBase = null, sessionOpts = {} } = {}) {
   if (!tracker || !tracker.kind) return null;
   if (tracker.kind === 'github') {
     if (!/^[\w.-]+\/[\w.-]+$/.test(String(tracker.repo || ''))) throw new Error('tracker.repo must be owner/name');
@@ -167,7 +167,7 @@ export function trackerClient(tracker, { env = process.env, run, fetch: fetchImp
     // there is no connection, or when --use-api-key is given. A connection that cannot be read says so (and how to reset it).
     if (store && !useApiKey) {
       const rec = store.read('linear');
-      if (rec) return connectionTracker(makeBase ? makeBase() : connectionClient(store, { fetch: fetchImpl, endpoints }), tracker, { folder: folder || 'spec' });
+      if (rec) return connectionTracker(makeBase ? makeBase() : connectionClient(store, { fetch: fetchImpl, endpoints, ...sessionOpts }), tracker, { folder: folder || 'spec' });
     }
     const key = env.LINEAR_API_KEY;
     if (!key) throw new Error(store && !useApiKey ? 'tracker linear needs a connection (run `spec connect linear`) or LINEAR_API_KEY in the environment' : 'tracker linear needs LINEAR_API_KEY in the environment');

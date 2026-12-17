@@ -52,15 +52,23 @@ export async function tokenRequest(fetchFn, endpoint, params, what) {
   return json;
 }
 
-export async function linearQuery(fetchFn, endpoint, token, operationName, query, variables) {
+export async function linearQuery(fetchFn, endpoint, token, operationName, query, variables, { bearer = true } = {}) {
   let res;
   try {
-    res = await fetchFn(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ operationName, query, variables }) });
-  } catch (e) { throw Object.assign(new ConnectError(`Linear could not be reached (${e.cause?.code || e.code || 'network error'})`, 'unreachable'), { transient: true }); }
+    res = await fetchFn(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', authorization: bearer ? `Bearer ${token}` : token }, body: JSON.stringify({ operationName, query, variables }) });
+  } catch (e) { throw Object.assign(new ConnectError(`Linear could not be reached (${e.cause?.code || e.code || 'network error'})`, 'unreachable'), { transient: true, ambiguous: true }); }
   const json = await res.json().catch(() => null);
+  const gql = json && json.errors && json.errors[0];
+  const gqlCode = gql && gql.extensions && typeof gql.extensions.code === 'string' ? gql.extensions.code : null;
   if (!res.ok || !json || json.errors) {
-    const msg = json && json.errors && json.errors[0] && typeof json.errors[0].message === 'string' ? json.errors[0].message.slice(0, 120) : `HTTP ${res.status}`;
-    throw Object.assign(new ConnectError(`Linear answered an error: ${msg}`, `http_${res.status}`), { status: res.status });
+    const msg = gql && typeof gql.message === 'string' ? gql.message.slice(0, 120) : `HTTP ${res.status}`;
+    const retryAfter = Number(res.headers && res.headers.get && res.headers.get('retry-after')) || null;
+    // What kind of failure it is decides what the caller may do: a 401 is the authorization; a 429 or a RATELIMITED answer was
+    // NOT processed (safe to retry); a 5xx or a lost connection MAY have been processed (a create must be looked up, not repeated).
+    const authFail = res.status === 401 || gqlCode === 'AUTHENTICATION_ERROR';
+    const limited = res.status === 429 || gqlCode === 'RATELIMITED';
+    const server = res.status >= 500;
+    throw Object.assign(new ConnectError(`Linear answered an error: ${msg}`, `http_${res.status}`), { status: res.status, authFail, transient: limited || server, ambiguous: server, retryAfter });
   }
   return json.data;
 }

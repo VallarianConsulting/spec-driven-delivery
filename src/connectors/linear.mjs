@@ -1,7 +1,7 @@
 // Spec 009 FR-933..FR-943: the Linear client that works through a stored connection. It asks a token source for the token on
 // every call, so a refresh (FR-937) is the source's business and the callers never hold a token.
-import { linearQuery, ConnectError } from './linear-oauth.mjs';
-import { LINEAR_ENDPOINTS } from './constants.mjs';
+import { linearQuery, ConnectError, tokenRequest, parseScopes } from './linear-oauth.mjs';
+import { LINEAR_ENDPOINTS, LINEAR_CLIENT_ID, LINEAR_REFRESH_TOKEN_DAYS } from './constants.mjs';
 import { withMark, findMarked } from './marker.mjs';
 
 export const QUERIES = {
@@ -114,12 +114,109 @@ export async function checkTarget(client, tracker, { epicOverride = null, projec
   return out;
 }
 
-/** A client for the stored connection. The token comes from the store on every call (T-923 adds refresh in front of this). */
-export function connectionClient(store, { fetch: fetchFn, endpoints, requestWith = null } = {}) {
+// -- the session: refresh, revocation, transient errors (FR-937, FR-938, FR-939) ---------------------------------------------
+export class NeedsReconnectError extends ConnectError {
+  constructor(message) { super(message, 'needs_reconnect'); this.needsReconnect = true; }
+}
+export class TransientError extends ConnectError {
+  constructor(message) { super(message, 'transient'); this.transient = true; }
+}
+
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const REFRESH_AHEAD_MS = 60 * 1000; // refresh a minute before the access token runs out
+
+/**
+ * Everything between a stored connection and Linear: the token (refreshed before it expires and when Linear says 401, one refresh at
+ * a time across processes), and bounded retries for a Linear that is down or rate limiting. It never marks a connection as needing
+ * reconnect for a network problem: only a refused refresh does.
+ */
+export class LinearSession {
+  constructor({ store, fetch: fetchFn = globalThis.fetch, endpoints = LINEAR_ENDPOINTS, now = () => Date.now(), sleep = defaultSleep, retries = 4, backoffMs = 500, lockWaitMs = 2000 }) {
+    Object.assign(this, { store, fetch: fetchFn, endpoints, now, sleep, retries, backoffMs, lockWaitMs });
+  }
+
+  record() {
+    const rec = this.store.read('linear');
+    if (!rec) throw new ConnectError('Linear is not connected: run `spec connect linear` first', 'not_connected');
+    if (rec.needsReconnect) throw new NeedsReconnectError('the Linear connection needs to be made again: run `spec connect linear`');
+    return rec;
+  }
+
+  async token() {
+    let rec = this.record();
+    if (rec.refreshToken && rec.expiresAt - this.now() < REFRESH_AHEAD_MS) rec = await this.refresh(rec.accessToken);
+    return rec.accessToken;
+  }
+
+  markReconnect(reason) {
+    const rec = this.store.read('linear');
+    if (rec && !rec.needsReconnect) this.store.write('linear', { ...rec, needsReconnect: true, reconnectReason: reason });
+    return new NeedsReconnectError(`Linear's authorization was revoked or has expired (${reason}): connect again with \`spec connect linear\``);
+  }
+
+  // One refresh at a time: a process that finds another refreshing waits a moment and re-reads the store (FR-937). `stale` is the
+  // access token that failed or ran out; if the store already holds a newer one, somebody else refreshed and nothing more is done.
+  async refresh(stale) {
+    const again = () => { const r = this.record(); return r; };
+    return this.store.withLock('linear', async () => {
+      const rec = again();
+      if (rec.accessToken !== stale && rec.expiresAt - this.now() >= REFRESH_AHEAD_MS) return rec;
+      if (!rec.refreshToken) throw this.markReconnect('this connection has no refresh token');
+      const params = { grant_type: 'refresh_token', refresh_token: rec.refreshToken, client_id: rec.clientId || LINEAR_CLIENT_ID };
+      let t;
+      // If a refresh succeeded but its answer was lost, Linear lets the SAME refresh token be sent again within 30 minutes: once.
+      for (let attempt = 0; ; attempt++) {
+        try { t = await tokenRequest(this.fetch, this.endpoints.token, params, 'refreshing the Linear connection'); break; } catch (e) {
+          if (e.transient && attempt === 0) { await this.sleep(this.backoffMs); continue; }
+          if (e.transient) throw new TransientError(`Linear could not be reached to refresh the connection (this is not a revocation; the connection is unchanged): ${e.message}`);
+          if (e.status === 400 || e.status === 401 || e.code === 'invalid_grant') throw this.markReconnect('the refresh was refused');
+          throw e;
+        }
+      }
+      const at = this.now();
+      const next = { ...rec, accessToken: t.access_token, refreshToken: t.refresh_token || rec.refreshToken, expiresAt: at + (Number(t.expires_in) > 0 ? Number(t.expires_in) * 1000 : 24 * 3600 * 1000), refreshExpiresAt: at + LINEAR_REFRESH_TOKEN_DAYS * 86400000, scopes: t.scope ? parseScopes(t.scope) : rec.scopes, needsReconnect: false };
+      this.store.write('linear', next); // the new pair, atomically, before anything uses it
+      return next;
+    }, { reread: () => again(), waitMs: this.lockWaitMs });
+  }
+
+  /** One GraphQL call with the token, one refresh on 401, and bounded retries where repeating is safe. */
+  async request(op, query, variables, { mutation = false } = {}) {
+    let refreshed = false;
+    let lastErr = null;
+    for (let attempt = 0; attempt <= this.retries; attempt++) {
+      const token = await this.token();
+      try {
+        return await linearQuery(this.fetch, this.endpoints.graphql, token, op, query, variables);
+      } catch (e) {
+        lastErr = e;
+        if (e.authFail) {
+          if (refreshed) throw this.markReconnect('Linear refused the new token');
+          refreshed = true;
+          await this.refresh(token); // throws NeedsReconnectError when the refresh is refused
+          attempt -= 1;
+          continue;
+        }
+        if (!e.transient) throw e;
+        // A create that may have been processed is NOT repeated here: the caller looks it up first (FR-936).
+        if (mutation && e.ambiguous) throw e;
+        if (attempt === this.retries) break;
+        await this.sleep(Math.min(30000, e.retryAfter ? e.retryAfter * 1000 : this.backoffMs * 2 ** attempt));
+      }
+    }
+    throw new TransientError(`Linear is not answering (${lastErr.message}). This is not a revocation: nothing was disconnected. Try again in a few minutes; what was done is kept`);
+  }
+}
+
+/** A client for the stored connection: every call goes through the session (token, refresh, retries). */
+export function connectionClient(store, { fetch: fetchFn, endpoints, now, sleep, retries, backoffMs, lockWaitMs } = {}) {
   const rec = store.read('linear');
   if (!rec) throw new ConnectError('Linear is not connected: run `spec connect linear` first', 'not_connected');
-  if (rec.needsReconnect) throw new ConnectError('the Linear connection needs to be made again: run `spec connect linear`', 'needs_reconnect');
-  return new LinearClient({ token: () => store.read('linear').accessToken, fetch: fetchFn, endpoints, workspace: rec.workspace && rec.workspace.name, request: requestWith });
+  if (rec.needsReconnect) throw new NeedsReconnectError('the Linear connection needs to be made again: run `spec connect linear`');
+  const session = new LinearSession({ store, fetch: fetchFn, endpoints, now, sleep, retries, backoffMs, lockWaitMs });
+  const c = new LinearClient({ token: () => session.token(), fetch: fetchFn, endpoints, workspace: rec.workspace && rec.workspace.name, request: (op, query, vars) => session.request(op, query, vars, { mutation: /^mutation/.test(String(query)) }) });
+  c.session = session;
+  return c;
 }
 
 // -- the push client (FR-935, FR-936, FR-942, FR-943) ----------------------------------------------------------------------
@@ -143,7 +240,15 @@ export function linearPushClient(client, { teamId, projectId = null, folder, wor
       const input = { teamId, title: `${t.id}: ${t.title}`, description: withMark(t.body, folder, t.id) };
       if (ctx.kind === 'project') input.projectId = ctx.targetId; // a Linear Project is the epic: no parent
       else { input.parentId = epicId; if (projectId) input.projectId = projectId; }
-      return (await client.createIssue(input)).id;
+      // A 5xx or a lost answer may mean the ticket WAS made. So: look for its marker, and only then make it again (FR-936, FR-939).
+      for (let attempt = 0; ; attempt++) {
+        try { return (await client.createIssue(input)).id; } catch (e) {
+          if (!e.ambiguous || !client.session || attempt >= 3) throw e.ambiguous ? new TransientError(`Linear did not confirm the ticket ${t.id} (${e.message}). This is not a revocation. Run the push again: it checks before it creates`) : e;
+          await client.session.sleep(client.session.backoffMs * 2 ** attempt);
+          const found = await this.listExisting(epicId, ctx, [t.id]);
+          if (found.has(t.id)) return found.get(t.id);
+        }
+      }
     },
     // The tickets of this spec that already exist under the epic (or in the project), found by their marker (FR-936).
     async listExisting(epicId, ctx = {}, ids = []) {
@@ -181,3 +286,38 @@ export function connectionTracker(base, tracker, { folder }) {
   };
 }
 const need = (c) => { if (!c) throw new Error('the Linear target was not checked: call prepare() before creating anything'); return c; };
+
+// -- revoking (FR-940) ---------------------------------------------------------------------------------------------------
+const HAND = 'In Linear: Settings, Account, Authorized applications, find the application and choose Revoke.';
+
+/**
+ * `spec connect revoke linear`: tell Linear to revoke the tokens, then delete the stored copy EVEN WHEN Linear cannot be reached
+ * or says they are already revoked. Returns { told, message }.
+ */
+export async function revokeLinear(store, { fetch: fetchFn = globalThis.fetch, endpoints = LINEAR_ENDPOINTS } = {}) {
+  let rec = null;
+  let unreadable = null;
+  try { rec = store.read('linear'); } catch (e) { unreadable = e; }
+  if (!rec && !unreadable) return { told: false, none: true, message: 'Linear is not connected: nothing to revoke.' };
+  let outcome = 'unreachable';
+  if (rec) {
+    const results = [];
+    for (const [token, hint] of [[rec.accessToken, 'access_token'], [rec.refreshToken, 'refresh_token']]) {
+      if (!token) continue;
+      try {
+        const r = await fetchFn(endpoints.revoke, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token, token_type_hint: hint }).toString() });
+        results.push(r.status);
+      } catch { results.push('down'); }
+    }
+    if (results.length && results.every((x) => x === 'down' || (typeof x === 'number' && x >= 500))) outcome = 'unreachable';
+    else if (results.includes(200)) outcome = 'revoked';
+    else if (results.every((x) => x === 400 || x === 401)) outcome = 'already';
+    else outcome = 'unreachable';
+  } else outcome = 'unreadable';
+  store.remove('linear');
+  const copy = 'The stored copy on this machine was deleted.';
+  if (outcome === 'revoked') return { told: true, message: `Linear revoked the tokens. ${copy}` };
+  if (outcome === 'already') return { told: true, message: `Linear says the tokens were already revoked. ${copy}` };
+  if (outcome === 'unreadable') return { told: false, message: `The stored connection could not be read, so Linear was not told. ${copy} ${HAND}` };
+  return { told: false, message: `Linear could not be reached, so it was not told to revoke the tokens. ${copy} ${HAND}` };
+}

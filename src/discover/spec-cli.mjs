@@ -49,7 +49,7 @@ import { writeGenerated } from '../config/generate.mjs';
 import { ConnectionStore } from '../connectors/store.mjs';
 import { connectionStatuses, statusText } from '../connectors/status.mjs';
 import { connectLinear } from '../connectors/linear-oauth.mjs';
-import { connectionClient } from '../connectors/linear.mjs';
+import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
 import { pickLinearTarget } from '../connectors/pick.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
@@ -61,6 +61,8 @@ function saveState(dir, state) {
   writePlanFiles(dir, next);
   return next;
 }
+
+const sessionOptsOf = (co = {}) => Object.fromEntries(['now', 'sleep', 'retries', 'backoffMs', 'lockWaitMs'].filter((k) => co[k] !== undefined).map((k) => [k, co[k]]));
 
 const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset';
 
@@ -248,9 +250,17 @@ export async function main(argv, opts = {}) {
           let rl = null;
           const ask = co.ask || (async (q) => { const { createInterface } = await import('node:readline/promises'); rl = rl || createInterface({ input: process.stdin, output: process.stdout }); return rl.question(q); });
           try {
-            await pickLinearTarget({ client: connectionClient(store, { fetch: co.fetch, endpoints: co.endpoints }), ask, out, root, env });
+            await pickLinearTarget({ client: connectionClient(store, { fetch: co.fetch, endpoints: co.endpoints, ...sessionOptsOf(co) }), ask, out, root, env });
             return 0;
           } catch (e) { err(`spec connect ${sub}: ${e.message}`); return e.exit || 1; } finally { rl && rl.close(); }
+        }
+        if (sub === 'revoke') {
+          // Spec 009 FR-940: tell the service to revoke, then delete the stored copy even if it could not be told.
+          const co = opts.connect || {};
+          if (rest[1] === 'linear') {
+            try { const r = await revokeLinear(store, { fetch: co.fetch, endpoints: co.endpoints }); out(r.message); return 0; } catch (e) { err(`spec connect revoke: ${e.message}`); return e.exit || 1; }
+          }
+          err('usage: spec connect revoke <linear|github>'); return 2;
         }
         err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
         return 2;
@@ -700,7 +710,7 @@ export async function main(argv, opts = {}) {
         const runCmd = async (cmd, args) => { const { execFile } = await import('node:child_process'); return new Promise((ok, bad) => execFile(cmd, args, { cwd, env, maxBuffer: 1 << 20 }, (e, so, se) => (e ? bad(new Error(`${cmd} failed: ${String(se || e.message).trim()}`)) : ok(String(so))))); };
         const cstore = new ConnectionStore({ root, env });
         const co = opts.connect || {};
-        try { client = opts.trackerClient || trackerClient(config().tracker, { env, run: runCmd, store: cstore, useApiKey: !!flags['use-api-key'], folder: basename(dir), fetch: co.fetch, endpoints: co.endpoints }); } catch (e) { err(`spec tickets --push: ${e.message}`); return e.exit || 2; }
+        try { client = opts.trackerClient || trackerClient(config().tracker, { env, run: runCmd, store: cstore, useApiKey: !!flags['use-api-key'], folder: basename(dir), fetch: co.fetch, endpoints: co.endpoints, sessionOpts: sessionOptsOf(co) }); } catch (e) { err(`spec tickets --push: ${e.message}`); return e.exit || 2; }
         if (!client) { err('spec tickets --push: no tracker set (spec.config.json tracker: {"kind":"github","repo":"owner/name"} or {"kind":"linear","team":"<id>"})'); return 2; }
         // VAL-1464 (FR-1100/FR-1101): the epic target. Resolved BEFORE anything is
         // created, so a bad target creates nothing rather than half-attaching.
@@ -716,7 +726,19 @@ export async function main(argv, opts = {}) {
           const have = createdIds(dir).EPIC;
           if (have && epicTarget && have !== epicTarget.id) { err(`spec tickets --push: report/tickets.json already records epic ${have} for this spec, but the target is now ${epicTarget.id}. Nothing was created. Delete report/tickets.json to start over, or push to the recorded epic.`); return 2; }
         }
-        const made = await pushTickets(ts, dir, client, { epicTarget, epicInfo });
+        let made;
+        try { made = await pushTickets(ts, dir, client, { epicTarget, epicInfo }); } catch (e) {
+          if (!(e.needsReconnect || e.transient)) throw e;
+          // FR-938, FR-939: stop at once, keep every id already recorded, and say exactly how far it got.
+          const have = createdIds(dir);
+          const done = ts.tickets.filter((t) => have[t.id]).length;
+          const rest = ts.tickets.length - done;
+          const inEpic = (epicInfo && (epicInfo.key || epicInfo.project)) || have.EPIC || 'the epic';
+          const where = `${done} of ${ts.tickets.length} ticket(s) were created${have.EPIC ? ` in ${epicTarget && epicTarget.kind === 'project' ? 'project' : 'epic'} ${inEpic}` : ''}; their ids are kept in report/tickets.json.`;
+          if (e.needsReconnect) { err(`spec tickets --push stopped: ${e.message}\n${where}\nConnect again with \`spec connect linear\`, then run \`spec tickets --push\` again: it creates only the remaining ${rest}, none twice.`); return 2; }
+          err(`spec tickets --push stopped: ${e.message}\n${where}\nThe connection is unchanged. Run \`spec tickets --push\` again when Linear answers: it creates only the remaining ${rest}, none twice.`);
+          return 1;
+        }
         const where = client.connection && client.workspace ? ` Workspace: ${client.workspace}.` : '';
         out(epicTarget
           ? `Attached ${ts.tickets.length} ticket(s) to ${epicTarget.kind} ${epicInfo && (epicInfo.key || epicInfo.project) || made.EPIC}. No epic was created. Ids are in report/tickets.json; a rerun attaches to the same target.${where}`

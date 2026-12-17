@@ -95,6 +95,11 @@ export async function startLinear(opts = {}) {
         const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
         const tok = m && S.tokens.get(m[1]);
         const fail = S.failures.find((x) => x.times > 0 && x.match(body.operationName));
+        if (fail && fail.afterProcess) { // the server did the work, then the answer was a failure (a 5xx after a create)
+          fail.times -= 1;
+          if (tok && !tok.revoked) graph(tok, body);
+          res.writeHead(fail.status, { 'content-type': 'application/json' }); return res.end('{}');
+        }
         if (fail) { fail.times -= 1; res.writeHead(fail.status, { 'content-type': 'application/json', ...(fail.retryAfter ? { 'retry-after': String(fail.retryAfter) } : {}) }); return res.end('{}'); }
         if (!tok || tok.revoked || tok.expiresAt <= Date.now()) { const e = authErr(); return json(res, e.status, e.body); }
         const out = graph(tok, body);
