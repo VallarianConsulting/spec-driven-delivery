@@ -54,6 +54,21 @@ is the proof that the system works — spec, then tasks, then the pull request, 
 - **Tests** — every test tagged `R: FR-###`; the traceability gate proves all 14
   requirements have a test and every commit names a task.
 
+## Install in your own repo
+
+In your project folder (a git repo with a `package.json`; the install checks for both and will not make them for you), with Node 20 or newer:
+
+```bash
+npx --yes github:VallarianConsulting/spec-driven-delivery install
+```
+
+That is the whole install: it checks your Node, git and npm first and changes nothing if any check fails (it says what is wrong and the one fix), adds the tool to your project as a dev dependency, writes the settings file, the entry script and the guide, and prints what to do next. Read `docs/GUIDE.md` (it is in your repo after the install): about two pages from this command to tickets pushed into an epic you already have.
+
+- `--dry-run` prints every check and every file it would write, and writes nothing. Run it a second time and it keeps every file you have changed.
+- `spec doctor` (run it as `node scripts/spec.mjs doctor`) checks your setup again at any time, offline and read only.
+- `spec uninstall` (`node scripts/spec.mjs uninstall`) removes what the install added (and the dependency, if the install added it), keeps your specs and every file you changed, and leaves your stored Linear and GitHub connections alone unless you add `--connections`.
+- The optional trace dashboard (`node scripts/dashboard/install.mjs`, below) is a separate, later step and is not part of this install.
+
 ## Setup — under 10 minutes on a clean machine
 
 You need Node.js for the test suite. Spec Kit itself (to run the `/speckit-*` skills)

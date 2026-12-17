@@ -6,7 +6,7 @@ it was pasted from an actual run on 2026-12-15 against `main`, in a fresh empty 
 
 What you need:
 
-- **Node 18 or newer** (the webhook notification plug-in uses the built-in `fetch`).
+- **Node 20 or newer** (the webhook notification plug-in uses the built-in `fetch`).
 - **git** and an empty directory for your project.
 - Optionally an **Anthropic API key** (`ANTHROPIC_API_KEY`) if you want the model-driven
   passes to call a real model. Without one, this walkthrough uses the deterministic
@@ -14,36 +14,27 @@ What you need:
 
 ## 1. Install the kit into your repo
 
-From your project directory:
+The install is one command. It runs in a git repo that has a `package.json`, and it checks for both: it will not make them for you. In an empty folder:
 
     mkdir my-flowershop && cd my-flowershop
     git init
     npm init -y
-    npm i -D github:VallarianConsulting/spec-driven-delivery
 
-Until the package is published on npm, install it from GitHub as above; once it is,
-`npm i -D @vallarian/spec-driven-delivery` works the same. CI and your scripts run only
-the installed copy — nothing else is needed on your machine.
+Then the install itself:
 
-## 2. Run the kit's init
+    npx --yes github:VallarianConsulting/spec-driven-delivery install
 
-    node node_modules/@vallarian/spec-driven-delivery/kit/init.mjs
+You should see a line starting `ok` for each check (node, git, npm, writable, package.json, links, config), then the files it wrote, then a list of next steps. It added the tool to your project as a dev dependency, wrote `spec.config.json` (`answer_mode: human`, no model, no notifications), your CLI entry at `scripts/spec.mjs`, a Claude Code skill, MCP registration for Claude Code and Cursor, the bring-your-own-model and MCP docs, a trace CI workflow, and `docs/GUIDE.md`. If a check fails it says what is wrong and the one fix, and changes nothing. Run it again later and it keeps every file you changed.
 
-    wrote spec.config.json
-    wrote scripts/spec.mjs
-    wrote .claude/skills/spec/SKILL.md
-    wrote .mcp.json
-    wrote .cursor/mcp.json
-    wrote docs/spec-mcp.md
-    wrote docs/spec-model.md
-    wrote .github/workflows/trace.yml
+Until the package is published on npm the command names GitHub; once it is, `npx @vallarian/spec-driven-delivery install` does the same. To read about the whole path for a team that is not ours (connecting Linear and GitHub, signing in, pushing tickets into an epic), see `docs/GUIDE.md`. This walkthrough stops earlier, at an approved spec.
 
-    Next: npm i -D @vallarian/spec-driven-delivery (CI and scripts run only that installed copy), then `node scripts/spec.mjs start "<your idea>"`. See docs/spec-mcp.md and docs/spec-model.md.
+## 2. What the install wrote
 
-What landed: a default `spec.config.json` (`answer_mode: human`, no model, no
-notifications), your CLI entry at `scripts/spec.mjs`, a Claude Code skill, MCP
-registration for Claude Code and Cursor, the bring-your-own-model and MCP docs, and a
-trace CI workflow. Existing files are kept unless you pass `--force`.
+Nothing else is needed on your machine: CI and your scripts run only the installed copy. Check it any time, read only and offline:
+
+    node scripts/spec.mjs doctor
+
+To take it all back out (your specs and every file you changed stay): `node scripts/spec.mjs uninstall`.
 
 ## 3. Start a spec
 

@@ -29,7 +29,7 @@
 - [x] T-1230 (FR-1219, FR-1220, FR-1222) the guide itself and the limits test: five sections in order, at most 900 words and 120 lines, no banned word, the prerequisites first, pointers to the long pages: docs/GUIDE.md (starting from specs/012-install-and-guide/guide-draft.md); test/guide-limits.test.mjs, red first.
 - [x] T-1231 (FR-1221) every command, flag and path in the guide exists: docs/GUIDE.md, src/discover/spec-cli.mjs (read only); test/guide-commands.test.mjs, red first.
 - [x] T-1232 (FR-1223) the package ships the guide: package.json (`files`); test/guide-packed.test.mjs (runs `npm pack` into a temp folder), red first.
-- [ ] T-1233 (FR-1224) the README install section and QUICKSTART steps 1 and 2 name the one command and the guide: README.md, docs/QUICKSTART.md; test/guide-readme.test.mjs, red first.
+- [x] T-1233 (FR-1224) the README install section and QUICKSTART steps 1 and 2 name the one command and the guide: README.md, docs/QUICKSTART.md; test/guide-readme.test.mjs, red first.
 
 ## Lane E: acceptance
 
