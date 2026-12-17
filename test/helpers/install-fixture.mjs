@@ -37,6 +37,7 @@ export function standIn({ git = true, npm = true, npmFails = null, npmInstall = 
         if (npmInstall) return npmInstall(args, cwd);
         if (npmFails) {
           // what a dead network does to npm: it can touch the files before it gives up
+          mkdirSync(join(cwd, 'node_modules', '.partial'), { recursive: true });
           try { const pj = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')); pj.devDependencies = { ...(pj.devDependencies || {}), '@vallarian/spec-driven-delivery': 'half-written' }; writeFileSync(join(cwd, 'package.json'), JSON.stringify(pj)); } catch { /* none */ }
           return { code: 1, stdout: '', stderr: `npm error code ${npmFails}\nnpm error network request to https://registry.npmjs.org/x failed, reason: getaddrinfo ${npmFails}\nnpm error A complete log of this run can be found in: /home/x/.npm/_logs/2026-12-17-debug-0.log\n` };
         }

@@ -161,3 +161,32 @@ export async function runChecks({ cwd, dests, nodeVersion, engines, exec = defau
   ];
   return results;
 }
+
+// Spec 012 FR-1206: what npm said when the dependency step failed, reduced to the ONE line that matters, with any credential removed.
+const redact = (l) => l.replace(/\/\/[^/@\s]+@/g, '//').replace(/(_?auth\w*|token|password)=\S+/gi, '$1=...').replace(/\b(npm|ghp|gho|github_pat|sk)_[A-Za-z0-9_]{8,}/g, '...').slice(0, 220);
+const CLASSES = [
+  ['disk', /ENOSPC|no space left/i, 'npm could not write to the disk'],
+  ['access', /EACCES|EPERM|permission denied/i, 'npm was not allowed to write here'],
+  ['registry', /\b(401|403|404|E401|E403|E404)\b|Unauthorized|Forbidden|Not Found/, 'the registry refused the request'],
+  ['network', /ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|getaddrinfo|network|fetch failed|socket hang up/i, 'the network or npm failed, not this tool'],
+];
+const NPM_FIX = {
+  disk: 'Fix: free some disk space, then run the same command again.',
+  access: 'Fix: check that you may write in this folder and in npm\'s cache (permission problems are usually fixed by `chown`, not `sudo`), then run the same command again.',
+  registry: 'Fix: check the registry and your login with `npm config get registry` and `npm whoami`, then run the same command again.',
+  network: 'Fix: check your connection or proxy, then run the same command again.',
+  other: 'Fix: read the npm line above, correct what it names, then run the same command again.',
+};
+export function npmFailure(stderr, stdout = '') {
+  const lines = String(stderr || stdout).split('\n').map((l) => l.replace(/^npm (error|ERR!)\s*/i, 'npm error ').trim()).filter((l) => l && !/^npm error (A complete log|code\s)/.test(l) && !/^npm (notice|warn)/i.test(l) && !/^npm error\s*$/.test(l));
+  const cls = CLASSES.find(([, re]) => lines.some((l) => re.test(l)));
+  const kind = cls ? cls[0] : 'other';
+  const pick = (cls && lines.find((l) => cls[1].test(l))) || lines[0] || 'npm gave no reason';
+  const lead = cls ? cls[2] : 'npm failed, not this tool';
+  return {
+    kind,
+    found: `${lead}${/not this tool/.test(lead) ? '' : ', not this tool'}: ${redact(pick)}`,
+    why: 'Nothing was changed: package.json is as you had it and no kit file was written.',
+    fix: NPM_FIX[kind],
+  };
+}

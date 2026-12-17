@@ -3,12 +3,15 @@
 // on npm, `npx @vallarian/spec-driven-delivery install`) runs this file. The word `install` is optional.
 //
 // The order, and why (plan 012): 1. every check, read only, all reported; 2. the dependency; 3. the kit files; 4. the next steps.
-import { realpathSync } from 'node:fs';
+import { realpathSync, readFileSync, writeFileSync, existsSync, lstatSync, rmSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { init, plannedFiles } from './init.mjs';
-import { runChecks, formatCheck, defaultExec } from './checks.mjs';
+import { runChecks, formatCheck, defaultExec, npmFailure, npmCommand, OWN_PACKAGE } from './checks.mjs';
 
 export const USAGE = 'usage: spec-driven-delivery [install] [--dry-run] [--force] [--skip-checks]';
+// Fixed in code (FR-1207): the one network call is npm's, for this source. Switched to the package name when it is published.
+export const SOURCE = 'github:VallarianConsulting/spec-driven-delivery';
 const FLAGS = ['--dry-run', '--force', '--skip-checks', '--help', '-h'];
 
 export async function main(argv, { cwd = process.cwd(), out = (s) => console.log(s), err = (s) => console.error(s), exec = defaultExec, nodeVersion, canWrite } = {}) {
@@ -27,9 +30,34 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
     return 2;
   }
 
+  // 2. The dependency (FR-1200, FR-1206): the one step that can fail for reasons outside our control, so it goes first and leaves one file to undo.
+  const dep = await addDependency({ cwd, exec, out, err });
+  if (dep.failed) return 1;
+
+  // 3. The kit files, exactly as `init` writes them.
   const r = init({ cwd, force });
   for (const f of r.written) out(`wrote ${f}`);
   return 0;
+}
+
+const read = (p) => (existsSync(p) ? readFileSync(p) : null);
+const hasDependency = (cwd) => {
+  try { const pj = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')); return ['dependencies', 'devDependencies', 'optionalDependencies'].some((k) => pj[k] && pj[k][OWN_PACKAGE.name]); } catch { return false; }
+};
+
+/** `npm install -D <source>` with package.json, the lock file and node_modules put back if it fails. Returns { added, failed }. */
+async function addDependency({ cwd, exec, out, err }) {
+  if (hasDependency(cwd)) { out(`ok   dependency: ${OWN_PACKAGE.name} is already a dev dependency here`); return { added: false }; }
+  const files = ['package.json', 'package-lock.json'].map((n) => [join(cwd, n), read(join(cwd, n))]);
+  const hadModules = existsSync(join(cwd, 'node_modules'));
+  const r = await exec(npmCommand(), ['install', '-D', SOURCE], { cwd });
+  if (r.code === 0) { out(`ok   dependency: added ${OWN_PACKAGE.name} as a dev dependency`); return { added: true }; }
+  for (const [p, bytes] of files) { if (bytes === null) { try { unlinkSync(p); } catch { /* not made */ } } else writeFileSync(p, bytes); }
+  const nm = join(cwd, 'node_modules');
+  if (!hadModules && existsSync(nm) && !lstatSync(nm).isSymbolicLink()) rmSync(nm, { recursive: true, force: true });
+  const f = npmFailure(r.stderr, r.stdout);
+  err(`${f.found}\n${f.why}\n${f.fix}`);
+  return { failed: true };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
