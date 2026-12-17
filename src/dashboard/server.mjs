@@ -59,6 +59,16 @@ function budgetOf(config) {
   };
 }
 
+// A download is read with O_NOFOLLOW and must be a regular file: a symlink planted in a spec folder can never
+// turn a report download into a read of some other file on the box.
+function readRegular(file) {
+  const fd = openSync(file, fsc.O_RDONLY | fsc.O_NOFOLLOW);
+  try {
+    if (!fstatSync(fd).isFile()) throw Object.assign(new Error('not a regular file'), { status: 404 });
+    return readFileSync(fd);
+  } finally { closeSync(fd); }
+}
+
 export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, rotateToken = false } = {}) {
   const realRoot = realpathSync(root);
   const dir0 = realpathSync(specDir);
@@ -421,12 +431,12 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         const rdir = specFor();
         const type = rp[1].endsWith('.svg') ? 'image/svg+xml' : 'text/markdown; charset=utf-8';
         let body;
-        if (rp[1] === 'spec.md') body = readFileSync(join(rdir, 'spec.md')); // the written spec, as the engine keeps it
+        if (rp[1] === 'spec.md') body = readRegular(join(rdir, 'spec.md')); // the written spec, as the engine keeps it
         else {
           const { writeReport, reportDir } = await import('../discover/report.mjs');
           // a closed spec is a record: its report is served as it is, and only written when there is none yet
           if (!loadState(rdir).closed || !existsSync(join(rdir, 'report', rp[1]))) await serial(async () => { await writeReport(loadState(rdir), rdir); });
-          body = readFileSync(join(reportDir(rdir), rp[1]));
+          body = readRegular(join(reportDir(rdir), rp[1]));
         }
         return send(res, 200, body, type, { 'content-disposition': `attachment; filename="${rp[1]}"`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
       }

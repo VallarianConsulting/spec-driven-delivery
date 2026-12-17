@@ -96,4 +96,23 @@ describe('report downloads on the dashboard (FR-741)', () => {
       expect((await req(d.port, { path: '/api/report/state.json', headers: authed(d) })).status).toBe(404);
     } finally { await d.close(); }
   });
+
+  // R: FR-741
+  it('never follows a symlink planted as spec.md: the download is refused, the target is not served', async () => {
+    const { startDashboard } = await import('../src/dashboard/server.mjs');
+    const { makeRepo, req, authed } = await import('./helpers/dash-fixture.mjs');
+    const { mkdtempSync, writeFileSync: wf, rmSync: rm, symlinkSync: sl } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const repo = makeRepo();
+    const secretDir = mkdtempSync(join(tmpdir(), 'sdd-secret-'));
+    wf(join(secretDir, 'secret.txt'), 'TOP-SECRET-CONTENT');
+    rm(join(repo.dir, 'spec.md'), { force: true });
+    sl(join(secretDir, 'secret.txt'), join(repo.dir, 'spec.md'));
+    const d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null });
+    try {
+      const r = await req(d.port, { path: '/api/report/spec.md', headers: authed(d) });
+      expect(r.status).not.toBe(200);
+      expect(String(r.body || '')).not.toContain('TOP-SECRET-CONTENT');
+    } finally { await d.close(); }
+  });
 });
