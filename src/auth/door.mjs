@@ -13,7 +13,7 @@ import { Links } from './link.mjs';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function createDoor({ publicDir, pub, realRoot, env = process.env, config = {}, notice = () => {}, now = () => Date.now(), fetch, endpoints }) {
+export function createDoor({ publicDir, pub, realRoot, env = process.env, config = {}, notice = () => {}, now = () => Date.now(), fetch, endpoints, tokenOnPublic = false }) {
   const dir = stateDir(realRoot, env);
   const cfg = (config.dashboard && config.dashboard.auth) || {};
   const sessions = new Sessions(dir, { now, idleHours: cfg.idle_hours, maxDays: cfg.max_days });
@@ -99,6 +99,9 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     }
     if (auth && auth.expired) log.append('session expired', `${auth.login} (${auth.expired})`);
 
+    // The one weaker mode (FR-1271): the operator, in the environment, has said the token is the control on this network. The state files were
+    // checked above, so a damaged one still closes this side; everything else is the token's own checks, in server.mjs.
+    if (tokenOnPublic) return { handled: false, person: null };
     // No session: the sign-in page for a page, 401 for the API, the same whether or not the path exists.
     if (isApi || (method !== 'GET' && method !== 'HEAD')) { fail(res, 401, 'sign in required'); return { handled: true }; }
     send(res, 200, html(), 'text/html; charset=utf-8');

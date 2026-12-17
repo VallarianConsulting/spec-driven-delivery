@@ -106,9 +106,13 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // environment, never by a file a pull request can edit.
   const weakerToken = !!pub && env.SPEC_DASHBOARD_PUBLIC_TOKEN === '1';
   // Spec 013 FR-1250/FR-1252: with a public origin (and not the weaker mode) a public request needs a session; with none, there is no door at all.
-  const door = pub && !weakerToken ? createDoor({ publicDir: PUBLIC, pub, realRoot, env, config, notice, ...authOpts }) : null;
+  const door = pub ? createDoor({ publicDir: PUBLIC, pub, realRoot, env, config, notice, tokenOnPublic: weakerToken, ...authOpts }) : null;
   // Spec 013 FR-1273, FR-1272: at start, say how to add the first person, or which sign-in file is damaged and the fix.
   if (door) {
+    if (weakerToken) {
+      notice('WARNING: SPEC_DASHBOARD_PUBLIC_TOKEN=1 is set: the dashboard token opens the public address without a session, so anyone who has the token is the operator. Use it only on a private network where the token is already the control.');
+      door.log.append('weaker mode on', 'the token opens the public address without a session (SPEC_DASHBOARD_PUBLIC_TOKEN=1)');
+    }
     const problem = door.stateProblem();
     if (problem) notice(`Sign-in is closed to public requests: ${problem.message}`);
     else if (door.access.isEmpty()) notice('Nobody can sign in yet: the access list is empty. Add the first person with: spec auth allow <github-login>');
