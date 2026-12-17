@@ -44,6 +44,8 @@ import { agentRefusal, logRefusal } from './identity.mjs';
 import { beginSpec, latestSpecDir, loadState, saveState as saveStateFile } from './store.mjs';
 import { assertOpen } from './lock.mjs';
 import { loadConfig } from '../config/load.mjs';
+import { configCheckText } from '../config/check.mjs';
+import { writeGenerated } from '../config/generate.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -55,7 +57,7 @@ function saveState(dir, state) {
   return next;
 }
 
-const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic-parent <id>|--epic-project <id>]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp';
+const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic-parent <id>|--epic-project <id>]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc';
 
 // `no-open` was never in either list: it was silently dropped into the positionals,
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
@@ -217,6 +219,17 @@ export async function main(argv, opts = {}) {
       if (st.closed) { assertOpen(st, what); }
     }
     switch (verb) {
+      case 'config': {
+        // Spec 009 FR-913: runs on a broken file too (the gate above lets this verb through) and never needs the network.
+        if (rest[0] === 'check') {
+          if (!loaded.ok) { err(loaded.error); return 2; }
+          out(configCheckText(loaded, env));
+          return 0;
+        }
+        if (rest[0] === 'doc') { for (const f of writeGenerated(root)) out(`wrote ${f}`); return 0; }
+        err('usage: spec config check | spec config doc'); return 2;
+      }
+
       case 'close': case 'reopen': case 'archive': case 'unarchive': {
         const dir = dirOf();
         const st = loadState(dir);
