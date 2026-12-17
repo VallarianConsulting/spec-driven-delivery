@@ -26,7 +26,7 @@
 
 ## Lane D: GitHub
 
-- [ ] T-930 (FR-950, FR-951) the shared App's manifest (Vallarian's one-time setup), the device flow, the read-only permissions test and docs/CONNECT-GITHUB.md: src/connectors/github-device.mjs, kit/templates/github-app-manifest.json, docs/CONNECT-GITHUB.md; test/connectors-github-oauth.test.mjs, red first.
+- [x] T-930 (FR-950, FR-951) the shared App's manifest (Vallarian's one-time setup), the device flow, the read-only permissions test and docs/CONNECT-GITHUB.md: src/connectors/github-device.mjs, kit/templates/github-app-manifest.json, docs/CONNECT-GITHUB.md; test/connectors-github-oauth.test.mjs, red first.
 - [ ] T-931 (FR-952, FR-953) the read-only client, `evidence_repos`, the `owner/name@ref:path[:line]` citation and the private-repo refusal: src/connectors/github.mjs, src/discover/engine.mjs, src/discover/v2.mjs; test/connectors-github-evidence.test.mjs, red first.
 - [ ] T-932 (FR-954) refresh, revoke and reset for the GitHub connection on the same store: src/connectors/github.mjs, src/connectors/store.mjs; test/connectors-github-lifecycle.test.mjs, red first.
 - [ ] T-933 (FR-955, FR-956) `spec tickets --link`: pull requests to Linear attachments by `Task: T-###`, once each, GitHub untouched, and src/sync unchanged: src/connectors/link.mjs, src/sync/prs.mjs (read only); test/connectors-link.test.mjs, red first.

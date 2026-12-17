@@ -51,6 +51,7 @@ import { connectionStatuses, statusText } from '../connectors/status.mjs';
 import { connectLinear } from '../connectors/linear-oauth.mjs';
 import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
 import { pickLinearTarget } from '../connectors/pick.mjs';
+import { connectGitHub } from '../connectors/github-device.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -243,6 +244,18 @@ export async function main(argv, opts = {}) {
             out(`Connected to Linear workspace "${r.workspace.name}" as ${r.user.name}. Granted: ${r.scopes.join(', ')}.`);
           } catch (e) { err(`spec connect linear: ${e.message}`); return e.exit || 1; }
           if (!(co.ask || process.stdin.isTTY)) { out('Run `spec connect pick` in a terminal to choose the team, project and epic.'); return 0; }
+        }
+        if (sub === 'github') {
+          // Spec 009 FR-950: the device flow. No callback address, no secret: the person types a code at github.com.
+          const co = opts.connect || {};
+          const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+          const openUrl = co.openUrl || ((u) => { try { spawn(opener, process.platform === 'win32' ? ['/c', 'start', '', u] : [u], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); } catch { /* the address is printed */ } });
+          try {
+            const r = await connectGitHub({ store, config: config(), fetch: co.fetch, endpoints: co.githubEndpoints, say: out, openUrl, sleep: co.sleep });
+            out(`Connected to GitHub as ${r.user.name} (${r.workspace.name}). Granted: ${r.permissions.join(', ') || 'nothing yet'}.`);
+            if (!r.installations.length) out('The App is not installed on any of your repos yet: an organization owner (or you, for your own repos) installs it from github.com, and then the tool can read them.');
+            return 0;
+          } catch (e) { err(`spec connect github: ${e.message}`); return e.exit || 1; }
         }
         if (sub === 'linear' || sub === 'pick') {
           // FR-933: the pickers, then one validated edit of spec.config.json.

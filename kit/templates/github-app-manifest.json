@@ -1,0 +1,15 @@
+{
+  "name": "Spec Driven Delivery",
+  "url": "https://github.com/VallarianConsulting/spec-driven-delivery",
+  "description": "Reads a repo's code, pull requests and issues for the spec tool. Read only: it can write nothing to GitHub.",
+  "public": true,
+  "request_oauth_on_install": false,
+  "setup_on_update": false,
+  "default_permissions": {
+    "metadata": "read",
+    "contents": "read",
+    "pull_requests": "read",
+    "issues": "read"
+  },
+  "default_events": []
+}
