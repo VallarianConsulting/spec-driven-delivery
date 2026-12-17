@@ -125,6 +125,15 @@ An early question asks: who runs this day to day — a person, an agent, or a sc
 4. On the demo-builder idea replayed as a fixture, no generated requirement contains a verbatim run of 12 or more words from the raw idea.
 5. In the dashboard, each box shows its kind label and its open-question count. Changing a box's kind re-opens its checklist.
 
+## Requirements: shapes, checklists, who runs it (lane A)
+
+- **FR-760**: every box the graph draft returns carries a `kind` from the fixed list (agent, service, database, file_store, queue, outside_service, browser, schedule, person, screen); a draft with a box that has no valid kind is retried once (the retry names the boxes), and a box still without a kind is stored as `unknown` and asks a person one question, "what kind of box is this", whose answer must name a kind.
+- **FR-761**: the checklists live in `src/discover/shapes.json`, one list per kind, each item with three options, a recommended one and a reason; an agent we build has the eight items model, tools, wake, comms, memory, spend, downtime and review, and an agent that exists has its interface; adding a kind or an item needs no code change.
+- **FR-762**: each checklist item is asked as a three-options-plus-custom question on its box (`shape:<box>:<kind>:<item>`), and approval is refused while any placed box has an open item, with a blocker that names the box and the missing items; an agent that already exists must give its path in the answer.
+- **FR-763**: every answered checklist item that implies work becomes its own ticket, linked to its box (`S-<box>-<item>`, a plain opening sentence, "Linked box:" in the ticket file); an answer that implies no work (for example "nothing kept between runs") makes none.
+- **FR-764**: the dashboard graph draws each box in the outline of its kind with the kind written on it and the count of its open questions; a person changes a box's kind from the picker (`POST /api/kind`), which drops that box's checklist answers, withdraws approval and asks the new kind's questions.
+- **FR-765**: once a graph exists the first checklist question is "who runs this day to day: a person, an agent, or a schedule"; the answer adds a person, agent or schedule box to the graph when it has none of that kind (with its checklist), and approval is refused while the graph lacks the box the answer names.
+
 ## Not in this spec
 
 - **Desktop layout cleanup:** the mock is with Eric for a look: https://claude.ai/artifact/CjPzCQt9Gzebf1kpocKWjq.

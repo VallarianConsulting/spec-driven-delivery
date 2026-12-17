@@ -8,12 +8,17 @@ import { safeWrite } from './safe-write.mjs';
 import { reportDir } from './report.mjs';
 import { deriveRequirements } from './engine.mjs';
 import { squash, isSentence } from './plain.mjs';
+import { shapeTickets } from './shapes.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 
 export function buildTickets(state, dir) {
-  const plan = readJson(join(dir, 'plan.json'));
-  if (!plan || !Array.isArray(plan.tasks) || !plan.tasks.length) return null;
+  const plan0 = readJson(join(dir, 'plan.json'));
+  // Spec 007 B2: every checklist answer that implies work is its own ticket, linked to its box.
+  const fromShapes = shapeTickets(state);
+  const hasPlan = !!plan0 && Array.isArray(plan0.tasks) && plan0.tasks.length > 0;
+  if (!hasPlan && !fromShapes.length) return null;
+  const plan = hasPlan ? plan0 : { tasks: [], components: [], connections: [] };
   const frs = Object.fromEntries(deriveRequirements(state).map((f) => [f.id, f.ears]));
   const comps = Object.fromEntries((plan.components || []).map((c) => [c.id, c]));
   const calls = {};
@@ -47,13 +52,13 @@ export function buildTickets(state, dir) {
     if (builds.length) L.push('', `Builds on: ${builds.join(', ')}`);
     return { id: t.id, title: squash(String(t.title || t.id), state.idea).slice(0, 200), component: t.component || null, dependsOn: builds, body: squash(L.filter((x) => x !== null).join('\n').replace(/\n{3,}/g, '\n\n'), state.idea) };
   });
-  return { epic, tickets };
+  return { epic, tickets: [...tickets, ...fromShapes] };
 }
 
 export function writeTicketFiles(set, dir) {
   const td = reportDir(dir, 'tickets');
   safeWrite(td, 'EPIC.md', `# ${set.epic.title}\n\n${set.epic.body}\n\n## Tickets\n${set.tickets.map((t) => `- ${t.id}: ${t.title}`).join('\n')}\n`);
-  for (const t of set.tickets) safeWrite(td, `${t.id}.md`, `# ${t.id}: ${t.title}\n\nEpic: ${set.epic.title}\n\n${t.body}\n`);
+  for (const t of set.tickets) safeWrite(td, `${t.id}.md`, `# ${t.id}: ${t.title}\n\nEpic: ${set.epic.title}${t.box ? `\nLinked box: ${t.box}` : ''}\n\n${t.body}\n`);
   return set.tickets.length + 1;
 }
 

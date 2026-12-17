@@ -1,0 +1,934 @@
+{
+  "comment": "Must-answer checklists per kind of box (spec 007 B2). Add a kind or a question here; no code change needed. \"when\": source=build|exists limits an item to that answer of the agent source question; isNew limits it to new boxes. \"work\" is the sentence a ticket is made from; an option with noWork produces no ticket.",
+  "kinds": {
+    "agent": {
+      "label": "agent",
+      "shape": "leaf",
+      "description": "an AI agent that decides or acts",
+      "items": [
+        {
+          "id": "source",
+          "ask": "Where does this agent come from?",
+          "options": [
+            {
+              "text": "We build it: we write and run this agent ourselves"
+            },
+            {
+              "text": "It already exists in the customer's repo: name the path in your answer, for example B: agents/triage/"
+            },
+            {
+              "text": "A person does this part, so it is not an agent after all"
+            }
+          ],
+          "recommended": "A",
+          "reason": "an agent we build is the only case where we must spec every part of it"
+        },
+        {
+          "id": "model",
+          "ask": "Which model does it use, and what does it fall back to when that model is down?",
+          "options": [
+            {
+              "text": "One strong hosted model, with a smaller hosted model as the fallback"
+            },
+            {
+              "text": "One strong hosted model, with a local model as the fallback"
+            },
+            {
+              "text": "One model only: when it is down the agent pauses and says so"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a fallback keeps the agent useful through a provider outage",
+          "work": "the model and fallback setup for {box}",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "tools",
+          "ask": "Which tools may it call, and what may each tool touch?",
+          "options": [
+            {
+              "text": "Read-only tools only: it can look but never change anything"
+            },
+            {
+              "text": "Read and write tools, each limited to one named folder, table or account"
+            },
+            {
+              "text": "Full access to the machine it runs on"
+            }
+          ],
+          "recommended": "B",
+          "reason": "a tool that can only touch one named thing cannot do wide damage",
+          "work": "the tools that {box} may call, each limited to what it may touch",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "wake",
+          "ask": "How is it woken up?",
+          "options": [
+            {
+              "text": "By an event, for example a new row or a new file"
+            },
+            {
+              "text": "On a schedule, for example every morning"
+            },
+            {
+              "text": "By a message sent to it by a person or another agent"
+            }
+          ],
+          "recommended": "A",
+          "reason": "waking on an event means it works only when there is something to do",
+          "work": "the wake-up for {box}",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "comms",
+          "ask": "How does it talk to other agents and to people?",
+          "options": [
+            {
+              "text": "Through one shared channel, such as a chat room, that people can also read"
+            },
+            {
+              "text": "Through direct messages between named agents, logged in a file"
+            },
+            {
+              "text": "It never talks: it only writes its results to a store"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a channel people can read shows what the agents are doing",
+          "work": "how {box} talks to other agents and people",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "memory",
+          "ask": "What does it keep across runs, and where?",
+          "options": [
+            {
+              "text": "Nothing: every run starts clean",
+              "noWork": true
+            },
+            {
+              "text": "A short notes file in the repo that it reads at the start of each run"
+            },
+            {
+              "text": "A database table of past runs and decisions"
+            }
+          ],
+          "recommended": "B",
+          "reason": "a notes file is simple, reviewable and easy to reset",
+          "work": "the memory that {box} keeps between runs",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "spend",
+          "ask": "What is its spend cap?",
+          "options": [
+            {
+              "text": "A fixed monthly cap, and it stops when the cap is reached"
+            },
+            {
+              "text": "A cap per run, so one bad run cannot cost much"
+            },
+            {
+              "text": "No cap, because the cost is tiny"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a cap that stops the agent turns a surprise bill into a message",
+          "work": "the spend cap for {box}",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "downtime",
+          "ask": "What happens while it is down or offline?",
+          "options": [
+            {
+              "text": "Work waits in a queue and is picked up when it is back"
+            },
+            {
+              "text": "A person is told and does the work by hand"
+            },
+            {
+              "text": "Nothing: the work is skipped until the next run"
+            }
+          ],
+          "recommended": "A",
+          "reason": "queued work is not lost when the agent comes back",
+          "work": "the offline handling for {box}",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "review",
+          "ask": "Who reviews its output before it has an effect?",
+          "options": [
+            {
+              "text": "A named person approves every output"
+            },
+            {
+              "text": "A person approves only the risky outputs and the rest go through"
+            },
+            {
+              "text": "Nobody: it acts directly, and every action is logged so it can be undone"
+            }
+          ],
+          "recommended": "B",
+          "reason": "review where it matters keeps the agent fast and safe",
+          "work": "the review step for the output of {box}",
+          "when": {
+            "source": "build"
+          }
+        },
+        {
+          "id": "interface",
+          "ask": "Which interface do we call on it, and what do we assume about how it behaves?",
+          "options": [
+            {
+              "text": "A command line call that prints a result and exits"
+            },
+            {
+              "text": "An HTTP call that returns a result in JSON"
+            },
+            {
+              "text": "A message to a queue or channel that it answers later"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a plain command is the easiest interface to test",
+          "work": "the adapter that calls the existing {box}",
+          "when": {
+            "source": "exists"
+          }
+        }
+      ]
+    },
+    "database": {
+      "label": "database",
+      "shape": "cylinder",
+      "description": "a store with a schema",
+      "items": [
+        {
+          "id": "engine",
+          "ask": "Which database engine?",
+          "options": [
+            {
+              "text": "Postgres"
+            },
+            {
+              "text": "SQLite file"
+            },
+            {
+              "text": "The engine the project already uses"
+            }
+          ],
+          "recommended": "C",
+          "reason": "one engine to run and back up is less to go wrong",
+          "work": "the {box} engine setup"
+        },
+        {
+          "id": "hosting",
+          "ask": "Where is it hosted?",
+          "options": [
+            {
+              "text": "A managed service"
+            },
+            {
+              "text": "On a machine we run"
+            },
+            {
+              "text": "On the same machine as the code that uses it"
+            }
+          ],
+          "recommended": "A",
+          "reason": "someone else patching and backing up the database is a good trade",
+          "work": "the hosting of {box}"
+        },
+        {
+          "id": "access",
+          "ask": "Who reads it and who writes it?",
+          "options": [
+            {
+              "text": "One service writes and several read"
+            },
+            {
+              "text": "One service reads and writes, nothing else touches it"
+            },
+            {
+              "text": "Several services read and write"
+            }
+          ],
+          "recommended": "A",
+          "reason": "one writer keeps the data consistent",
+          "work": "the read and write access rules for {box}"
+        },
+        {
+          "id": "migrations",
+          "ask": "How does the schema change?",
+          "options": [
+            {
+              "text": "Numbered migration files kept in the repo, run in order"
+            },
+            {
+              "text": "A person changes it by hand and writes it down"
+            },
+            {
+              "text": "The schema never changes after the first version",
+              "noWork": true
+            }
+          ],
+          "recommended": "A",
+          "reason": "migration files make every change repeatable and reviewable",
+          "work": "the schema migrations for {box}"
+        },
+        {
+          "id": "backups",
+          "ask": "How is it backed up, and how do we test a restore?",
+          "options": [
+            {
+              "text": "A daily backup and a monthly test restore into a scratch copy"
+            },
+            {
+              "text": "The host takes snapshots and we restore one once before launch"
+            },
+            {
+              "text": "No backup: the data can be rebuilt from elsewhere",
+              "noWork": true
+            }
+          ],
+          "recommended": "A",
+          "reason": "a backup nobody has restored is only a hope",
+          "work": "the backups and the restore test for {box}"
+        },
+        {
+          "id": "retention",
+          "ask": "How long is the data kept?",
+          "options": [
+            {
+              "text": "Kept forever",
+              "noWork": true
+            },
+            {
+              "text": "Kept for a fixed period, then deleted by a job"
+            },
+            {
+              "text": "Kept until a person deletes it",
+              "noWork": true
+            }
+          ],
+          "recommended": "B",
+          "reason": "a set period keeps the store small and the answer to \"how long\" clear",
+          "work": "the retention rule for {box}"
+        }
+      ]
+    },
+    "file_store": {
+      "label": "file store",
+      "shape": "folded",
+      "description": "files or blobs",
+      "items": [
+        {
+          "id": "location",
+          "ask": "Where do the files live?",
+          "options": [
+            {
+              "text": "A folder on the machine that runs the code"
+            },
+            {
+              "text": "A cloud storage bucket"
+            },
+            {
+              "text": "The git repository"
+            }
+          ],
+          "recommended": "B",
+          "reason": "a bucket does not fill up the machine",
+          "work": "the location and setup of {box}"
+        },
+        {
+          "id": "access",
+          "ask": "Who reads it and who writes it?",
+          "options": [
+            {
+              "text": "One service writes and others read"
+            },
+            {
+              "text": "One service reads and writes"
+            },
+            {
+              "text": "People can upload and download directly"
+            }
+          ],
+          "recommended": "A",
+          "reason": "one writer is easy to reason about",
+          "work": "the read and write access rules for {box}"
+        },
+        {
+          "id": "size",
+          "ask": "What is the size limit?",
+          "options": [
+            {
+              "text": "A hard limit per file and in total, with an error when it is reached"
+            },
+            {
+              "text": "A soft limit with a warning"
+            },
+            {
+              "text": "No limit",
+              "noWork": true
+            }
+          ],
+          "recommended": "A",
+          "reason": "a hard limit stops one bad job from filling the disk",
+          "work": "the size limit for {box}"
+        },
+        {
+          "id": "retention",
+          "ask": "How long are files kept?",
+          "options": [
+            {
+              "text": "Kept forever",
+              "noWork": true
+            },
+            {
+              "text": "Deleted after a fixed number of days by a job"
+            },
+            {
+              "text": "Kept until a person deletes them",
+              "noWork": true
+            }
+          ],
+          "recommended": "B",
+          "reason": "a set period keeps the store from growing without bound",
+          "work": "the retention rule for {box}"
+        },
+        {
+          "id": "backup",
+          "ask": "How is it backed up?",
+          "options": [
+            {
+              "text": "A daily copy to a second place"
+            },
+            {
+              "text": "The storage provider keeps versions"
+            },
+            {
+              "text": "No backup: the files can be rebuilt",
+              "noWork": true
+            }
+          ],
+          "recommended": "B",
+          "reason": "provider versioning is cheap and needs no code",
+          "work": "the backup for {box}"
+        }
+      ]
+    },
+    "queue": {
+      "label": "queue",
+      "shape": "pill",
+      "description": "jobs or messages waiting to be handled",
+      "items": [
+        {
+          "id": "contents",
+          "ask": "What goes into the queue?",
+          "options": [
+            {
+              "text": "One job per customer request"
+            },
+            {
+              "text": "One message per event from another box"
+            },
+            {
+              "text": "One task per scheduled run"
+            }
+          ],
+          "recommended": "B",
+          "reason": "one message per event keeps the queue easy to explain",
+          "work": "the message format for {box}"
+        },
+        {
+          "id": "drain",
+          "ask": "Who drains it?",
+          "options": [
+            {
+              "text": "One worker, one job at a time"
+            },
+            {
+              "text": "Several workers in parallel"
+            },
+            {
+              "text": "A person works through it by hand"
+            }
+          ],
+          "recommended": "A",
+          "reason": "one worker is the simplest thing that works",
+          "work": "the worker that drains {box}"
+        },
+        {
+          "id": "failure",
+          "ask": "What happens when a job fails?",
+          "options": [
+            {
+              "text": "It retries a few times, then goes to a dead-letter list a person reads"
+            },
+            {
+              "text": "It retries forever"
+            },
+            {
+              "text": "It is dropped and logged"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a dead-letter list means nothing fails silently",
+          "work": "the retry and dead-letter handling for {box}"
+        },
+        {
+          "id": "ordering",
+          "ask": "Does the order matter?",
+          "options": [
+            {
+              "text": "Yes: strictly first in, first out"
+            },
+            {
+              "text": "No: any order is fine",
+              "noWork": true
+            },
+            {
+              "text": "Only within one customer"
+            }
+          ],
+          "recommended": "B",
+          "reason": "order that does not matter is the cheapest to run",
+          "work": "the ordering rule for {box}"
+        }
+      ]
+    },
+    "outside_service": {
+      "label": "outside service",
+      "shape": "cloud",
+      "description": "someone else's API or SaaS",
+      "items": [
+        {
+          "id": "account",
+          "ask": "Which account and which key name do we use? (the vault name only, never the key itself)",
+          "options": [
+            {
+              "text": "An account that already exists, with its key stored in the vault under a name we pick"
+            },
+            {
+              "text": "A new account made for this project, with its key stored in the vault"
+            },
+            {
+              "text": "No account needed: it is a public service",
+              "noWork": true
+            }
+          ],
+          "recommended": "A",
+          "reason": "a vault name in the spec keeps the key itself out of every file",
+          "work": "the account and vault key setup for {box}"
+        },
+        {
+          "id": "limits",
+          "ask": "What does it cost, and what are its limits?",
+          "options": [
+            {
+              "text": "A free tier covers it, and we alert near the limit"
+            },
+            {
+              "text": "A paid plan with a monthly budget and an alert"
+            },
+            {
+              "text": "Pay per use, with a cap we set in the account"
+            }
+          ],
+          "recommended": "B",
+          "reason": "a budget and an alert avoid bill shock",
+          "work": "the cost and limit handling for {box}"
+        },
+        {
+          "id": "downtime",
+          "ask": "What happens when it is down?",
+          "options": [
+            {
+              "text": "We retry later and tell the person it is delayed"
+            },
+            {
+              "text": "We switch to a second provider"
+            },
+            {
+              "text": "The feature stops and shows a clear message"
+            }
+          ],
+          "recommended": "A",
+          "reason": "retry plus a clear message covers most outages",
+          "work": "the outage handling for {box}"
+        },
+        {
+          "id": "exit",
+          "ask": "What is the exit path if we leave it?",
+          "options": [
+            {
+              "text": "A thin wrapper in our code, so only one file changes"
+            },
+            {
+              "text": "We export our data from it every month"
+            },
+            {
+              "text": "No exit plan: it is cheap to redo",
+              "noWork": true
+            }
+          ],
+          "recommended": "A",
+          "reason": "a wrapper makes leaving a one-file change",
+          "work": "the exit path from {box}"
+        }
+      ]
+    },
+    "service": {
+      "label": "service",
+      "shape": "rect",
+      "description": "our code that runs (API, worker, web server)",
+      "items": [
+        {
+          "id": "where",
+          "ask": "Where does it run?",
+          "options": [
+            {
+              "text": "On a managed host that deploys from the repo"
+            },
+            {
+              "text": "On a machine we run ourselves"
+            },
+            {
+              "text": "On the same machine as the box that calls it"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a managed host takes patching and restarts off our hands",
+          "work": "the hosting of {box}"
+        },
+        {
+          "id": "supervised",
+          "ask": "How is it started and supervised?",
+          "options": [
+            {
+              "text": "The host restarts it when it stops"
+            },
+            {
+              "text": "A process manager on the machine restarts it"
+            },
+            {
+              "text": "A person starts it by hand"
+            }
+          ],
+          "recommended": "A",
+          "reason": "automatic restart is the cheapest reliability",
+          "work": "the start and restart setup for {box}"
+        },
+        {
+          "id": "reach",
+          "ask": "What may it reach?",
+          "options": [
+            {
+              "text": "Only the boxes the graph draws a line to"
+            },
+            {
+              "text": "Its own boxes plus the internet"
+            },
+            {
+              "text": "Everything on the machine"
+            }
+          ],
+          "recommended": "A",
+          "reason": "reaching only what the graph shows keeps the diagram true",
+          "work": "the access limits for {box}"
+        },
+        {
+          "id": "health",
+          "ask": "How is it health-checked?",
+          "options": [
+            {
+              "text": "A health address that an uptime check calls"
+            },
+            {
+              "text": "A log line every minute that an alert watches"
+            },
+            {
+              "text": "No check: a person notices",
+              "noWork": true
+            }
+          ],
+          "recommended": "A",
+          "reason": "a health address is simple and testable",
+          "work": "the health check for {box}"
+        }
+      ]
+    },
+    "browser": {
+      "label": "browser",
+      "shape": "topbar",
+      "description": "a driven browser",
+      "items": [
+        {
+          "id": "profile",
+          "ask": "Which browser and which profile?",
+          "options": [
+            {
+              "text": "A fresh headless browser with a new profile each run"
+            },
+            {
+              "text": "A named profile kept between runs"
+            },
+            {
+              "text": "The browser a person already uses"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a fresh profile leaves nothing behind",
+          "work": "the browser and profile setup for {box}"
+        },
+        {
+          "id": "logins",
+          "ask": "Which logins may it use?",
+          "options": [
+            {
+              "text": "None: it only reads public pages",
+              "noWork": true
+            },
+            {
+              "text": "One named account, its password kept in the vault"
+            },
+            {
+              "text": "Any account it is given"
+            }
+          ],
+          "recommended": "A",
+          "reason": "no login is the safest login",
+          "work": "the login rules for {box}"
+        },
+        {
+          "id": "sites",
+          "ask": "Which sites may it visit?",
+          "options": [
+            {
+              "text": "Only a short allowed list written in the config"
+            },
+            {
+              "text": "Any site the task names"
+            },
+            {
+              "text": "Any site at all"
+            }
+          ],
+          "recommended": "A",
+          "reason": "an allowed list stops a stray link from sending it elsewhere",
+          "work": "the allowed-site list for {box}"
+        }
+      ]
+    },
+    "schedule": {
+      "label": "schedule",
+      "shape": "ellipse",
+      "description": "something time-triggered",
+      "items": [
+        {
+          "id": "when",
+          "ask": "When does it run?",
+          "options": [
+            {
+              "text": "Once a day at a fixed time"
+            },
+            {
+              "text": "Every hour"
+            },
+            {
+              "text": "On a calendar a person edits"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a fixed time is easy to reason about",
+          "work": "the run times for {box}"
+        },
+        {
+          "id": "starts",
+          "ask": "What does it start?",
+          "options": [
+            {
+              "text": "One named box in the graph"
+            },
+            {
+              "text": "Several boxes in order"
+            },
+            {
+              "text": "A script that decides"
+            }
+          ],
+          "recommended": "A",
+          "reason": "one clear target keeps the diagram true",
+          "work": "the start action for {box}"
+        },
+        {
+          "id": "missed",
+          "ask": "What happens if a run is missed or runs over the next one?",
+          "options": [
+            {
+              "text": "A missed run is caught up once, and an overlapping run is skipped"
+            },
+            {
+              "text": "A missed run is skipped, and an overlapping run waits"
+            },
+            {
+              "text": "A person is told in both cases"
+            }
+          ],
+          "recommended": "A",
+          "reason": "catching up once and never overlapping is the safe default",
+          "work": "the missed and overlapping run handling for {box}"
+        }
+      ]
+    },
+    "person": {
+      "label": "person",
+      "shape": "rounded-top",
+      "description": "a human step",
+      "items": [
+        {
+          "id": "who",
+          "ask": "Who is this person?",
+          "options": [
+            {
+              "text": "The owner of the project"
+            },
+            {
+              "text": "A named teammate"
+            },
+            {
+              "text": "Whoever is on call"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a named person is never nobody"
+        },
+        {
+          "id": "decides",
+          "ask": "What do they decide?",
+          "options": [
+            {
+              "text": "Approve or reject each item"
+            },
+            {
+              "text": "Pick one of several options"
+            },
+            {
+              "text": "Fix the problem by hand"
+            }
+          ],
+          "recommended": "A",
+          "reason": "approve or reject is the simplest step to build",
+          "work": "the screen or message that asks {box} to decide"
+        },
+        {
+          "id": "noanswer",
+          "ask": "What happens if they do not answer?",
+          "options": [
+            {
+              "text": "It waits, with a reminder after a day"
+            },
+            {
+              "text": "It goes to a backup person after a day"
+            },
+            {
+              "text": "It is dropped after a week"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a reminder stops work from stalling in silence",
+          "work": "the reminder for {box}"
+        }
+      ]
+    },
+    "screen": {
+      "label": "screen",
+      "shape": "bottombar",
+      "description": "a page or UI a person uses",
+      "items": [
+        {
+          "id": "users",
+          "ask": "Who uses it?",
+          "options": [
+            {
+              "text": "Only staff"
+            },
+            {
+              "text": "Customers who are signed in"
+            },
+            {
+              "text": "Anyone with the link"
+            }
+          ],
+          "recommended": "A",
+          "reason": "staff-only is the smallest audience to design for"
+        },
+        {
+          "id": "actions",
+          "ask": "What are the main actions on it?",
+          "options": [
+            {
+              "text": "View a list and open one item"
+            },
+            {
+              "text": "Fill in a form and submit it"
+            },
+            {
+              "text": "Approve or reject an item"
+            }
+          ],
+          "recommended": "A",
+          "reason": "a short list of actions keeps the screen simple",
+          "work": "the main actions on {box}"
+        },
+        {
+          "id": "signoff",
+          "ask": "Has the product owner signed off on its look?",
+          "options": [
+            {
+              "text": "Yes: a mock was approved",
+              "noWork": true
+            },
+            {
+              "text": "Not yet: the owner reviews a mock before build starts"
+            },
+            {
+              "text": "It reuses an existing look, so no new sign-off is needed",
+              "noWork": true
+            }
+          ],
+          "recommended": "B",
+          "reason": "a mock costs minutes and catches a wrong look before it is built",
+          "work": "the look sign-off for {box}",
+          "when": {
+            "isNew": true
+          }
+        }
+      ]
+    },
+    "unknown": {
+      "label": "unknown",
+      "shape": "dotted",
+      "description": "a box nobody has named a kind for yet",
+      "items": []
+    }
+  }
+}

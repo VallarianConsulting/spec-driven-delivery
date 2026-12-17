@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { REVIEW_KINDS } from '../discover/reviews.mjs';
 import { stakesOf, STAKES, STAKES_LABEL } from '../discover/stakes.mjs';
+import { SHAPES, ALL_KINDS, boxKind, openCount } from '../discover/shapes.mjs';
 import {
   v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers, DEFAULT_BUDGET,
 } from '../discover/v2.mjs';
@@ -18,7 +19,7 @@ export function pickQuestion(state) {
   if (!q) return null;
   const all = v2Questions(state).filter((x) => x.required);
   return {
-    id: q.id, prompt: q.prompt, group: q.group || 'core', owner: q.owner || 'human',
+    id: q.id, prompt: q.prompt, group: q.group || 'core', owner: q.owner || 'human', box: q.box || null,
     options: q.options.map((o) => ({ key: o.key, text: o.text })),
     recommended: q.recommended, reason: String(q.reason || '').replace(/^because\s+/i, ''),
     index: all.filter((x) => x.id in state.answers).length + 1, total: all.length,
@@ -52,6 +53,16 @@ export function parseSpec(md) {
       return { heading: s.heading, body, waiting: !body || WAIT.test(body) || (body.startsWith('- _(none derived') && body.split('\n').length === 1) };
     }),
   };
+}
+
+// B1/B2: each box carries its kind (label and shape) and how many checklist questions are still open.
+export function withShapes(arch, state) {
+  if (!arch || !Array.isArray(arch.components)) return arch;
+  return { ...arch, components: arch.components.map((c) => {
+    const known = !!state.shapes?.boxes?.[c.id];
+    const kind = known ? boxKind(state, c.id) : (SHAPES[c.kind] ? c.kind : null);
+    return { ...c, kind, kindLabel: kind ? SHAPES[kind].label : null, shape: kind ? SHAPES[kind].shape : null, open: known ? openCount(state, c.id) : 0 };
+  }) };
 }
 
 export function buildView({ root, dir, state, config, human, arch, rows, ephemeral = {} }) {
@@ -94,7 +105,8 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
     cuts: (state.proportionality?.cuts || []).map(({ id, what, why, decision }) => ({ id, what, why, decision: decision || null })),
     chat: (state.chat || []).slice(-30).map(({ from, who, text, at }) => ({ from, who: who || null, text, at })),
     open: qs.filter((q) => !(q.id in state.answers)).map((q) => q.id),
-    arch,
+    arch: withShapes(arch, state),
+    kinds: ALL_KINDS.map((k) => ({ kind: k, label: SHAPES[k].label, shape: SHAPES[k].shape })),
     stack: { rows },
     spec: { ...parseSpec(spec), words: bodyWords(state), minWords: MIN_WORDS[tier] },
     ...ephemeral,

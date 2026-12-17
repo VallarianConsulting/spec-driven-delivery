@@ -20,6 +20,12 @@
   const sv = (tag, attrs) => { const e = document.createElementNS(S, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e; };
   const clamp = (x) => Math.max(0, Math.min(1, x));
 
+  // Spec 007 B1: each kind of box has its own outline (the kind is also written on the box, so colour is never the only cue).
+  const SHAPE_CSS = {
+    leaf: 'border-radius: 18px 4px 18px 4px', cylinder: 'border-radius: 50% / 18px; border-bottom-width: 4px', folded: 'border-radius: 2px 16px 2px 2px',
+    pill: 'border-radius: 999px', cloud: 'border-radius: 22px 22px 22px 6px', rect: 'border-radius: 6px', topbar: 'border-radius: 6px; border-top-width: 8px',
+    ellipse: 'border-radius: 50%', 'rounded-top': 'border-radius: 20px 20px 4px 4px', bottombar: 'border-radius: 3px; border-bottom-width: 7px', dotted: 'border-radius: 6px; border-style: dotted',
+  };
   const ui = { view: null, selected: null, custom: '', chat: '', pending: null, error: '', live: false, anim: null, sig: {} };
 
   // ---- data ----
@@ -238,8 +244,11 @@
       for (const c of a.components) {
         const n = nodeBy[c.id];
         const isNew = !!c.new;
-        const card = el('div', `position: absolute; left: ${n.x}px; top: ${n.y}px; width: ${n.w}px; height: ${n.h}px; box-sizing: border-box; padding: 6px; display: flex; align-items: center; justify-content: center; text-align: center; background: ${isNew ? '#12251F' : '#151A21'}; border: 1px ${c.external && !isNew ? 'dashed' : 'solid'} ${isNew ? '#6FD3AE' : '#2F3743'}; border-radius: 6px; ${isNew ? 'color: #9BE5C8; box-shadow: 0 0 24px rgba(111,211,174,0.55);' : (c.external ? 'color: #B6BFCB;' : '')}`,
-          { 'data-card': c.id, 'data-new': isNew ? 'true' : 'false', 'data-external': c.external ? 'true' : 'false' }, isNew ? `${c.label}  +new` : c.label);
+        const card = el('div', `position: absolute; left: ${n.x}px; top: ${n.y}px; width: ${n.w}px; height: ${n.h}px; box-sizing: border-box; padding: 6px; display: flex; align-items: center; justify-content: center; text-align: center; background: ${isNew ? '#12251F' : '#151A21'}; border: 1px ${c.external && !isNew ? 'dashed' : 'solid'} ${isNew ? '#6FD3AE' : '#2F3743'}; border-radius: 6px; ${c.shape && SHAPE_CSS[c.shape] ? SHAPE_CSS[c.shape] + ';' : ''} ${isNew ? 'color: #9BE5C8; box-shadow: 0 0 24px rgba(111,211,174,0.55);' : (c.external ? 'color: #B6BFCB;' : '')}`,
+          { 'data-card': c.id, 'data-new': isNew ? 'true' : 'false', 'data-external': c.external ? 'true' : 'false', ...(c.kind ? { 'data-kind': c.kind, 'data-shape': c.shape || '', 'data-open': String(c.open || 0) } : {}) },
+          ...(c.kind ? [el('span', `position: absolute; top: 1px; left: 0; right: 0; font-size: 9px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; color: ${c.kind === 'unknown' ? '#E3A73B' : '#8B95A3'}`, { 'data-role': 'kind-label' }, c.kindLabel || c.kind)] : []),
+          el('span', c.kind ? 'margin-top: 8px' : '', null, isNew ? `${c.label}  +new` : c.label),
+          ...(c.kind ? [el('span', `position: absolute; top: -9px; right: -9px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; background: ${c.open ? '#E3A73B' : '#1B2129'}; color: ${c.open ? '#0B0E12' : '#8B95A3'}; border: 1px solid ${c.open ? '#E3A73B' : '#2F3743'}`, { 'data-role': 'open-count', title: `${c.open || 0} open question${c.open === 1 ? '' : 's'}` }, String(c.open || 0))] : []));
         card.style.cursor = 'pointer';
         card.addEventListener('click', () => { ui.picked = ui.picked === c.id ? null : c.id; renderMiddle(); });
         inner.append(card);
@@ -256,6 +265,12 @@
       box.append(el('div', `padding: 12px 14px; border-top: 1px solid #262D37; font-family: ${MONO}; font-size: 12px; line-height: 1.55; color: #E6EAF0; display: flex; flex-direction: column; gap: 4px`, { 'data-role': 'piece-card', 'data-piece': pk.id },
         el('div', 'color: #6FD3AE; font-weight: 700', null, pk.label),
         ...(cd ? [row('does', cd.does), row('in', cd.inputs), row('out', cd.outputs), row('called by', cd.calledBy), row('keeps', cd.keeps), row('choices', cd.choices)] : [el('div', 'color: #8B95A3', null, 'no card yet: spec cards drafts one for every box')]),
+        ...(pk.kind ? [el('div', 'display: flex; align-items: center; gap: 8px', { 'data-role': 'kind-row' },
+          el('span', 'color: #8B95A3', null, 'kind'),
+          (() => { const sel = el('select', 'background: #151A21; color: #E6EAF0; border: 1px solid #2F3743; border-radius: 4px; font: inherit; padding: 2px 4px', { 'data-role': 'kind-select', 'aria-label': `kind of ${pk.label}` },
+            ...(v.kinds || []).map((k) => { const o = el('option', '', { value: k.kind }, k.label); if (k.kind === pk.kind) o.selected = true; return o; }));
+            sel.addEventListener('change', () => act('/api/kind', { id: pk.id, kind: sel.value })); return sel; })(),
+          el('span', 'color: #8B95A3', null, `${pk.open || 0} open question${pk.open === 1 ? '' : 's'}; changing the kind asks the checklist again`))] : []),
         row('runs on', pk.where), row('why', pk.why), row('alternative', pk.alternative)));
     }
     if (a.note && a.components.length) box.append(el('div', `padding: 10px 14px; border-top: 1px solid #262D37; font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { 'data-role': 'arch-note' }, a.note));

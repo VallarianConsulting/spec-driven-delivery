@@ -45,6 +45,17 @@ describe('the stakes question and dial (FR-770)', () => {
   });
 
   // R: FR-770
+  it('it comes before the AI question and before "who runs it", even once a graph exists', async () => {
+    const G = { components: [{ id: 'web', kind: 'service', label: 'site', assumed: true, why: 'page', alternative: 'x' }], edges: [] };
+    const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => G, 'next-question': () => ({ question: 'How should deposits work?', why: 'x', piece: 'web', covers: [], options: [{ text: 'a' }, { text: 'b' }, { text: 'c' }], recommended: 'A', reason: 'r' }) });
+    const r = await spec(['start', IDEA, '--mode', 'human'], m);
+    expect(r.text).toMatch(/\[f-stakes\]/);
+    expect(read('state.json').pendingFollowUps.length).toBeGreaterThan(0); // the AI question exists but waits
+    await spec(['answer', 'f-stakes', 'B'], m);
+    expect((await spec(['next'], m)).text).not.toMatch(/\[f-stakes\]/);
+  });
+
+  // R: FR-770
   it('the level is in the dashboard header and can be changed', () => {
     const s = withStakes('internal');
     expect(nextItem(startSpec({ idea: 'x', askStakes: true })).q.id).toBe('f-stakes');

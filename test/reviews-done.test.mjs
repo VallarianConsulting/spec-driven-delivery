@@ -34,7 +34,7 @@ describe('reviews (FR-726..728)', () => {
   // R: FR-726
   it('when the graph changes the AI suggests reviews with a reason; unknown kinds are dropped; spec reviews shows suggestions and the menu', async () => {
     const m = mk();
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const st = read('state.json');
     expect(st.reviews.suggested.map((s) => s.kind)).toEqual(['security']);
     expect(st.reviews.suggested[0].reason).toMatch(/payments/);
@@ -47,7 +47,7 @@ describe('reviews (FR-726..728)', () => {
   // R: FR-727
   it('spec review <kind> runs ONE pass: a question it opens is asked next, the chat gets a summary, a version is saved', async () => {
     const m = mk();
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const before = m.calls.filter((c) => c.task === 'review').length;
     const r = await spec(['review', 'security'], m);
     expect(r.code).toBe(0);
@@ -65,7 +65,7 @@ describe('reviews (FR-726..728)', () => {
   // R: FR-727
   it('an unknown review kind is refused and nothing runs', async () => {
     const m = mk();
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const r = await spec(['review', 'vibes'], m);
     expect(r.code).toBe(2);
     expect(m.calls.filter((c) => c.task === 'review').length).toBe(0);
@@ -76,7 +76,7 @@ describe('the Done button (FR-729, FR-730)', () => {
   // R: FR-729
   it('Done with something still open lists what blocks and approves nothing', async () => {
     const m = mk();
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const r = await spec(['done', '--by', 'Eric'], m);
     expect(r.code).toBe(1);
     expect(r.text).toMatch(/Not done yet/);
@@ -99,7 +99,7 @@ describe('the Done button (FR-729, FR-730)', () => {
   // R: FR-730
   it('the lead agent may press Done only in agent mode', async () => {
     const m = mk();
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const r = await spec(['done'], m, { forcedBy: 'agent' });
     expect(r.code).toBe(1);
     expect(r.text).toMatch(/agent may not/);

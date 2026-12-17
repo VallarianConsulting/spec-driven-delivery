@@ -19,6 +19,7 @@ import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
 import { basename } from 'node:path';
 import { buildView } from './view.mjs';
+import { setKind } from '../discover/shapes.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
 import { chatTurn } from '../discover/chat.mjs';
 import { aiNextQuestion, applyCoverage } from '../discover/ai-question.mjs';
@@ -231,6 +232,15 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     });
   }
 
+  // Spec 007 B1: a person changes a box's kind; its checklist is asked afresh.
+  async function postKind({ id, kind }) {
+    return serial(async () => {
+      try { saveState(dir, setKind(loadState(dir), id, kind, 'human')); } catch (e) { throw Object.assign(e, { status: 400 }); }
+      recordVersion(dir, { by: human, trigger: `kind ${id}` });
+      return view();
+    });
+  }
+
   const baseHeaders = (type, extra = {}) => ({
     'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
     'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -327,6 +337,13 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         const body = await readBody(req);
         if (typeof body.text !== 'string' || !body.text.trim()) return fail(res, 400, 'text is required');
         return send(res, 200, await postChat(body));
+      }
+      if (method === 'POST' && p === '/api/kind') {
+        if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        const body = await readBody(req);
+        if (typeof body.id !== 'string' || typeof body.kind !== 'string') return fail(res, 400, 'id and kind are required');
+        return send(res, 200, await postKind(body));
       }
       if (method === 'POST' && p === '/api/undo') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');

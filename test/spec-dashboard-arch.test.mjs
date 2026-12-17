@@ -18,8 +18,8 @@ async function dash({ model, config = {}, mode = 'human' } = {}) {
 const view = async (d) => (await req(d.port, { path: '/api/view', headers: authed(d) })).json();
 const answer = async (d, qid, input = 'A') => (await req(d.port, { method: 'POST', path: '/api/answer', headers: authed(d), body: { qid, input } })).json();
 
-const ARCH1 = { components: [{ id: 'intake', label: 'order intake' }, { id: 'queue', label: 'render queue', new: true }], edges: [['intake', 'queue']] };
-const ARCH2 = { components: [...ARCH1.components.map((c) => ({ id: c.id, label: c.label })), { id: 'voice', label: 'voice', new: true }], edges: [['intake', 'queue'], ['queue', 'voice']] };
+const ARCH1 = { components: [{ id: 'intake', kind: 'service', label: 'order intake' }, { id: 'queue', kind: 'service', label: 'render queue', new: true }], edges: [['intake', 'queue']] };
+const ARCH2 = { components: [...ARCH1.components.map((c) => ({ id: c.id, kind: 'service', label: c.label })), { id: 'voice', kind: 'service', label: 'voice', new: true }], edges: [['intake', 'queue'], ['queue', 'voice']] };
 
 describe('arch-draft', () => {
   // R: FR-666
@@ -131,7 +131,7 @@ describe('stack.json and layout', () => {
 });
 
 describe('external services', () => {
-  const EXT = { components: [{ id: 'intake', label: 'order intake' }, { id: 'voice-api', label: 'voice api', new: true, external: true }], edges: [['intake', 'voice-api']] };
+  const EXT = { components: [{ id: 'intake', kind: 'service', label: 'order intake' }, { id: 'voice-api', kind: 'service', label: 'voice api', new: true, external: true }], edges: [['intake', 'voice-api']] };
 
   // R: FR-666
   it('the arch-draft prompt asks for the optional external flag, and arch.json keeps it', async () => {
