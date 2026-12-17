@@ -26,6 +26,7 @@ import { makeNotifier, emit } from '../discover/events.mjs';
 import { basename } from 'node:path';
 import { buildView } from './view.mjs';
 import { setKind } from '../discover/shapes.mjs';
+import { classifyKinds } from '../discover/kinds.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
 import { chatTurn } from '../discover/chat.mjs';
 import { aiNextQuestion, applyCoverage } from '../discover/ai-question.mjs';
@@ -349,6 +350,18 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     });
   }
 
+  // T-769: "Add shapes" gives every box that lacks a kind its kind, once, as the person. Refused on a closed spec.
+  async function postKinds(dir) {
+    return serial(async () => {
+      let r;
+      try { r = await classifyKinds({ state: loadState(dir), dir, model, budget: budgetOf(config), by: 'human', name: human }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      saveState(dir, r.state);
+      archNote = r.set.length ? null : r.note;
+      if (r.set.length) recordVersion(dir, { by: human, trigger: 'kinds' });
+      return view(dir);
+    });
+  }
+
   const baseHeaders = (type, extra = {}) => ({
     'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
     'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -468,7 +481,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         // A spec of another root answers only when it was recorded under the mode this dashboard is configured for.
         if (dir !== dir0 && loadState(dir).answerMode !== (config.answer_mode || 'human')) return fail(res, 409, `refused: this spec was recorded with answer_mode=${loadState(dir).answerMode} but config is answer_mode=${config.answer_mode || 'human'}`);
         // FR-781: a closed spec takes no change; the message says who closed it and how to reopen it.
-        if (['/api/answer', '/api/skip', '/api/chat', '/api/stakes', '/api/cut', '/api/kind', '/api/undo', '/api/done', '/api/review'].includes(p)) {
+        if (['/api/answer', '/api/skip', '/api/chat', '/api/stakes', '/api/cut', '/api/kind', '/api/kinds', '/api/undo', '/api/done', '/api/review'].includes(p)) {
           const st = loadState(dir);
           if (st.closed) return fail(res, 409, new LockedError(st, 'be changed').message);
         }
@@ -509,6 +522,12 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         const body = await readBody(req);
         if (typeof body.id !== 'string' || typeof body.kind !== 'string') return fail(res, 400, 'id and kind are required');
         return send(res, 200, await postKind(dir, body));
+      }
+      if (method === 'POST' && p === '/api/kinds') {
+        if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        await readBody(req);
+        return send(res, 200, await postKinds(dir));
       }
       if (method === 'POST' && p === '/api/undo') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');

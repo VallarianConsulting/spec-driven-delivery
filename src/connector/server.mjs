@@ -48,6 +48,9 @@ const TOOLS = {
     level: z.enum(['internal', 'customer', 'sensitive']).optional(),
     reason: z.string().optional().describe('why this level (required when setting it; stored with the answer)'),
   }, (a) => ['stakes', opt('reason', a.reason), a.level ? [a.level] : []]],
+  spec_kinds: ['Give every graph box that has no kind its kind (one model call; only kind and short are set, no box or link changes). Each new kind opens its checklist. Recorded as the agent with the reason; refused on a closed spec or unless answer_mode is agent or lead.', {
+    reason: z.string().optional().describe('why the agent adds kinds (required; stored with the change)'),
+  }, (a) => ['kinds', opt('reason', a.reason), []]],
   spec_cuts: ['The proportionality pass: list the cuts offered (no arguments), run the pass (run=true), or accept or reject one (id + decision). An open cut blocks approval.', {
     id: noDash.optional(), decision: z.enum(['accept', 'reject']).optional(), run: z.boolean().optional(),
   }, (a) => ['cuts', [], a.id ? [a.id, a.decision ?? ''] : a.run ? ['run'] : []]],
@@ -90,7 +93,7 @@ export function confine(cwd, p) {
   return full;
 }
 
-export function createServer({ cwd = process.cwd(), env = process.env, notifyTransports = {}, notifier = null, name = 'spec', version = '0.1.0' } = {}) {
+export function createServer({ cwd = process.cwd(), env = process.env, notifyTransports = {}, notifier = null, name = 'spec', version = '0.1.0', model = null } = {}) {
   const server = new McpServer({ name, version });
   // The mode an agent works under is the SERVER's, read once, here, from the working directory's
   // config. The agent cannot point at another config (no root input) or edit this one mid-run.
@@ -110,7 +113,7 @@ export function createServer({ cwd = process.cwd(), env = process.env, notifyTra
       const [verb, flags, values] = toArgv(a);
       // Identity travels outside argv (forcedBy); user values sit after `--`.
       const exit = await main([...paths, verb, ...flags, '--', ...values], {
-        cwd, env, notifyTransports: transports, notifier, forcedBy: 'agent', serverAnswerMode, out: (s) => lines.push(String(s)), err: (s) => lines.push(String(s)),
+        cwd, env, notifyTransports: transports, notifier, model, forcedBy: 'agent', serverAnswerMode, out: (s) => lines.push(String(s)), err: (s) => lines.push(String(s)),
       });
       const text = lines.join('\n');
       return { content: [{ type: 'text', text }], structuredContent: { exit, text }, isError: exit !== 0 };

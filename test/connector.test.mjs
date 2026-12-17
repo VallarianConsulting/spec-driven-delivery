@@ -45,7 +45,7 @@ describe('connector tools (FR-640)', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'spec_allow_thin', 'spec_ambition', 'spec_answer', 'spec_approve', 'spec_archive', 'spec_bind', 'spec_cards', 'spec_chat', 'spec_close', 'spec_compare', 'spec_cuts', 'spec_done', 'spec_graph',
-      'spec_latest', 'spec_next', 'spec_plan', 'spec_reopen', 'spec_report', 'spec_review', 'spec_reviews', 'spec_stakes', 'spec_start', 'spec_status', 'spec_tier', 'spec_undo', 'spec_versions',
+      'spec_kinds', 'spec_latest', 'spec_next', 'spec_plan', 'spec_reopen', 'spec_report', 'spec_review', 'spec_reviews', 'spec_stakes', 'spec_start', 'spec_status', 'spec_tier', 'spec_undo', 'spec_versions',
     ]);
   });
 

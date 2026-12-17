@@ -23,6 +23,7 @@ import { chatTurn, latestText } from './chat.mjs';
 import { aiNextQuestion, applyCoverage } from './ai-question.mjs';
 import { suggestReviews, runReview, reviewsText, reviewKind, rerunReviews } from './reviews.mjs';
 import { STAKES, STAKES_LABEL, stakesOf } from './stakes.mjs';
+import { classifyKinds } from './kinds.mjs';
 import { decideCut, openCuts } from './plain.mjs';
 import { prepareForApproval } from './prepare.mjs';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
@@ -182,6 +183,7 @@ export async function main(argv, opts = {}) {
       case 'bind': return 'bind a piece';
       case 'review': return 'run a review';
       case 'stakes': return sub ? 'change its stakes' : null;
+      case 'kinds': return 'add shapes to its graph';
       case 'cuts': return sub ? 'decide a cut' : null;
       case 'ambition': case 'compare': return sub ? 'run that step' : null;
       case 'stack': return sub === 'run' || sub === 'resolve' ? 'run the stack challenge' : null;
@@ -489,6 +491,20 @@ export async function main(argv, opts = {}) {
         return 0;
       }
 
+      case 'kinds': { // T-769: one model call gives every box that lacks a kind its kind; nothing else about the graph changes
+        const dir = dirOf();
+        const st = loadState(dir);
+        const no = agentRefusal(st, 'add kinds', actor);
+        if (no) return refuse(dir, st, 'kinds', no);
+        if (actor === 'agent' && !flags.reason) { err('the agent must give a --reason for adding kinds (it is stored with the change)'); return 2; }
+        const { model: m } = model();
+        const r = await classifyKinds({ state: st, dir, model: m, budget: budget(), by: actor, name: actor === 'agent' ? null : nameForAct(), rationale: flags.reason || null });
+        saveState(dir, r.state);
+        out(r.set.length ? `${r.note}.` : `${r.note}`);
+        if (r.set.length) recordVersion(dir, { by: actor, trigger: 'kinds' });
+        return 0;
+      }
+
       case 'cuts': { // spec 007 B4: the proportionality pass; with an id and accept|reject it records the decision
         const dir = dirOf();
         let st = loadState(dir);
@@ -662,7 +678,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {

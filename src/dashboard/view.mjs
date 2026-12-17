@@ -59,11 +59,13 @@ export function parseSpec(md) {
 // B1/B2: each box carries its kind (label and shape) and how many checklist questions are still open.
 export function withShapes(arch, state) {
   if (!arch || !Array.isArray(arch.components)) return arch;
-  return { ...arch, components: arch.components.map((c) => {
+  const components = arch.components.map((c) => {
     const known = !!state.shapes?.boxes?.[c.id];
     const kind = known ? boxKind(state, c.id) : (SHAPES[c.kind] ? c.kind : null);
     return { ...c, kind, kindLabel: kind ? SHAPES[kind].label : null, shape: kind ? SHAPES[kind].shape : null, open: known ? openCount(state, c.id) : 0 };
-  }) };
+  });
+  // T-769: how many boxes still lack a kind; the "Add shapes" button shows while this is above zero.
+  return { ...arch, components, missingKinds: components.filter((c) => !c.kind || c.kind === 'unknown').length };
 }
 
 // Phone layout: boxes grouped into stages by how deep they sit in the graph (longest path from a box nothing feeds).

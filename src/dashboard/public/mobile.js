@@ -290,13 +290,15 @@
     }
     const gseg = (id, label) => on(h('a', state.gv === id ? 'on' : '', { href: `#${id}`, 'data-testid': `seg-${id}`, role: 'button', 'aria-pressed': state.gv === id ? 'true' : 'false' }, label), 'click', (e) => { e.preventDefault(); if (state.gv === id) return; state.gv = id; saveGv(id); render({ keep: true }); });
     const switcher = h('div', 'seg', { 'data-testid': 'graph-switch' }, gseg('diagram', 'Diagram'), gseg('list', 'List'));
+    const addShapes = a.missingKinds > 0 ? h('div', null, { style: 'margin:8px 0', 'data-role': 'add-shapes-row' }, on(h('button', 'btn', { type: 'button', 'data-role': 'add-shapes', style: 'min-height:44px' }, 'Add shapes'), 'click', () => act('/api/kinds', {})), h('div', 'mono', { style: 'font-size:12px;color:var(--body);margin-top:4px' }, `${a.missingKinds} with no kind: one model call picks them`)) : null;
     if (state.gv === 'diagram' && a.layout && a.layout.nodes && a.layout.nodes.length) {
-      return [switcher, h('div', 'mono', { style: 'font-size:12px;color:var(--body);margin-bottom:8px' }, `${plural(a.components.length, 'box').replace('boxs', 'boxes')} · ${plural((a.edges || []).length, 'link')} · pinch to zoom, drag to move, tap a box`), diagramView(a)];
+      return [switcher, ...(addShapes ? [addShapes] : []), h('div', 'mono', { style: 'font-size:12px;color:var(--body);margin-bottom:8px' }, `${plural(a.components.length, 'box').replace('boxs', 'boxes')} · ${plural((a.edges || []).length, 'link')} · pinch to zoom, drag to move, tap a box`), diagramView(a)];
     }
     const by = Object.fromEntries(a.components.map((c) => [c.id, c]));
     const ins = {}; const outs = {};
     for (const [f, t] of a.edges || []) { outs[f] = (outs[f] || 0) + 1; ins[t] = (ins[t] || 0) + 1; }
     out.push(switcher);
+    if (addShapes) out.push(addShapes);
     out.push(h('div', null, { style: 'margin-bottom:10px' }, h('div', null, { style: 'font-size:16px;font-weight:700' }, 'Architecture and stack'),
       h('div', 'mono', { style: 'font-size:12px;color:var(--body)' }, `${plural(a.components.length, 'box').replace('boxs', 'boxes')} · ${plural((a.edges || []).length, 'link')} · tap a box`)));
     out.push(h('div', null, { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px' }, h('span', 'chip new', null, 'new'), h('span', 'chip ext', null, 'external'), h('span', 'chip', null, 'already ours'), h('span', 'chip', null, 'flows top → down')));
