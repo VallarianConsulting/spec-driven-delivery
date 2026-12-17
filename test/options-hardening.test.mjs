@@ -32,7 +32,7 @@ describe('a failed options reply is not re-billed (FR-696)', () => {
     let { state } = await ensureOptions(startSpec({ idea }), model, {}, 'goal');
     expect(state.optionsFailed).toEqual({ goal: true });
     ({ state } = await ensureOptions(state, model, {}, 'goal'));
-    expect(model.calls.length).toBe(1);
+    expect(model.calls.length).toBe(2); // the first ask and its one retry (FR-774); no third
     state = applyAnswer(state, 'goal', 'A');
     expect(state.optionsFailed ?? {}).toEqual({});
     const m2 = new FakeModel({ options: () => good });

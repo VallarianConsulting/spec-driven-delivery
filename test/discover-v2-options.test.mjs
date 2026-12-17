@@ -65,7 +65,7 @@ describe('model-generated options', () => {
       const model = new FakeModel({ options: () => reply });
       const { state, events } = await ensureOptions(startSpec({ idea }), model, {}, 'goal');
       const q = findQuestion(state, 'goal');
-      expect(q.options[0].text, JSON.stringify(reply)).toMatch(/Take it from the idea as written/);
+      expect(q.options[0].text, JSON.stringify(reply)).toMatch(/Keep it as the idea describes/);
       expect(state.optionsCache?.goal).toBeUndefined();
       expect(events.length).toBe(1);
     }
@@ -94,7 +94,7 @@ describe('model-generated options', () => {
     const model = new FakeModel({ options: () => good });
     const { state, events } = await ensureOptions(startSpec({ idea }), model, { maxCalls: 0 }, 'goal');
     expect(model.calls.length).toBe(0);
-    expect(findQuestion(state, 'goal').options[0].text).toMatch(/Take it from the idea/);
+    expect(findQuestion(state, 'goal').options[0].text).toMatch(/Keep it as the idea describes/);
     expect(events[0].type).toBe('budget');
     const r = await ensureOptions(startSpec({ idea }), new FakeModel({ options: () => good }, { usage: { input_tokens: 10, output_tokens: 10 } }), {}, 'goal');
     expect(r.state.usage.calls).toBe(1);
@@ -104,7 +104,7 @@ describe('model-generated options', () => {
   it('a model error falls back to generic and does not throw', async () => {
     const model = new FakeModel({ options: () => { throw new Error('HTTP 500'); } });
     const { state, events } = await ensureOptions(startSpec({ idea }), model, {}, 'goal');
-    expect(findQuestion(state, 'goal').options[0].text).toMatch(/Take it from the idea/);
+    expect(findQuestion(state, 'goal').options[0].text).toMatch(/Keep it as the idea describes/);
     expect(events[0].message).toMatch(/500/);
   });
 
@@ -115,7 +115,7 @@ describe('model-generated options', () => {
     expect(state).toBe(s);
     expect(events).toEqual([]);
     const q = findQuestion(state, 'goal');
-    expect(q.options[0].text).toMatch(/Take it from the idea as written/);
+    expect(q.options[0].text).toMatch(/Keep it as the idea describes/);
     expect(renderQuestion(q, { noModel: true })).toContain('(generic options: no model configured)');
     expect(renderQuestion(q, { noModel: false })).not.toContain('no model configured');
   });
@@ -159,6 +159,6 @@ describe('model-generated options', () => {
     const root = mkdtempSync(join(tmpdir(), 'opt-'));
     const r = await cli(root, ['start', idea, '--stakes', 'customer'], null);
     expect(r.text).toContain('(generic options: no model configured)');
-    expect(r.text).toMatch(/Take it from the idea as written/);
+    expect(r.text).toMatch(/Keep it as the idea describes/);
   });
 });

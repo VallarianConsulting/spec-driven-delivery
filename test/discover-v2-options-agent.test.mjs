@@ -21,6 +21,6 @@ describe('agent and evidence mode see the tailored options (FR-690)', () => {
   it('when the options call fails the agent still answers against the generic options', async () => {
     const model = new FakeModel({ options: () => { throw new Error('HTTP 500'); }, 'judgment-answer': (i) => (i.question.id === 'fullScope' ? { choice: 'A', rationale: 'fits' } : { answerable: false }) });
     const { state } = await autoAnswer(startSpec({ idea, answerMode: 'agent' }), model, {});
-    expect(state.answers.fullScope).toMatch(/Take it from the idea as written/);
+    expect(state.answers.fullScope).toMatch(/Keep it as the idea describes/);
   });
 });

@@ -59,7 +59,7 @@ describe('arch-draft', () => {
 
   // R: FR-667
   it('counts arch-draft against max_model_calls and stops, keeping the last diagram and saying why', async () => {
-    const model = new FakeModel({ 'arch-draft': ARCH1, options: () => null });
+    const model = new FakeModel({ 'arch-draft': ARCH1, options: () => ({ options: ['one way', 'another way', 'a third way'], recommended: 'A', reason: 'simplest' }) });
     const { d, dir } = await dash({ model, config: { max_model_calls: 3 } });
     await answer(d, 'fullScope', 'C');
     expect(model.calls.filter((c) => c.task === 'arch-draft')).toHaveLength(1);

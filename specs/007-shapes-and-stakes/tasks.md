@@ -37,3 +37,9 @@
 - [x] T-756 (FR-764) Graph tab opens on a Diagram | List switch, Diagram by default, the choice kept in localStorage: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
 - [x] T-757 (FR-764) the diagram fits the phone width on open, pinch zooms and drag pans with pointer events, a Fit button resets, and a tap opens the contract sheet after any zoom or pan, with a 44px tap target per box: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
 - [x] T-758 (FR-764) the existing phone tests that read the stage list now switch to List first: test/dashboard-mobile.test.mjs.
+# Tasks: stack challenge stakes and option guard
+
+- [x] T-760 (FR-770, FR-771) the stack challenge reads the stakes level through lane B's helper; on an internal spec RTO/RPO, SLA, HA, multi-region and formal DR questions are dropped and recorded as cuts, and the outage question shrinks to "down, and how do we get back in": src/discover/stakes.mjs, src/discover/model.mjs; test/stack-stakes-options.test.mjs, red first.
+- [x] T-761 (FR-772) stack proposals go through the same never-lock-out screen (Object Lock and the rest) with a customer-facing control: src/discover/stack.mjs; test/stack-stakes-options.test.mjs, red first.
+- [x] T-762 (FR-774) the 12-word verbatim guard applies to question options, and the fallback option A no longer quotes the idea: src/discover/v2.mjs, src/discover/ai-question.mjs; test/stack-stakes-options.test.mjs, red first.
+- [x] T-763 (FR-774) one retry when the model returns no usable options, counted in the model-call budget: src/discover/v2.mjs; test/stack-stakes-options.test.mjs, red first.
