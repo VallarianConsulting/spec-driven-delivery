@@ -4,6 +4,7 @@
 // and Host check on every request, paths pinned inside the repo, and the human
 // identity comes from the server (--as or config), never from the request.
 import http from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, realpathSync, existsSync, watch, openSync, closeSync, fstatSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
@@ -83,7 +84,12 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   const recorded = loadState(dir0).answerMode;
   if (recorded !== configured) throw new Error(`refused: this spec was recorded with answer_mode=${recorded} but config is answer_mode=${configured}`);
   const evidenceRoots = checkEvidenceRoots(realRoot, config.evidence_roots); // FR-692
-  const human = as || config.human_name || null;
+  // Who answers. On a local request it is --as or human_name, as ever; on a public request it is the signed-in person, and ONLY the session says
+  // who that is (spec 013 FR-1262): the request body is never read for a name. The person travels with the request, not in a variable shared by all.
+  const humanBase = as || config.human_name || null;
+  const actors = new AsyncLocalStorage();
+  const humanNow = () => { const st = actors.getStore(); return st && st.person ? st.person.name : humanBase; };
+  const displayNow = () => { const st = actors.getStore(); return st && st.person && st.person.display ? st.person.display : null; };
   const token = dashboardToken(realRoot, config.dashboard && config.dashboard.persist_token, env, rotateToken);
   const clients = new Set();
   const notifyAbout = (event, payload) => emit(makeNotifier({ root: realRoot, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
@@ -130,7 +136,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     const rows = stackRows(dir, a);
     // the tech stack chosen for each box (the stack table row named like the box), shown when its sheet opens
     a.components = a.components.map((c) => ({ ...c, tech: (rows.find((r) => r.component === c.label) || {}).chosen || null }));
-    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows, ephemeral: { version, hasModel: !!model, closed: state.closed ? closeOut(dir, state) : null, archived: !!state.archived } });
+    return buildView({ root: realRoot, dir, state, config, human: humanNow(), arch: a, rows, ephemeral: { version, hasModel: !!model, closed: state.closed ? closeOut(dir, state) : null, archived: !!state.archived } });
   }
 
   // ---- Spec 008: the library and the close-out ----
@@ -172,12 +178,12 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (r.pending) pending = true;
       return r.value ? { ...s, tickets: { ...s.tickets, done: summarize(local, r.value).done } } : s;
     });
-    return { specs, counts: l.counts, human: human || null, pending };
+    return { specs, counts: l.counts, human: humanNow() || null, pending };
   }
   async function postLifecycle(dir, verb) {
     return serial(async () => {
       const st = loadState(dir);
-      const who = { by: 'human', name: human, at: new Date().toISOString() };
+      const who = { by: 'human', name: humanNow(), at: new Date().toISOString() };
       try {
         if (verb === 'reopen') {
           const r = reopenSpec(dir, who);
@@ -186,7 +192,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         }
         const next = { close: closeSpec, archive: archiveSpec, unarchive: unarchiveSpec }[verb];
         saveState(dir, verb === 'close' ? next(st, dir, who) : next(st, who));
-        recordVersion(dir, { by: human, trigger: verb === 'close' ? 'closed' : verb });
+        recordVersion(dir, { by: humanNow(), trigger: verb === 'close' ? 'closed' : verb });
       } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       return view(dir);
     });
@@ -194,7 +200,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // FR-789: "+ New spec" goes through the same start path as `spec start`, as the person the dashboard answers as.
   async function postNewSpec({ idea }) {
     return serial(async () => {
-      const b = beginSpec(realRoot, { idea: idea.trim(), answerMode: config.answer_mode || 'human', by: 'human', name: human });
+      const b = beginSpec(realRoot, { idea: idea.trim(), answerMode: config.answer_mode || 'human', by: 'human', name: humanNow() });
       if (model) {
         try {
           const d = await draftArch({ state: loadState(b.dir), dir: b.dir, model, budget: budgetOf(config), qid: 'start' });
@@ -202,7 +208,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         } catch { /* the graph is drawn on the next turn */ }
         await askNext(b.dir);
       }
-      recordVersion(b.dir, { by: human, trigger: 'start' });
+      recordVersion(b.dir, { by: humanNow(), trigger: 'start' });
       const id = specIdFor(b.dir);
       return { id, name: b.name, url: id ? `/s/${id}` : '/' };
     });
@@ -232,16 +238,16 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         if (e instanceof RefusalError) { saveState(dir, e.state); await notifyAbout('approval-refused', { spec: basename(dir), blockers: [e.message] }); }
         throw Object.assign(e, { status: e.status || 400 });
       }
-      after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: human }] };
+      after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: humanNow(), ...(displayNow() ? { display: displayNow() } : {}) }] };
       after = { ...after, skipped: (after.skipped || []).filter((x) => x !== qid) };
       after = applyCoverage(after, qid, { by: 'human' }); // FR-724
       after = await advance(after, dir);
-      if (model && (after.reviews?.rerun || []).length) after = (await rerunReviews(after, { model, budget: budgetOf(config), dir, by: human })).state; // spec 007 B3
+      if (model && (after.reviews?.rerun || []).length) after = (await rerunReviews(after, { model, budget: budgetOf(config), dir, by: humanNow() })).state; // spec 007 B3
       const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
       archNote = drafted.note;
       saveState(dir, drafted.state);
       await askNext(dir); // FR-723
-      recordVersion(dir, { by: human, trigger: `answer ${qid}` }); // FR-716
+      recordVersion(dir, { by: humanNow(), trigger: `answer ${qid}` }); // FR-716
       const item = nextItem(drafted.state);
       if (item.kind === 'question') await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
       return view(dir);
@@ -264,10 +270,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postReview(dir, { kind }) {
     return serial(async () => {
       if (!reviewKind(kind)) throw Object.assign(new Error('unknown review kind'), { status: 400 });
-      const r = await runReview(loadState(dir), kind, { model, budget: budgetOf(config), dir, by: human });
+      const r = await runReview(loadState(dir), kind, { model, budget: budgetOf(config), dir, by: humanNow() });
       saveState(dir, r.state);
       if (r.note) archNote = r.note;
-      else { await askNext(dir); recordVersion(dir, { by: human, trigger: `review ${reviewKind(kind)}` }); }
+      else { await askNext(dir); recordVersion(dir, { by: humanNow(), trigger: `review ${reviewKind(kind)}` }); }
       return view(dir);
     });
   }
@@ -278,10 +284,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (!STAKES.includes(level)) throw Object.assign(new Error(`stakes must be one of ${STAKES.join(', ')}`), { status: 400 });
       let st = loadState(dir);
       st = applyAnswer(st.askStakes || 'f-stakes' in st.answers ? st : { ...st, askStakes: true }, 'f-stakes', { internal: 'A', customer: 'B', sensitive: 'C' }[level], { by: 'human' });
-      st = { ...st, log: [...st.log, { ev: 'dashboard-stakes', by: 'human', name: human, level }] };
-      if (model && (st.reviews?.rerun || []).length) st = (await rerunReviews(st, { model, budget: budgetOf(config), dir, by: human })).state;
+      st = { ...st, log: [...st.log, { ev: 'dashboard-stakes', by: 'human', name: humanNow(), ...(displayNow() ? { display: displayNow() } : {}), level }] };
+      if (model && (st.reviews?.rerun || []).length) st = (await rerunReviews(st, { model, budget: budgetOf(config), dir, by: humanNow() })).state;
       saveState(dir, st);
-      recordVersion(dir, { by: human, trigger: `stakes ${level}` });
+      recordVersion(dir, { by: humanNow(), trigger: `stakes ${level}` });
       return view(dir);
     });
   }
@@ -290,7 +296,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postCut(dir, { id, decision }) {
     return serial(async () => {
       let st;
-      try { st = decideCut(loadState(dir), id, decision, human); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { st = decideCut(loadState(dir), id, decision, humanNow()); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, st);
       return view(dir);
     });
@@ -302,17 +308,17 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (model) { try { saveState(dir, (await suggestReviews(loadState(dir), { model, budget: budgetOf(config), dir, force: true })).state); } catch { /* suggestions never block */ } }
       if (model) { try { const pr = await prepareForApproval(loadState(dir), { model, budget: budgetOf(config), dir }); saveState(dir, pr.state); } catch { /* the pass never blocks */ } }
       const st = loadState(dir);
-      const r = approve(st, human);
+      const r = approve(st, humanNow());
       if (!r.approved) {
-        saveState(dir, { ...st, log: [...st.log, { ev: 'done-refused', by: human, blockers: r.blockers.length }] });
+        saveState(dir, { ...st, log: [...st.log, { ev: 'done-refused', by: humanNow(), ...(displayNow() ? { display: displayNow() } : {}), blockers: r.blockers.length }] });
         return { ...(await view(dir)), doneRefused: r.blockers };
       }
       saveState(dir, r.state);
-      recordVersion(dir, { by: human, trigger: 'done' });
+      recordVersion(dir, { by: humanNow(), trigger: 'done' });
       try {
         const p = await draftPlan(r.state, model, { budget: budgetOf(config) });
         saveState(dir, p.state);
-        recordVersion(dir, { by: human, trigger: 'plan' });
+        recordVersion(dir, { by: humanNow(), trigger: 'plan' });
       } catch (e) { archNote = `approved, but the plan was not drafted: ${e.message}`; }
       return view(dir);
     });
@@ -321,7 +327,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postChat(dir, { text }) {
     return serial(async () => {
       let r;
-      try { r = await chatTurn(loadState(dir), { text, from: 'human', who: human, model, budget: budgetOf(config), dir }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { r = await chatTurn(loadState(dir), { text, from: 'human', who: humanNow(), model, budget: budgetOf(config), dir }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, r.state);
       archNote = r.note;
       if (r.redraw) {
@@ -330,7 +336,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         saveState(dir, drafted.state);
       }
       await askNext(dir); // FR-723
-      recordVersion(dir, { by: human, trigger: 'chat' }); // FR-716
+      recordVersion(dir, { by: humanNow(), trigger: 'chat' }); // FR-716
       if (r.questionId) await notifyAbout('question', { id: r.questionId, text: r.questionId, spec: basename(dir) });
       return view(dir);
     });
@@ -338,14 +344,14 @@ export async function startDashboard({ root, specDir, as = null, config: configI
 
   async function postUndo(dir, { to = null }) {
     return serial(async () => {
-      try { undoTo(dir, { to, by: human, save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { undoTo(dir, { to, by: humanNow(), save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       return view(dir);
     });
   }
 
   async function postSkip(dir, { qid }) {
     return serial(async () => {
-      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human', human)); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human', humanNow())); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       return view(dir);
     });
   }
@@ -354,7 +360,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postKind(dir, { id, kind }) {
     return serial(async () => {
       try { saveState(dir, setKind(loadState(dir), id, kind, 'human')); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
-      recordVersion(dir, { by: human, trigger: `kind ${id}` });
+      recordVersion(dir, { by: humanNow(), trigger: `kind ${id}` });
       return view(dir);
     });
   }
@@ -363,10 +369,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   async function postKinds(dir) {
     return serial(async () => {
       let r;
-      try { r = await classifyKinds({ state: loadState(dir), dir, model, budget: budgetOf(config), by: 'human', name: human }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      try { r = await classifyKinds({ state: loadState(dir), dir, model, budget: budgetOf(config), by: 'human', name: humanNow() }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, r.state);
       archNote = r.set.length ? null : r.note;
-      if (r.set.length) recordVersion(dir, { by: human, trigger: 'kinds' });
+      if (r.set.length) recordVersion(dir, { by: humanNow(), trigger: 'kinds' });
       return view(dir);
     });
   }
@@ -400,7 +406,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     return true;
   }
 
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => actors.run({ person: null }, async () => {
     try {
       const url = new URL(req.url, 'http://x');
       const method = req.method;
@@ -420,6 +426,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         const g = await door.gate({ req, res, url, method, send, fail, readBody, serveFont });
         if (g.handled) return undefined;
         person = g.person;
+        actors.getStore().person = person;
       }
 
       // Public, token-free: only the page script and the self-hosted fonts.
@@ -507,7 +514,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       const NO_HUMAN = 'no human name: start with --as <name> or set human_name in spec.config.json';
       if (method === 'POST' && p === '/api/specs/new') {
         if (JSON_ONLY()) return undefined;
-        if (!human) return fail(res, 400, NO_HUMAN);
+        if (!humanNow()) return fail(res, 400, NO_HUMAN);
         const body = await readBody(req);
         if (typeof body.idea !== 'string' || !body.idea.trim()) return fail(res, 400, 'idea is required: say what you want built');
         if (body.idea.length > 4000) return fail(res, 400, 'the idea is too long (4000 characters at most)');
@@ -524,14 +531,14 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         const verb = { '/api/close': 'close', '/api/reopen': 'reopen', '/api/archive': 'archive', '/api/unarchive': 'unarchive' }[p];
         if (verb) {
           if (JSON_ONLY()) return undefined;
-          if (!human) return fail(res, 400, NO_HUMAN);
+          if (!humanNow()) return fail(res, 400, NO_HUMAN);
           await readBody(req);
           return send(res, 200, await postLifecycle(dir, verb));
         }
       }
       if (method === 'POST' && (p === '/api/review' || p === '/api/done')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (p === '/api/done') return send(res, 200, await postDone(dir));
         if (typeof body.kind !== 'string') return fail(res, 400, 'kind is required');
@@ -539,7 +546,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       }
       if (method === 'POST' && (p === '/api/stakes' || p === '/api/cut')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (p === '/api/stakes') return send(res, 200, await postStakes(dir, body));
         if (typeof body.id !== 'string') return fail(res, 400, 'id is required');
@@ -547,27 +554,27 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       }
       if (method === 'POST' && p === '/api/chat') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (typeof body.text !== 'string' || !body.text.trim()) return fail(res, 400, 'text is required');
         return send(res, 200, await postChat(dir, body));
       }
       if (method === 'POST' && p === '/api/kind') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (typeof body.id !== 'string' || typeof body.kind !== 'string') return fail(res, 400, 'id and kind are required');
         return send(res, 200, await postKind(dir, body));
       }
       if (method === 'POST' && p === '/api/kinds') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         await readBody(req);
         return send(res, 200, await postKinds(dir));
       }
       if (method === 'POST' && p === '/api/undo') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (body.to !== undefined && body.to !== null && !Number.isInteger(body.to)) return fail(res, 400, 'to must be a version number');
         return send(res, 200, await postUndo(dir, body));
@@ -576,7 +583,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         const body = await readBody(req);
         if (typeof body.qid !== 'string') return fail(res, 400, 'qid is required');
-        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        if (!humanNow()) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         if (p === '/api/skip') return send(res, 200, await postSkip(dir, body));
         if (typeof body.input !== 'string') return fail(res, 400, 'input is required');
         return send(res, 200, await postAnswer(dir, body));
@@ -585,7 +592,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     } catch (e) {
       return fail(res, e.status || 500, e.status ? e.message : 'server error');
     }
-  });
+  }));
 
   // FR-735: under systemd socket activation the listening socket arrives as fd 3 (LISTEN_FDS); serve on it.
   const inherited = Number(env.LISTEN_FDS) > 0 && (env.LISTEN_PID === undefined || env.LISTEN_PID === '' || Number(env.LISTEN_PID) === process.pid);
