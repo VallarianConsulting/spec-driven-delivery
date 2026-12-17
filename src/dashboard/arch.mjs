@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { safeWrite } from '../discover/safe-write.mjs';
 import { metered, BudgetError } from '../discover/v2.mjs';
 import { NO_MODEL_MESSAGE } from '../discover/model.mjs';
+import { validShort, shortOf } from '../discover/short.mjs';
 import { KINDS, isKind, syncShapes, runnerBoxes } from '../discover/shapes.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
@@ -25,7 +26,7 @@ export function validateArch(r) {
   for (const c of r.components) {
     if (!c || typeof c.id !== 'string' || !ID.test(c.id) || typeof c.label !== 'string' || !c.label.trim() || comps.some((x) => x.id === c.id)) return null;
     const line = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null);
-    comps.push({ id: c.id, label: c.label.trim().slice(0, 60), new: c.new === true, external: c.external === true, assumed: c.assumed === true, why: line(c.why), alternative: line(c.alternative), kind: isKind(c.kind) ? c.kind : null });
+    comps.push({ id: c.id, label: c.label.trim().slice(0, 60), new: c.new === true, external: c.external === true, assumed: c.assumed === true, why: line(c.why), alternative: line(c.alternative), kind: isKind(c.kind) ? c.kind : null, short: validShort(c.short) ? c.short.trim() : null });
   }
   const ids = new Set(comps.map((c) => c.id));
   const edges = [];
@@ -71,7 +72,7 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const components = ok.components.map((c) => {
     const isNew = prevIds.size ? !prevIds.has(c.id) : c.new;
     if (!prevIds.has(c.id)) added[c.id] = qid;
-    return { id: c.id, label: c.label, kind: c.kind || 'unknown', new: isNew, external: c.external === true, assumed: c.assumed === true, why: c.why, alternative: c.alternative, addedBy: added[c.id] || null };
+    return { id: c.id, label: c.label, kind: c.kind || 'unknown', short: shortOf(c), new: isNew, external: c.external === true, assumed: c.assumed === true, why: c.why, alternative: c.alternative, addedBy: added[c.id] || null };
   });
   // B5: "who runs it" answered agent, schedule or person puts that box on the graph.
   const edges = [...ok.edges];
@@ -91,14 +92,14 @@ export function archView(dir, { hasModel, note = null }) {
   const stack = readJson(join(dir, 'stack.json'));
   if (stack && Array.isArray(stack.components) && stack.components.length) {
     const plan = readJson(join(dir, 'plan.json')) || {};
-    const components = stack.components.map((c) => ({ id: c.id, label: c.name || c.id, new: false, external: c.external === true }));
+    const components = stack.components.map((c) => ({ id: c.id, label: c.name || c.id, short: shortOf({ short: c.short, label: c.name || c.id }), new: false, external: c.external === true }));
     const ids = new Set(components.map((c) => c.id));
     const edges = (plan.connections || []).filter((c) => ids.has(c.from) && ids.has(c.to)).map((c) => [c.from, c.to]);
     return { source: 'stack', status: 'ok', components, edges, note: null };
   }
   const a = readArch(dir);
   if (a) {
-    return { source: hasModel ? 'model' : 'cache', status: 'ok', components: a.components.map((c) => ({ id: c.id, label: c.label, kind: c.kind || null, new: !!c.new, external: c.external === true, assumed: c.assumed === true, why: c.why || null, alternative: c.alternative || null, addedBy: c.addedBy || null })), edges: a.edges || [], note: note || (hasModel ? null : NO_MODEL_MESSAGE) };
+    return { source: hasModel ? 'model' : 'cache', status: 'ok', components: a.components.map((c) => ({ id: c.id, label: c.label, short: shortOf(c), kind: c.kind || null, new: !!c.new, external: c.external === true, assumed: c.assumed === true, why: c.why || null, alternative: c.alternative || null, addedBy: c.addedBy || null })), edges: a.edges || [], note: note || (hasModel ? null : NO_MODEL_MESSAGE) };
   }
   if (!hasModel) return { source: 'none', status: 'no-model', components: [], edges: [], note: NO_MODEL_MESSAGE };
   return { source: 'none', status: 'empty', components: [], edges: [], note: note || 'no diagram yet: it is drawn when the spec starts' };

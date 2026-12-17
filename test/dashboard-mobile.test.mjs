@@ -116,8 +116,8 @@ describe('phone layout at 390x844', () => {
     expect(await fresh.$$eval('#mroot [data-testid="graph-diagram"] [data-card]', (cs) => cs.map((c) => c.dataset.card).sort())).toEqual(v.arch.components.map((c) => c.id).sort());
     expect(await fresh.$$eval('#mroot [data-testid="graph-diagram"] svg[data-edge]', (e) => e.length)).toBe(EDGES.length);
     for (const c of v.arch.components) {
-      const t = await fresh.$eval(`#mroot [data-testid="graph-diagram"] [data-card="${c.id}"]`, (e) => ({ kind: e.querySelector('[data-role="kind-label"]')?.textContent, open: e.querySelector('[data-role="open-count"]')?.textContent }));
-      expect(t.kind).toBe(c.kindLabel || c.kind);
+      const t = await fresh.$eval(`#mroot [data-testid="graph-diagram"] [data-card="${c.id}"]`, (e) => ({ kind: e.dataset.kind, open: e.querySelector('[data-role="open-count"]')?.textContent }));
+      expect(t.kind).toBe(c.kind);
       expect(t.open).toBe(String(c.open || 0));
     }
     await fresh.close();

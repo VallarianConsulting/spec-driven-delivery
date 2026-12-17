@@ -43,3 +43,10 @@
 - [x] T-761 (FR-772) stack proposals go through the same never-lock-out screen (Object Lock and the rest) with a customer-facing control: src/discover/stack.mjs; test/stack-stakes-options.test.mjs, red first.
 - [x] T-762 (FR-774) the 12-word verbatim guard applies to question options, and the fallback option A no longer quotes the idea: src/discover/v2.mjs, src/discover/ai-question.mjs; test/stack-stakes-options.test.mjs, red first.
 - [x] T-763 (FR-774) one retry when the model returns no usable options, counted in the model-call budget: src/discover/v2.mjs; test/stack-stakes-options.test.mjs, red first.
+
+# Tasks: shapes and short labels on the graph
+
+- [x] T-765 (FR-764) red tests: each kind draws its own svg outline, labels are at most 2 words, a legacy arch.json gets a derived short, tapping opens the sheet titled with the full name at 390 and 1280: test/shapes-diagram.test.mjs.
+- [x] T-766 (FR-764) the `short` field: the arch-draft prompt asks for it (max 2 words, about 16 characters, Title Case), validateArch checks it, and a missing or invalid one is derived from the label in code: src/discover/short.mjs, src/discover/model.mjs, src/dashboard/arch.mjs.
+- [x] T-767 (FR-764) every box in the shared `buildDiagram` is drawn as its kind's inline svg outline (cylinder, pipe, spark, person, cloud, clock, window, folder, device, rounded, dashed) with the one short label, the new glow and the open-count badge kept: src/dashboard/public/app.js, src/dashboard/layout.mjs (box height 56).
+- [x] T-768 (FR-764) tapping a box opens the sheet with the full name as its title, kind, why, tech stack and card, on the desktop and the phone: src/dashboard/server.mjs, src/dashboard/public/app.js, src/dashboard/public/mobile.js; older shape and phone tests now read the svg kind instead of the kind label.
