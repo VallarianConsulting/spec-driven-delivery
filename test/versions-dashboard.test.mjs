@@ -8,8 +8,8 @@ import { makeRepo, req, authed } from './helpers/dash-fixture.mjs';
 
 const open = [];
 afterEach(async () => { while (open.length) await open.pop().close(); });
-const G1 = { components: [{ id: 'web', label: 'next.js site' }], edges: [] };
-const G2 = { components: [{ id: 'web', label: 'next.js site' }, { id: 'pay', label: 'stripe' }], edges: [['web', 'pay']] };
+const G1 = { components: [{ id: 'web', kind: 'service', label: 'next.js site' }], edges: [] };
+const G2 = { components: [{ id: 'web', kind: 'service', label: 'next.js site' }, { id: 'pay', kind: 'service', label: 'stripe' }], edges: [['web', 'pay']] };
 
 describe('the dashboard saves versions and can undo (FR-716, FR-717)', () => {
   // R: FR-716
