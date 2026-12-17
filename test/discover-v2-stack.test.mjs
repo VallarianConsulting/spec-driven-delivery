@@ -90,13 +90,13 @@ describe('quiescence and the round cap (FR-627)', () => {
   });
 
   // R: FR-627
-  it('the default cap is 5 rounds', async () => {
-    expect(DEFAULT_MAX_STACK_ROUNDS).toBe(5);
+  it('the default cap is 2 rounds', async () => {
+    expect(DEFAULT_MAX_STACK_ROUNDS).toBe(2);
     let n = 0;
     const challenge = (input) => ({ answers: STACK_QUESTIONS.map((q, i) => (i === 0 && input.component.id === 'mailer' ? { q: q.key, answer: 'again', decision: 'add-question', question: `Q ${++n}?` } : { q: q.key, answer: 'ok', decision: 'accept' })) });
     const { state, m } = await planned({ challenge });
     const r = await runStack(state, m);
-    expect(r.state.stack.rounds).toHaveLength(5);
+    expect(r.state.stack.rounds).toHaveLength(2);
     expect(r.state.stack.blocker.kind).toBe('cap');
   });
 });

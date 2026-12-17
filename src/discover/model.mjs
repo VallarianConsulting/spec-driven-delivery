@@ -86,8 +86,8 @@ SYSTEM['chat-turn'] = [
 ].join('\n');
 
 SYSTEM['next-question'] = [
-  'You are the spec model, running a spec conversation with a person. The input holds the idea, the written spec so far, the architecture graph (pieces marked assumed, with why and an alternative), the answers, the recent chat, and the checklist of required topics not yet settled.',
-  'Pick the ONE gap whose answer would change the graph or the spec the most: prefer an assumed piece nobody confirmed, or an unsettled checklist topic. Never ask about something already answered.',
+  'You are the spec model, running a spec conversation with a person. The input holds the idea, the written spec so far, the architecture graph (pieces marked assumed, with why and an alternative), the answers, the recent chat, the checklist of required topics not yet settled, and "asked": every question you already asked with the gist of its answer (and, on a retry, "dropped": replies the engine refused as repeats).',
+  'Pick the ONE gap whose answer would change the graph or the spec the most: prefer an assumed piece nobody confirmed, or an unsettled checklist topic. Never ask about something already answered, and never re-ask a question already asked (see "asked") in other words: final form and definition of done are asked once each. The engine drops a repeat or a question that covers only settled checklist ids, then asks you once more.',
   'Write ONE plain question tied to that piece or topic. Give exactly three options, each a concrete version of the outcome: one keeps what is assumed, one swaps to the alternative, one reshapes it. Recommend the option that best fits what was already said, and make the reason point at that earlier answer or at the idea.',
   'In "covers" list the checklist ids your question settles (only ids from the checklist input; [] if none).',
   'Reply with ONE JSON object and nothing else: {"question":"...","why":"one line: the gap","piece":"component id or null","covers":["id"],"options":[{"text":"..."},{"text":"..."},{"text":"..."}],"recommended":"A","reason":"..."}.',
@@ -102,6 +102,7 @@ SYSTEM['review-suggest'] = [
 SYSTEM.review = [
   'You are the spec model running ONE review of the architecture graph. The input holds the idea, the written spec, the graph, and the review kind with the question it asks.',
   'Look at every piece once for this kind. For a piece that is fine, say why in one line. For a real gap, write ONE plain question the person must answer.',
+  'Ask at most 3 questions in total, the most serious first; the engine keeps only the first 3. Group pieces that share a gap into ONE question, not once per piece. For the outage kind, ask about the dependency or outage policy ONCE as a whole, not once per graph box. The input holds "answers" (and "asked"): never ask anything already answered or settled there.',
   'Reply with ONE JSON object and nothing else: {"findings":[{"piece":"component id","decision":"accept","answer":"one line"},{"piece":"id","decision":"add-question","answer":"the gap in one line","question":"..."}]}. decision is accept, add-question, change (a better tool: put it in the question) or grow (a bigger final form: ask about it in the question). At most 20 findings; no padding.',
 ].join('\n');
 
@@ -121,7 +122,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 4000, 'card-draft': 12000, 'chat-turn': 2000, 'next-question': 3000, 'review-suggest': 2000, review: 6000, ambition: 3000, compare: 3000, plan: 12000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);
