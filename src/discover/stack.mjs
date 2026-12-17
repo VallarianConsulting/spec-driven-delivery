@@ -110,6 +110,22 @@ function mergeUsage(base, states) {
     for (const k of ['maxCall', 'maxInTok', 'maxOutTok']) if (Number.isFinite(u[k])) out[k] = Math.max(out[k] || 0, u[k]);
   }
   out.usd = Math.round(out.usd * 1e6) / 1e6;
+  // Spec 009 FR-907: per-role counts merge the same way (each branch's change over the shared start).
+  const roles = new Set(states.flatMap((s) => Object.keys((s.usage && s.usage.byRole) || {})));
+  if (roles.size || b.byRole) {
+    out.byRole = { ...(b.byRole || {}) };
+    for (const role of roles) {
+      const start = (b.byRole && b.byRole[role]) || { calls: 0, inTok: 0, outTok: 0, maxInTok: 0, maxOutTok: 0 };
+      const acc = { ...start };
+      for (const s of states) {
+        const r = s.usage && s.usage.byRole && s.usage.byRole[role];
+        if (!r) continue;
+        for (const k of ['calls', 'inTok', 'outTok']) acc[k] += (r[k] || 0) - (start[k] || 0);
+        for (const k of ['maxInTok', 'maxOutTok']) acc[k] = Math.max(acc[k], r[k] || 0);
+      }
+      out.byRole[role] = acc;
+    }
+  }
   return out;
 }
 

@@ -32,7 +32,7 @@ import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
   nextItem, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
-  RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
+  RefusalError, DEFAULT_BUDGET, budgetOf, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
@@ -167,14 +167,7 @@ export async function main(argv, opts = {}) {
     } catch (e) { err(`!! no review suggestions: ${e.message}`); }
   };
   const configMode = () => (serverAnswerMode !== undefined ? serverAnswerMode : config().answer_mode || null);
-  const budget = () => {
-    const c = config();
-    return {
-      maxCalls: c.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
-      maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd,
-      pricing: { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out },
-    };
-  };
+  const budget = () => budgetOf(config());
 
   // Challenge the stack, save everything, write the plan files, report.
   const runStackVerb = async (dir, state, m) => {

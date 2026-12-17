@@ -5,6 +5,7 @@
 // v2 behaviour: B1 format, B2 forced questions, B3 answer modes, B4 live spec
 // and floor, B5 five expansion steps, B8 approval. Pure: no I/O (store.mjs and
 // the CLI do the I/O; model.mjs is the only door to a language model).
+import { rolePricing } from '../config/roles.mjs';
 import {
   createInterview,
   answer as engineAnswer,
@@ -535,6 +536,11 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
 // max_cost_usd stays the real guard.
 export const DEFAULT_BUDGET = { maxCalls: 200, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
 export class BudgetError extends Error {}
+// The budget a settings file asks for: ONE shared call cap and cost cap, with each role's own prices (FR-907).
+export function budgetOf(c = {}) {
+  const pricing = { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out };
+  return { maxCalls: c.max_model_calls ?? DEFAULT_BUDGET.maxCalls, maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, pricing, rolePricing: rolePricing(c, pricing) };
+}
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
 // The spend so far, priced at the CURRENT pricing (FR-710). metered() starts from this, and anything that adds
@@ -554,7 +560,34 @@ export function pricedUsage(usage, budget) {
     usd: hasTok ? round6(costOf({ input_tokens: u0.inTok, output_tokens: u0.outTok })) : (free ? 0 : u0.usd),
     maxCall: hasTok ? costOf({ input_tokens: u0.maxInTok || 0, output_tokens: u0.maxOutTok || 0 }) : (free ? 0 : u0.maxCall),
   };
+  // Spec 009 FR-907: when calls were made through roles, each role's tokens are priced with that role's own prices.
+  if (hasTok && u0.byRole && Object.keys(u0.byRole).length) {
+    let usd = 0; let maxCall = 0;
+    for (const [role, r] of Object.entries(u0.byRole)) {
+      const p = rolePrice(b, role);
+      usd += ((r.inTok || 0) * p.in + (r.outTok || 0) * p.out) / 1e6;
+      maxCall = Math.max(maxCall, ((r.maxInTok || 0) * p.in + (r.maxOutTok || 0) * p.out) / 1e6);
+    }
+    u.usd = round6(usd); u.maxCall = maxCall;
+  }
   return u;
+}
+
+// What one role charges: its own price (budget.rolePricing), else the shared price.
+export function rolePrice(budget, role) {
+  const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
+  const own = b.rolePricing && b.rolePricing[role];
+  return { in: own?.in ?? b.pricing?.in ?? 0, out: own?.out ?? b.pricing?.out ?? 0 };
+}
+
+// Calls and cost per role, for the dashboard status (FR-907): { interviewer: { calls, usd }, ... }; {} when no role was used.
+export function roleUsage(usage, budget) {
+  const out = {};
+  for (const [role, r] of Object.entries((usage && usage.byRole) || {})) {
+    const p = rolePrice(budget, role);
+    out[role] = { calls: r.calls || 0, usd: round6(((r.inTok || 0) * p.in + (r.outTok || 0) * p.out) / 1e6) };
+  }
+  return out;
 }
 
 export async function metered(state, model, task, input, budget) {
@@ -567,18 +600,28 @@ export async function metered(state, model, task, input, budget) {
   if (u.calls >= b.maxCalls) throw new BudgetError(`stopped before the next model call: max_model_calls (${b.maxCalls}) reached; a human takes over`);
   if (u.usd + u.maxCall > b.maxCostUsd || u.usd >= b.maxCostUsd) throw new BudgetError(`stopped before the next model call: it would pass max_cost_usd (${b.maxCostUsd}); spent about $${u.usd.toFixed(4)}; a human takes over`);
   let usage = { calls: u.calls, usd: u.usd, maxCall: u.maxCall, inTok: hasTok ? u0.inTok : 0, outTok: hasTok ? u0.outTok : 0, maxInTok: hasTok ? (u0.maxInTok || 0) : 0, maxOutTok: hasTok ? (u0.maxOutTok || 0) : 0 };
+  if (u0.byRole) usage.byRole = Object.fromEntries(Object.entries(u0.byRole).map(([k, v]) => [k, { ...v }]));
   // One call, billed from the usage the provider returned. A cut-off reply was billed too.
   const once = async (opts) => {
     let result = null; let err = null;
     try { result = await model.run(task, input, opts); } catch (e) { err = e; }
     const use = err && !err.truncated ? null : model.lastUsage;
-    const cost = costOf(use);
+    // Spec 009 FR-907: a router names the role that served the call (lastRole; null for a task no role owns), and the
+    // call is priced with that role's prices and counted under that role. A single model has no lastRole: nothing changes.
+    const role = model.lastRole === undefined ? undefined : (model.lastRole || 'model');
+    const p = role === undefined ? { in: pin, out: pout } : rolePrice(b, role);
     const inT = (use && use.input_tokens) || 0; const outT = (use && use.output_tokens) || 0;
+    const cost = (inT * p.in + outT * p.out) / 1e6;
     usage = {
       calls: usage.calls + 1, usd: round6(usage.usd + cost), maxCall: Math.max(usage.maxCall, cost),
       inTok: usage.inTok + inT, outTok: usage.outTok + outT,
       maxInTok: Math.max(usage.maxInTok, inT), maxOutTok: Math.max(usage.maxOutTok, outT),
+      ...(usage.byRole ? { byRole: usage.byRole } : {}),
     };
+    if (role !== undefined) {
+      const r = (usage.byRole = usage.byRole || {})[role] || { calls: 0, inTok: 0, outTok: 0, maxInTok: 0, maxOutTok: 0 };
+      usage.byRole[role] = { calls: r.calls + 1, inTok: r.inTok + inT, outTok: r.outTok + outT, maxInTok: Math.max(r.maxInTok, inT), maxOutTok: Math.max(r.maxOutTok, outT) };
+    }
     return { result, err };
   };
   let { result, err } = await once();
