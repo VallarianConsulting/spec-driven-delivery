@@ -51,10 +51,22 @@ export async function pollDevice({ clientId, device, fetch: fetchFn, endpoints =
 
 const iso = (ms) => new Date(ms).toISOString();
 
+const apiGet = (fetchFn, endpoints, token) => async (path) => {
+  const h = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+  const r = await fetchFn(`${endpoints.api}${path}`, { method: 'GET', headers: h });
+  if (!r.ok) throw new ConnectError(`GitHub answered HTTP ${r.status} for ${path.split('?')[0]}`, `http_${r.status}`);
+  return r.json();
+};
+
+/** Spec 013 FR-1255: who the token belongs to, and nothing else: login, numeric id and display name, from `/user` alone. */
+export async function githubUser(fetchFn, endpoints, token) {
+  const u = await apiGet(fetchFn, endpoints, token)('/user');
+  return { id: String(u.id), login: String(u.login), name: typeof u.name === 'string' && u.name.trim() ? u.name.trim() : null };
+}
+
 /** Reads who connected and which installations of the App they can reach, and what permissions those hold. */
 export async function githubIdentity(fetchFn, endpoints, token) {
-  const h = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
-  const get = async (path) => { const r = await fetchFn(`${endpoints.api}${path}`, { method: 'GET', headers: h }); if (!r.ok) throw new ConnectError(`GitHub answered HTTP ${r.status} for ${path.split('?')[0]}`, `http_${r.status}`); return r.json(); };
+  const get = apiGet(fetchFn, endpoints, token);
   const user = await get('/user');
   const inst = await get('/user/installations');
   const installations = (inst.installations || []).map((i) => ({ id: i.id, account: i.account && i.account.login, kind: i.account && i.account.type, permissions: i.permissions || {} }));

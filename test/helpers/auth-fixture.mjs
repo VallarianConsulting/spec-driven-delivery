@@ -28,6 +28,7 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
   });
   const d0 = await boot();
   const dir = stateDir(repo.root, fullEnv);
+  if (G) { G.users.ada = { id: 10, login: 'ada', name: 'Ada Lovelace' }; G.users.bob = { id: 11, login: 'bob', name: null }; G.users.mallory = { id: 12, login: 'mallory', name: 'Mal' }; }
   const cookieOf = (res) => { const raw = res.headers['set-cookie']; const c = Array.isArray(raw) ? raw : raw ? [raw] : []; return c.find((x) => x.startsWith('__Host-spec_session=')) || null; };
   const api = {
     d: d0, G, repo, state, dir, clock, notices, env: fullEnv,
@@ -42,6 +43,13 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
       headers: { ...(token ? { 'x-spec-token': api.d.token } : {}), ...(method !== 'GET' ? { origin: `http://127.0.0.1:${api.d.port}`, 'content-type': 'application/json' } : {}), ...headers },
     }),
     cookieOf,
+    /** Start a GitHub sign-in as the browser would; returns the body. */
+    start: async () => (await api.pub('/api/signin/start', { method: 'POST', body: {} })),
+    /** The person at github.com types the code of the newest device flow: this approves it for `user`. */
+    approve: (user) => { const codes = [...G.devices.keys()]; const dc = codes[codes.length - 1]; G.devices.get(dc).user = user; G.devices.get(dc).approved = true; return dc; },
+    poll: (signinId) => api.pub('/api/signin/poll', { method: 'POST', body: { signinId } }),
+    /** The whole sign-in for a person who is allowed: start, approve at GitHub, poll. Returns the poll response and the session value. */
+    signIn: async (user) => { const s = (await api.start()).json(); api.approve(user); const r = await api.poll(s.signinId); return { start: s, res: r, session: api.sessionValue(r) }; },
     sessionValue: (res) => { const c = cookieOf(res); return c ? c.split(';')[0].slice('__Host-spec_session='.length) : null; },
     file: (name) => new JsonStateFile(join(dir, name), { empty: () => ({}) }),
     files: () => (existsSync(dir) ? readdirSync(dir).sort() : []),

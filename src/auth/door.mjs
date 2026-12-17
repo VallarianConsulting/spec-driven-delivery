@@ -7,16 +7,20 @@ import { stateDir, JsonStateFile, StateFileError } from './statefile.mjs';
 import { Sessions, cookieValue } from './sessions.mjs';
 import { AccessList } from './access.mjs';
 import { AuthLog } from './log.mjs';
+import { createGithubSignin } from './signin-github.mjs';
+import { sessionCookie } from './sessions.mjs';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function createDoor({ publicDir, pub, realRoot, env = process.env, config = {}, notice = () => {}, now = () => Date.now() }) {
+export function createDoor({ publicDir, pub, realRoot, env = process.env, config = {}, notice = () => {}, now = () => Date.now(), fetch, endpoints }) {
   const dir = stateDir(realRoot, env);
   const cfg = (config.dashboard && config.dashboard.auth) || {};
   const sessions = new Sessions(dir, { now, idleHours: cfg.idle_hours, maxDays: cfg.max_days });
   const access = new AccessList(dir, { now });
   const links = new JsonStateFile(join(dir, 'links.json'), { empty: () => ({ links: [] }) });
   const log = new AuthLog(dir, { now });
+  const operator = (config && config.human_name) || null;
+  const signin = createGithubSignin({ access, sessions, log, config, now, fetch, endpoints, operator });
   const html = () => readFileSync(join(publicDir, 'signin.html'));
   const js = () => readFileSync(join(publicDir, 'signin.js'));
 
@@ -26,7 +30,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
   /**
    * @returns {Promise<{handled: true} | {handled: false, person: object}>}
    */
-  async function gate({ req, res, url, method, send, fail, serveFont }) {
+  async function gate({ req, res, url, method, send, fail, serveFont, readBody }) {
     const p = url.pathname;
     const isApi = p.startsWith('/api/');
     // Every request that changes anything must come from the public address itself, and no other (FR-1264).
@@ -40,6 +44,24 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     if (method === 'GET' && p === '/signin.html') { send(res, 200, html(), 'text/html; charset=utf-8'); return { handled: true }; }
     if (method === 'GET' && p === '/signin.js') { send(res, 200, js(), 'text/javascript; charset=utf-8'); return { handled: true }; }
     if (method === 'GET' && serveFont(res, p)) return { handled: true };
+
+    // The routes a person with no session may call: the sign-in itself.
+    const jsonOnly = () => (/^application\/json/i.test(req.headers['content-type'] || '') ? true : (fail(res, 415, 'content-type must be application/json'), false));
+    if (method === 'GET' && p === '/api/signin/status') { send(res, 200, { nobodySetUp: access.isEmpty(), operator }); return { handled: true }; }
+    if (method === 'POST' && p === '/api/signin/start') {
+      if (!jsonOnly()) return { handled: true };
+      await readBody(req);
+      const r = await signin.start();
+      send(res, r.http, r.body);
+      return { handled: true };
+    }
+    if (method === 'POST' && p === '/api/signin/poll') {
+      if (!jsonOnly()) return { handled: true };
+      const body = await readBody(req);
+      const r = await signin.poll(body.signinId);
+      send(res, r.http, r.body, 'application/json; charset=utf-8', r.session ? { 'set-cookie': sessionCookie(r.session) } : {});
+      return { handled: true };
+    }
 
     const auth = await sessions.authenticate(cookieValue(req.headers.cookie));
     if (auth && auth.person) return { handled: false, person: auth.person };
