@@ -294,12 +294,12 @@ The port the dashboard listens on; 0 picks a free one.
 
 ### `dashboard.idle_minutes`
 
-Close the dashboard after this many minutes with nobody connected; 0 never closes it.
+Close the dashboard after this many minutes with nobody connected (a fraction is allowed); 0 never closes it.
 
-- Type: integer
+- Type: number
 - Default: `0`
-- Allowed: a whole number, 0 or more
-- Example: `{"dashboard":{"idle_minutes":0}}`
+- Allowed: a number, 0 or more
+- Example: `{"dashboard":{"idle_minutes":30}}`
 
 ### `dashboard.persist_token`
 

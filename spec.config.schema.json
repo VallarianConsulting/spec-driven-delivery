@@ -184,8 +184,8 @@
           "default": 0
         },
         "idle_minutes": {
-          "type": "integer",
-          "description": "Close the dashboard after this many minutes with nobody connected; 0 never closes it.",
+          "type": "number",
+          "description": "Close the dashboard after this many minutes with nobody connected (a fraction is allowed); 0 never closes it.",
           "minimum": 0,
           "default": 0
         },

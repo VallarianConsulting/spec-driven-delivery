@@ -43,6 +43,7 @@ import { makeNotifier, emit } from './events.mjs';
 import { agentRefusal, logRefusal } from './identity.mjs';
 import { beginSpec, latestSpecDir, loadState, saveState as saveStateFile } from './store.mjs';
 import { assertOpen } from './lock.mjs';
+import { loadConfig } from '../config/load.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -110,10 +111,11 @@ export async function main(argv, opts = {}) {
     return d;
   };
   const actor = forcedBy ? 'agent' : (flags.by === 'agent' ? 'agent' : 'human');
-  const config = () => {
-    const f = join(root, 'spec.config.json');
-    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
-  };
+  // Spec 009 FR-902/FR-903: the whole file is read and checked once, by the one loader. A wrong file stops every verb
+  // below with exit 2 and ONE message listing every problem; `spec config` and `spec connect` are the way in when it
+  // is wrong (FR-913, FR-960), so they read what they can and never refuse.
+  const loaded = loadConfig(root, { env });
+  const config = () => loaded.config;
   const evidenceRoots = () => checkEvidenceRoots(root, config().evidence_roots); // FR-692: a root outside the repo is a config error
   const notifyAbout = (event, payload) => emit(makeNotifier({ root, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   const refuse = (dir, st, verb, reason) => {
@@ -214,6 +216,7 @@ export async function main(argv, opts = {}) {
     }
   };
   const nameForAct = () => (actor === 'agent' ? null : (flags.as || (flags.by && !['human', 'agent'].includes(flags.by) ? flags.by : null) || config().human_name || null));
+  if (!loaded.ok && verb !== 'config' && verb !== 'connect') { err(loaded.error); return 2; }
   try {
     const what = verb ? changing() : null;
     if (what) {

@@ -20,7 +20,8 @@
 // absent the email plug-in logs "install nodemailer to enable email" and is
 // skipped while the others run), and console.error.
 
-import { readFileSync } from "node:fs";
+import { dirname, basename } from "node:path";
+import { loadConfig } from "../config/load.mjs";
 
 // nodemailer is an optional dependency (Kira-prime, 2026-12-15): a
 // hand-written SMTP client is ours to maintain forever; nodemailer isn't.
@@ -72,19 +73,10 @@ export function formatMessage(event, payload) {
 // a malformed notify key all mean NO plug-ins — the default is none, and a
 // broken config must not take the spec run down with it.
 export function loadNotifyConfig(path) {
-  let text;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return [];
-  }
-  let cfg;
-  try {
-    cfg = JSON.parse(text);
-  } catch {
-    return [];
-  }
-  return Array.isArray(cfg?.notify) ? cfg.notify : [];
+  // The same loader as everything else (spec 009 FR-902). A wrong file means no plug-ins here: the command itself is
+  // refused with the full list of problems before it gets this far, and a notifier must never take a run down.
+  const r = loadConfig(dirname(path), { env: process.env, file: basename(path) });
+  return r.ok && Array.isArray(r.config.notify) ? r.config.notify : [];
 }
 
 // -- the plug-ins ------------------------------------------------------------------------

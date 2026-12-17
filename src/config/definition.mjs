@@ -72,7 +72,7 @@ export const DEFINITION = obj('The settings file of the spec tool.', {}, {
   }),
   dashboard: obj('The local dashboard.', { port: 0 }, {
     port: int('The port the dashboard listens on; 0 picks a free one.', 0, { min: 0, default: 0 }),
-    idle_minutes: int('Close the dashboard after this many minutes with nobody connected; 0 never closes it.', 0, { min: 0, default: 0 }),
+    idle_minutes: num('Close the dashboard after this many minutes with nobody connected (a fraction is allowed); 0 never closes it.', 30, { min: 0, default: 0 }),
     persist_token: bool('Keep the dashboard link token across restarts so a bookmark keeps working.', false, { default: false }),
     public_origin: str('The https address the dashboard is reached at when it sits behind a proxy.', 'https://spec.example.com'),
     status_timeout_ms: int('How long the dashboard waits for the tracker before it shows "status unknown", in milliseconds.', 4000, { min: 1, default: 4000 }),

@@ -17,6 +17,8 @@ import { LockedError } from '../discover/lock.mjs';
 import { closeOutView } from './closeout.mjs';
 import { createStatusCache, createdIds, localTickets, summarize } from '../discover/ticket-status.mjs';
 import { trackerClient } from '../discover/tickets.mjs';
+import { loadConfigOrThrow, ConfigError } from '../config/load.mjs';
+import { validateConfig, formatProblems } from '../config/validate.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
 import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, approve, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
@@ -70,7 +72,13 @@ function readRegular(file) {
   } finally { closeSync(fd); }
 }
 
-export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, rotateToken = false } = {}) {
+export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, rotateToken = false } = {}) {
+  // Spec 009 FR-902: the dashboard checks its settings the same way the CLI does: the file is read by the one loader
+  // when none is passed, and a passed object is validated, so a wrong key stops it before it binds anything.
+  let config;
+  if (configIn === undefined) config = loadConfigOrThrow(root, { env });
+  else { const problems = validateConfig(configIn); if (problems.length) throw new ConfigError(formatProblems(problems), problems); config = configIn; }
+  const port = portIn !== undefined ? portIn : (config.dashboard && Number(config.dashboard.port)) || 0;
   const realRoot = realpathSync(root);
   const dir0 = realpathSync(specDir);
   if (!inside(realRoot, dir0)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
