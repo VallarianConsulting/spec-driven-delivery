@@ -8,7 +8,7 @@
 
 - [x] T-1201 (FR-1200, FR-1225) prove `npx` runs the `spec-driven-delivery` bin from a clean cache and point the bin at `kit/install.mjs`, with `spec-kit` and `kit/init.mjs` unchanged: package.json, kit/install.mjs; test/install-bin.test.mjs, test/kit.test.mjs (unchanged), red first.
 - [x] T-1202 (FR-1202, FR-1203, FR-1204, FR-1205) the checks as data and functions, each with found, why and fix, and the "no stack, always a fix" walk over every message: kit/checks.mjs, package.json (`engines`); test/install-checks.test.mjs, red first.
-- [ ] T-1203 (FR-1201, FR-1207) all checks run and are reported before any write, a failure exits 2 with the folder unchanged, and nothing is written outside the folder: kit/install.mjs; test/install-no-partial.test.mjs, red first.
+- [x] T-1203 (FR-1201, FR-1207) all checks run and are reported before any write, a failure exits 2 with the folder unchanged, and nothing is written outside the folder: kit/install.mjs; test/install-no-partial.test.mjs, red first.
 
 ## Lane B: the install
 

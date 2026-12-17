@@ -27,10 +27,15 @@ const MAP = {
 // so a new install always carries the version that matches the tool it installed.
 const GENERATED = { 'spec.config.schema.json': jsonSchema, 'docs/SETTINGS.md': settingsDoc };
 
+const sourcesOf = () => [...Object.entries(MAP).map(([src, dest]) => [dest, () => readFileSync(join(TEMPLATES, src))]), ...Object.entries(GENERATED).map(([dest, make]) => [dest, make])];
+
+/** Where every kit file lands in the team's repo, relative to it. The installer's link check and its file list read this. */
+export const plannedFiles = () => sourcesOf().map(([dest]) => dest);
+
 export function init({ cwd = process.cwd(), force = false } = {}) {
   const written = [];
   const skipped = [];
-  const sources = [...Object.entries(MAP).map(([src, dest]) => [dest, () => readFileSync(join(TEMPLATES, src))]), ...Object.entries(GENERATED).map(([dest, make]) => [dest, make])];
+  const sources = sourcesOf();
   for (const [dest, content] of sources) {
     const target = resolve(cwd, dest);
     if (isLink(target) || (existsSync(target) && !force) || escapes(cwd, dirname(target))) { skipped.push(dest); continue; }
