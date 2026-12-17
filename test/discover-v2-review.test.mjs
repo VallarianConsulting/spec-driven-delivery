@@ -148,14 +148,14 @@ describe('thin allowances (FR-612)', () => {
     for (const bad of ['soon', 'ticket', '123', 'T', 'later']) expect(() => allowThin(s, 'v1', 'owner decided so', bad), bad).toThrow(/ticket/);
     for (const good of ['VAL-123', 'T-910', '#123', 'https://github.com/o/r/issues/5']) expect(allowThin(s, 'v1', 'owner decided so', good).thinAllow).toBeTruthy();
   });
-  // R: FR-612
-  it('one allowance covers one answer, and needs --answer when several carry the word', () => {
+  // R: FR-612, FR-749
+  it('--answer covers a single answer; without it one note covers every current occurrence of the word', () => {
     let s = base();
-    expect(() => allowThin(s, 'v1', 'owner decided so', 'VAL-1')).toThrow(/goal.*behavior|behavior.*goal/);
     s = allowThin(s, 'v1', 'owner decided so', 'VAL-1', 'goal');
     expect(thinFindings(s).map((f) => f.where.join())).toEqual(['behavior']);
-    s = allowThin(s, 'v1', 'owner decided so', 'VAL-2', 'behavior');
+    s = allowThin(s, 'v1', 'owner decided so', 'VAL-2');
     expect(thinFindings(s)).toEqual([]);
+    expect(s.log.at(-1)).toMatchObject({ ev: 'allow-thin', term: 'v1', qids: ['behavior'] });
   });
   // R: FR-612
   it('an allowance lapses when the answer it covered is rewritten', () => {
