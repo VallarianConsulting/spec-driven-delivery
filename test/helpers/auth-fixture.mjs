@@ -35,9 +35,11 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
   if (proxy) proxy.target(d0.port);
   const dir = stateDir(repo.root, fullEnv);
   if (G) { G.users.ada = { id: 10, login: 'ada', name: 'Ada Lovelace' }; G.users.bob = { id: 11, login: 'bob', name: null }; G.users.mallory = { id: 12, login: 'mallory', name: 'Mal' }; }
+  const responses = []; // every response the test has seen, for the no-secrets search
+  const note = (via, path, method) => (r) => { responses.push({ via, path, method, status: r.status, headers: r.headers, text: r.text }); return r; };
   const cookieOf = (res) => { const raw = res.headers['set-cookie']; const c = Array.isArray(raw) ? raw : raw ? [raw] : []; return c.find((x) => x.startsWith('__Host-spec_session=')) || null; };
   const api = {
-    d: d0, G, proxy, PUB: origin, PUB_HOST: originHost, repo, state, dir, clock, notices, env: fullEnv,
+    d: d0, G, proxy, responses, PUB: origin, PUB_HOST: originHost, repo, state, dir, clock, notices, env: fullEnv,
     /** A request as the public address, optionally with a session cookie value. */
     pub: (path, { method = 'GET', session, headers = {}, body = null, origin: org = origin } = {}) => req(api.d.port, {
       method, path, body,
@@ -65,5 +67,9 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
     restart: async () => { await api.d.close(); api.d = await boot(); if (proxy) proxy.target(api.d.port); return api.d; },
     close: async () => { await api.d.close(); if (proxy) await proxy.close(); if (G) await G.close(); rmSync(repo.root, { recursive: true, force: true }); rmSync(state, { recursive: true, force: true }); },
   };
+  // record what comes back
+  const rawPub = api.pub; const rawLocal = api.local;
+  api.pub = (path, o = {}) => rawPub(path, o).then(note('pub', path, o.method || 'GET'));
+  api.local = (path, o = {}) => rawLocal(path, o).then(note('local', path, o.method || 'GET'));
   return api;
 }
