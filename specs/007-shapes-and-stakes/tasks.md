@@ -30,3 +30,10 @@
 - [x] T-752 (FR-764) graph cards with kind label, open count and in/out, and the contract sheet with the kind picker: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
 - [x] T-753 (FR-776) reviews, the run-a-review sheet, cuts to accept or reject, Done, downloads and tickets on Wrap-up: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
 - [x] T-754 (FR-764) the 390px layout test now expects the phone page instead of stacked desktop columns: test/spec-dashboard-ui.test.mjs.
+
+# Tasks: phone graph diagram
+
+- [x] T-755 (FR-764) the diagram builder is one function shared by the desktop column and the phone: src/dashboard/public/app.js (desktop output unchanged); test/dashboard-mobile.test.mjs, red first.
+- [x] T-756 (FR-764) Graph tab opens on a Diagram | List switch, Diagram by default, the choice kept in localStorage: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
+- [x] T-757 (FR-764) the diagram fits the phone width on open, pinch zooms and drag pans with pointer events, a Fit button resets, and a tap opens the contract sheet after any zoom or pan, with a 44px tap target per box: src/dashboard/public/mobile.js; test/dashboard-mobile.test.mjs, red first.
+- [x] T-758 (FR-764) the existing phone tests that read the stage list now switch to List first: test/dashboard-mobile.test.mjs.
