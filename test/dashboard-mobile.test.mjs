@@ -298,9 +298,9 @@ describe('phone layout at 390x844', () => {
   });
 });
 
-describe('desktop is unchanged at 1280px', () => {
+describe('desktop builds no phone page at 1280px', () => {
   // R: FR-764
-  it('builds no phone page: no tabs, the three columns are there', async () => {
+  it('builds no phone page: no bottom tabs, the three panes sit together', async () => {
     const wide = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
     await wide.goto(d.url);
     await wide.waitForSelector('[data-card]');
@@ -308,9 +308,9 @@ describe('desktop is unchanged at 1280px', () => {
     expect(await wide.$('nav.tabs')).toBeNull();
     expect(await wide.$('[data-testid="tab-bar"]')).toBeNull();
     expect(await wide.$eval('#root', (e) => getComputedStyle(e).display)).not.toBe('none');
-    const ys = await wide.evaluate(() => ['Questions', 'Architecture and stack', 'Written spec'].map((l) => document.querySelector(`section[aria-label="${l}"]`).getBoundingClientRect().y));
+    const ys = await wide.evaluate(() => ['Questions', 'Shape graph', 'Written spec'].map((l) => document.querySelector(`section[aria-label="${l}"]`).getBoundingClientRect().y));
     expect(Math.abs(ys[0] - ys[1])).toBeLessThan(2);
-    expect(ys[2]).toBeGreaterThan(0); // the third column wraps at 1280 on the desktop page exactly as it did before
+    expect(Math.abs(ys[0] - ys[2])).toBeLessThan(2); // spec 010: all three sit side by side
     await wide.close();
   });
 

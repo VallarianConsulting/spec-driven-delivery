@@ -49,7 +49,8 @@ describe('tokens and fonts', () => {
 
   // R: FR-672
   it('uses JetBrains Mono for labels and code, Inter for body', async () => {
-    expect(await css('header', 'fontFamily')).toMatch(/JetBrains Mono/);
+    expect(await css('header', 'fontFamily')).toMatch(/Inter/); // spec 010: sans for reading, mono only for ids and paths
+    expect(await css('header span[style*="JetBrains"]', 'fontFamily')).toMatch(/JetBrains Mono/);
     expect(await css('[data-card]', 'fontFamily')).toMatch(/JetBrains Mono/);
     expect(await css('h1', 'fontFamily')).toMatch(/Inter/);
     expect(await css('section[aria-label="Written spec"] p', 'fontFamily')).toMatch(/Inter/);
@@ -68,7 +69,7 @@ describe('tokens and fonts', () => {
     expect(await css('[data-card][data-new="true"]', 'boxShadow')).toMatch(/111, 211, 174/);
     expect(await page.$eval('[data-card][data-new="true"]', (e) => e.textContent)).toContain('+new');
     expect(await css('[data-needs-you]', 'color')).toBe(T.amber);
-    expect(await page.$eval('[data-needs-you]', (e) => e.textContent)).toMatch(/NEEDS YOU/);
+    expect(await page.$eval('[data-needs-you]', (e) => e.textContent)).toMatch(/needs you/i);
     expect(await css('[data-waiting]', 'color')).toBe(T.amber);
     expect(await page.$eval('[data-waiting]', (e) => e.textContent)).toMatch(/waiting on you/);
   });
@@ -117,17 +118,19 @@ describe('token hygiene', () => {
 });
 
 describe('layout', () => {
-  const boxes = () => page.evaluate(() => ['Questions', 'Architecture and stack', 'Written spec'].map((l) => { const r = document.querySelector(`section[aria-label="${l}"]`).getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width }; }));
+  const boxes = () => page.evaluate(() => ['Questions', 'Written spec', 'Shape graph'].map((l) => { const r = document.querySelector(`section[aria-label="${l}"]`).getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width }; }));
 
   // R: FR-673
-  it('is three columns under a status bar at 1600px', async () => {
+  it('is three columns (answer, written spec, shape graph) under a status bar and tabs at 1600px', async () => {
     await page.setViewportSize({ width: 1600, height: 1100 });
-    const [q, a, s] = await boxes();
+    const [q, s, a] = await boxes();
     expect(Math.abs(q.y - a.y)).toBeLessThan(2);
     expect(Math.abs(a.y - s.y)).toBeLessThan(2);
-    expect(q.x).toBeLessThan(a.x);
-    expect(a.x).toBeLessThan(s.x);
+    expect(q.x).toBeLessThan(s.x);
+    expect(s.x).toBeLessThan(a.x);
     expect(a.w).toBeGreaterThan(q.w);
+    expect(s.w).toBeGreaterThan(q.w);
+    expect(s.w).toBeGreaterThan(q.w);
     const hb = await page.$eval('header', (h) => h.getBoundingClientRect().bottom);
     expect(hb).toBeLessThanOrEqual(q.y + 1);
   });
@@ -207,6 +210,7 @@ describe('answering and animation', () => {
 describe('quiet answer log (FR-734)', () => {
   // R: FR-734
   it('shows one closed line per round, with the full answer only after a tap', async () => {
+    await page.click('[data-testid="dtab-log"]'); // spec 010: the full log lives in the Log tab
     const rounds = await page.$$eval('[data-role="log"] details[data-round]', (ds) => ds.map((d) => ({ open: d.open, summary: d.querySelector('summary').textContent })));
     expect(rounds.length).toBeGreaterThan(0);
     expect(rounds.every((r) => !r.open && /^Round \d+ answered/.test(r.summary))).toBe(true);
@@ -214,6 +218,7 @@ describe('quiet answer log (FR-734)', () => {
     expect(await first.locator('div').first().isVisible()).toBe(false);
     await first.locator('summary').click();
     expect(await first.locator('div').first().isVisible()).toBe(true);
+    await page.click('[data-testid="dtab-interview"]');
   });
 });
 
@@ -226,5 +231,73 @@ describe('contract cards on the graph (FR-738)', () => {
     await page.waitForSelector(`[data-role="piece-card"][data-piece="${id}"]`);
     await page.locator(`[data-card="${id}"]`).click();
     expect(await page.locator('[data-role="piece-card"]').count()).toBe(0);
+  });
+});
+
+// T-952 (FR-950..FR-955): the calm desktop layout. Proven by reading the DOM at 1440x900, never a screenshot. Red first.
+describe('calm desktop layout (spec 010)', () => {
+  const vis = (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }); });
+  const gone = async (sel) => !(await vis(sel));
+  // R: FR-950
+  it('shows the answer, the written spec and the shape graph together on one page at 1440x900', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const l of ['Questions', 'Written spec', 'Shape graph']) expect(await vis(`section[aria-label="${l}"]`)).toBe(true);
+    expect(await page.$$eval('nav[data-role="dtabs"] a[data-tab]', (as) => as.map((a) => a.textContent))).toEqual(['Interview', 'Log', 'Stack']);
+    expect(await page.$eval('[data-testid="dtab-library"]', (a) => a.getAttribute('href'))).toBe('/library');
+    expect(await page.$('nav.tabs')).toBeNull(); // the phone tab bar is not built
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+  // R: FR-951
+  it('splits the header into name and status on the left and progress and cost meters on the right', async () => {
+    expect(await page.$eval('header [data-role="meter-progress"]', (e) => e.textContent)).toMatch(/\d+ of \d+ answered/);
+    expect(await page.$eval('header [data-role="meter-cost"]', (e) => e.textContent)).toMatch(/Model spend \$\d+\.\d\d of \$\d+\.\d\d/);
+    expect(await page.$eval('header h1', (e) => e.textContent.length)).toBeGreaterThan(0);
+  });
+  // R: FR-952
+  it('folds the reviews into one Ask for a review menu that opens and closes', async () => {
+    expect(await page.$$('header [data-role="review-dropdown"]')).toHaveLength(1);
+    expect(await gone('[data-role="reviews"]')).toBe(true);
+    await page.click('[data-role="review-summary"]');
+    expect(await vis('[data-role="reviews"]')).toBe(true);
+    await page.click('[data-role="review-summary"]');
+    expect(await gone('[data-role="reviews"]')).toBe(true);
+  });
+  // R: FR-953
+  it('folds the session chat and each written-spec section into drop-downs that collapse and expand', async () => {
+    const chat = page.locator('details[data-role="chat-dropdown"]');
+    expect(await chat.evaluate((d) => d.open)).toBe(true);
+    await chat.locator('summary').click();
+    expect(await chat.evaluate((d) => d.open)).toBe(false);
+    expect(await gone('#chat')).toBe(true);
+    await chat.locator('summary').click();
+    expect(await chat.evaluate((d) => d.open)).toBe(true);
+    const secs = page.locator('section[aria-label="Written spec"] details[data-role="spec-section"]');
+    expect(await secs.count()).toBeGreaterThan(0);
+    const first = secs.first();
+    const was = await first.evaluate((d) => d.open);
+    await first.locator('summary').click();
+    expect(await first.evaluate((d) => d.open)).toBe(!was);
+    await first.locator('summary').click();
+    expect(await first.evaluate((d) => d.open)).toBe(was);
+  });
+  // R: FR-954
+  it('keeps the tabs for the rest only: Log and Stack switch, and the three panes come back on Interview', async () => {
+    await page.click('[data-testid="dtab-stack"]');
+    expect(await vis('[data-role="stack-table"]')).toBe(true);
+    expect(await gone('section[aria-label="Written spec"]')).toBe(true);
+    expect(await page.$eval('[data-testid="dtab-stack"]', (a) => a.getAttribute('aria-selected'))).toBe('true');
+    await page.click('[data-testid="dtab-log"]');
+    expect(await vis('[data-role="log"]')).toBe(true);
+    expect(await gone('[data-role="stack-table"]')).toBe(true);
+    await page.click('[data-testid="dtab-interview"]');
+    for (const l of ['Questions', 'Written spec', 'Shape graph']) expect(await vis(`section[aria-label="${l}"]`)).toBe(true);
+  });
+  // R: FR-955
+  it('under 1024px the page is the old layout again (no tabs, no drop-downs) and comes back at 1440', async () => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.waitForSelector('section[aria-label="Architecture and stack"]');
+    expect(await page.$('nav[data-role="dtabs"]')).toBeNull();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForSelector('section[aria-label="Shape graph"]');
   });
 });
