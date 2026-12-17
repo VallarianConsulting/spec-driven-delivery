@@ -12,4 +12,6 @@ __pycache__/
 
 # OS / logs
 .DS_Store
-*.log.lock.last
+*.log
+.lock.last
+
