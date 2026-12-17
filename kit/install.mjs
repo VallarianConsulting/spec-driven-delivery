@@ -73,11 +73,11 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
 const NEXT_STEPS = `
 Next steps (the same order as docs/GUIDE.md):
   1. Open docs/GUIDE.md. It takes about 30 minutes from here to your first tickets.
-  2. Sign in: node scripts/spec.mjs dashboard --as "<your name>"   (people on other computers: docs/GUIDE.md, section 2)
+  2. Sign in: on your own computer there is nothing to do. For people on other computers: node scripts/spec.mjs auth allow <their GitHub name>   (docs/SIGN-IN.md)
   3. Connect Linear:  node scripts/spec.mjs connect linear
   4. Connect GitHub:  node scripts/spec.mjs connect github
   5. Describe one piece of work:  node scripts/spec.mjs start "<your idea>"
-  6. Open the dashboard and answer its questions:  node scripts/spec.mjs dashboard
+  6. Open the dashboard and answer its questions:  node scripts/spec.mjs dashboard --as "<your name>"
   7. Push the tickets into an epic you already have:  node scripts/spec.mjs tickets --push --epic-parent <the epic's id or key>
 Optional, separate and later (this install does not run it): the trace dashboard workflow, from a copy of the tool's repository: node scripts/dashboard/install.mjs --repo <your repo>`;
 

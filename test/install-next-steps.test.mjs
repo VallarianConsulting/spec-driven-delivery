@@ -22,6 +22,17 @@ describe('the next steps, in the guide\'s order (spec 012 FR-1210)', () => {
     expect(r.out).toContain('Next steps');
   });
   // R: FR-1210
+  it('does not send the person to a dashboard before there is a spec to open: `spec dashboard` needs one, so sign in is about who may use it, and the dashboard comes after start', async () => {
+    goodFolder(dir);
+    const r = await install([], { cwd: dir });
+    const next = r.out.slice(r.out.indexOf('Next steps'));
+    const signIn = next.split('\n').find((l) => /^ {2}2\. Sign in/.test(l));
+    expect(signIn).toMatch(/nothing to do/);
+    expect(signIn).toMatch(/spec\.mjs auth allow/);
+    expect(signIn).not.toMatch(/spec\.mjs dashboard/);
+    expect(next.indexOf('spec.mjs start')).toBeLessThan(next.indexOf('spec.mjs dashboard'));
+  });
+  // R: FR-1210
   it('names the trace dashboard installer as a separate, later step that is not part of this install', async () => {
     goodFolder(dir);
     const r = await install([], { cwd: dir });
