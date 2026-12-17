@@ -75,8 +75,9 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
       if (!jsonOnly()) return { handled: true };
       await readBody(req);
       const client = clientKeyOf(req, trusted);
-      const returning = !!sessions.check(cookieValue(req.headers.cookie)) || signin.hasBinding(bindValue(req.headers.cookie));
-      const r = await signin.start(client, { returning });
+      // Only a valid SESSION is a returning person (audit M4): a binding cookie is free to anyone who starts once, so it earns no budget.
+      const returning = !!sessions.check(cookieValue(req.headers.cookie));
+      const r = await signin.start(client, { returning, bind: bindValue(req.headers.cookie) });
       send(res, r.http, r.body, 'application/json; charset=utf-8', { ...(r.retryAfter ? { 'retry-after': String(r.retryAfter) } : {}), ...(r.bind ? { 'set-cookie': bindCookie(r.bind) } : {}) });
       return { handled: true };
     }
@@ -136,5 +137,5 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     } catch { return false; }
   };
   const hooks = { onEnd: null };
-  return { gate, stillValid, hooks, dir, sessions, access, links, log, now, stateProblem };
+  return { gate, signin, stillValid, hooks, dir, sessions, access, links, log, now, stateProblem };
 }

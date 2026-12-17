@@ -254,20 +254,43 @@ describe('the client a limit and a log line name is not what the client wrote (a
     expect(evaded.status).toBe(429);
   });
   // R: FR-1274
-  it('a person who is already signed in, or has a sign-in open in their browser, is not locked out by an anonymous flood of five', async () => {
+  it('only a valid session earns a budget of its own: a signed-in person is not locked out by an anonymous flood, and a replayed binding cookie is counted against the global five', async () => {
     const a = await go();
-    const mine = await a.start({ client: '203.0.113.60' }); // this browser's own sign-in is open, with its binding cookie
+    const mine = await a.start({ client: '203.0.113.60' }); // anyone gets a binding cookie from one start
     const bind = [].concat(mine.headers['set-cookie']).find((x) => BIND.test(x)).split(';')[0];
     const ada = (await new Sessions(a.dir, { now: () => a.clock.t }).create({ login: 'ada', id: 1 })).value;
-    for (let i = 0; i < 4; i++) expect((await a.start({ client: `203.0.113.${70 + i}` })).status).toBe(200); // five anonymous in all
-    expect((await a.start({ client: '203.0.113.80' })).status).toBe(429); // a stranger now waits
-    const again = await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.60', cookie: bind } });
-    expect(again.status).toBe(200); // the returning browser still can
+    // the same cookie replayed from other clients: each is counted, so the sixth start in the minute is refused
+    for (let i = 0; i < 4; i++) expect((await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': `203.0.113.${70 + i}`, cookie: bind } })).status).toBe(200);
+    const sixth = await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.80', cookie: bind } });
+    expect(sixth.status).toBe(429);
+    expect((await a.start({ client: '203.0.113.81' })).status).toBe(429); // a stranger waits
     const signed = await a.pub('/api/signin/start', { method: 'POST', body: {}, session: ada, headers: { 'x-forwarded-for': '203.0.113.61' } });
-    expect(signed.status).toBe(200);
-    // and they still have a limit of their own
-    for (let i = 0; i < 2; i++) await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.60', cookie: bind } });
-    expect((await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.60', cookie: bind } })).status).toBe(429);
+    expect(signed.status).toBe(200); // a session is a returning person
+    for (let i = 0; i < 2; i++) await a.pub('/api/signin/start', { method: 'POST', body: {}, session: ada, headers: { 'x-forwarded-for': '203.0.113.61' } });
+    expect((await a.pub('/api/signin/start', { method: 'POST', body: {}, session: ada, headers: { 'x-forwarded-for': '203.0.113.61' } })).status).toBe(429); // and still has a limit of their own
+  });
+  // R: FR-1274
+  it('one open sign-in for each binding: a start from the same browser replaces its old one, so the store cannot be filled by replaying a cookie', async () => {
+    const a = await go();
+    const first = await a.start({ client: '203.0.113.90' });
+    const bind = [].concat(first.headers['set-cookie']).find((x) => BIND.test(x)).split(';')[0];
+    const ids = [first.json().signinId];
+    for (let i = 0; i < 2; i++) { const r = await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': `203.0.113.${91 + i}`, cookie: bind } }); expect(r.status).toBe(200); ids.push(r.json().signinId); expect(r.headers['set-cookie']).toContain(`${bind}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900`); }
+    expect(a.d.pendingSignins()).toBe(1);
+    for (const old of ids.slice(0, -1)) expect((await a.pub('/api/signin/poll', { method: 'POST', body: { signinId: old }, headers: { cookie: bind } })).status).toBe(404);
+    a.clock.t += 5100;
+    expect((await a.pub('/api/signin/poll', { method: 'POST', body: { signinId: ids.at(-1) }, headers: { cookie: bind } })).status).toBe(200);
+    // another browser has an entry of its own
+    await a.start({ client: '203.0.113.99' });
+    expect(a.d.pendingSignins()).toBe(2);
+  });
+  // R: FR-1274
+  it('docs/SIGN-IN.md says the proxy must append to X-Forwarded-For, and what a proxy that copies the header costs', () => {
+    const doc = readFileSync(join(process.cwd(), 'docs/SIGN-IN.md'), 'utf8');
+    expect(doc).toMatch(/must APPEND to `X-Forwarded-For`/);
+    expect(doc).toContain('$proxy_add_x_forwarded_for');
+    expect(doc).toMatch(/Caddy/);
+    expect(doc).toMatch(/copies the client's own header.*limit on new codes can be got round/s);
   });
 });
 

@@ -657,6 +657,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     sseTimer.unref?.();
   }
   const api = {
+    pendingSignins: () => (door ? door.signin.pendingCount() : 0),
     server, localServer, port: tokenPort, publicPort: boundPort, token, url, dir: dir0, statusCache,
     async close() {
       if (closed) return;

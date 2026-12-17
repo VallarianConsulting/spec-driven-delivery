@@ -34,14 +34,14 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
   const unreachable = (e) => !!(e && (e.transient || e.code === 'unreachable' || e instanceof TypeError || /^http_5/.test(String(e.code))));
 
   /** Ask GitHub for a code. The browser gets the code to show, the address, and an id of its own to poll with; never the device code. */
-  async function start(client = 'unknown', { returning = false } = {}) {
+  async function start(client = 'unknown', { returning = false, bind: prevBind = null } = {}) {
     prune();
     const t = now();
     while (starts.length && t - starts[0] >= WINDOW_MS) starts.shift();
     for (const [k, v] of perClient) { while (v.length && t - v[0] >= WINDOW_MS) v.shift(); if (!v.length) perClient.delete(k); }
     const mine = perClient.get(client) || [];
     if (mine.length >= MAX_PER_CLIENT) { const retryAfter = wait(WINDOW_MS - (t - mine[0])); return { http: 429, retryAfter, body: { status: 'wait', retryAfter, message: `You have asked for several codes already. Wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.` } }; }
-    // A returning person (a valid session, or the binding cookie of a sign-in still open) has a budget of their own: an anonymous flood of five
+    // A returning person (a valid session) has a budget of their own: an anonymous flood of five
     // must not lock them out. They are still counted per client.
     if (!returning && starts.length >= MAX_STARTS) { const retryAfter = wait(WINDOW_MS - (t - starts[0])); return { http: 429, retryAfter, body: { status: 'wait', retryAfter, message: `Several people are signing in at once. Wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.` } }; }
     if (access.isEmpty()) return { http: 409, body: { status: 'nobody', message: 'Nobody has been set up to sign in yet. The person who runs this dashboard has to add people first.' } };
@@ -53,7 +53,10 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
       return { http: 502, body: { status: 'error', message: 'Sign-in with GitHub is not set up correctly on this dashboard. Tell the person who runs it.' } };
     }
     const signinId = randomBytes(24).toString('base64url');
-    const bind = randomBytes(32).toString('base64url');
+    // Audit M4: one open sign-in for each binding. A new start from the same browser replaces its old one, so a replayed cookie cannot fill the store.
+    const prior = prevBind ? [...pending].find(([, p]) => p.bindHash === sha(prevBind)) : null;
+    if (prior) pending.delete(prior[0]);
+    const bind = prior ? prevBind : randomBytes(32).toString('base64url');
     pending.set(signinId, { bindHash: sha(bind), device, expiresAt: t + device.expiresIn * 1000, interval: device.interval, nextPollAt: t + device.interval * 1000 });
     return { http: 200, body: { status: 'code', signinId, userCode: device.userCode, verificationUri: device.verificationUri, expiresIn: device.expiresIn, interval: device.interval }, bind };
   }
