@@ -4,11 +4,13 @@ import { writeFileSync, readFileSync, mkdirSync, chmodSync, statSync, utimesSync
 import { join } from 'node:path';
 import { AccessList } from '../src/auth/access.mjs';
 import { Sessions } from '../src/auth/sessions.mjs';
+import { Links } from '../src/auth/link.mjs';
 import { AuthLog } from '../src/auth/log.mjs';
 import { JsonStateFile, StateFileError, ensureDir } from '../src/auth/statefile.mjs';
 import { main } from '../src/discover/spec-cli.mjs';
 import { startAuth } from './helpers/auth-fixture.mjs';
 import { req } from './helpers/dash-fixture.mjs';
+import { clientKeyOf } from '../src/auth/door.mjs';
 
 const open = [];
 const go = async (o = {}) => { const a = await startAuth(o); open.push(a); await new AccessList(a.dir, { now: () => a.clock.t }).allow('ada'); return a; };
@@ -74,42 +76,53 @@ describe('one client cannot use up everyone\'s codes (audit L1, spec 013 FR-1274
   });
 });
 
-describe('a request a proxy forwarded is not a local request (audit M3, spec 013 FR-1251)', () => {
-  const forwarded = [{ 'x-forwarded-for': '198.51.100.7' }, { 'x-forwarded-host': 'box.tailnet.ts.net' }, { forwarded: 'for=198.51.100.7;host=box.tailnet.ts.net' }, { 'x-real-ip': '198.51.100.7' }, { 'x-forwarded-proto': 'https' }];
-  // R: FR-1251
-  it('a request with a local Host, the right token and a sign of a proxy gets the sign-in page or a 401, never the token path', async () => {
+describe('the token is never taken on the public-facing listener (audit M3, spec 013 FR-1250, FR-1251)', () => {
+  // R: FR-1250
+  it('a request on the public listener with a local Host, a loopback peer and no forwarded header gets the door, never the token path', async () => {
     const a = await go();
-    for (const h of forwarded) {
-      const api = await a.local('/api/view', { headers: h });
-      expect(api.status, JSON.stringify(h)).toBe(401);
+    expect(a.d.publicPort).not.toBe(a.d.port);
+    for (const host of [`127.0.0.1:${a.d.publicPort}`, `localhost:${a.d.publicPort}`, a.PUB_HOST]) {
+      const api = await req(a.d.publicPort, { path: '/api/view', headers: { host, 'x-spec-token': a.d.token } });
+      expect(api.status, host).toBe(401);
       expect(api.json().error).toBe('sign in required');
-      const page = await req(a.d.port, { path: `/?t=${a.d.token}`, headers: h });
-      expect(page.text, JSON.stringify(h)).toMatch(/Sign in with GitHub/);
+      const page = await req(a.d.publicPort, { path: `/?t=${a.d.token}`, headers: { host } });
+      expect(page.text, host).toMatch(/Sign in with GitHub/);
       expect(page.headers['set-cookie']).toBeUndefined();
+      const ck = await req(a.d.publicPort, { path: '/api/view', headers: { host, cookie: `spec_token_${a.d.publicPort}=${a.d.token}` } });
+      expect(ck.status, host).toBe(401);
     }
+    const post = await req(a.d.publicPort, { method: 'POST', path: '/api/answer', headers: { host: `127.0.0.1:${a.d.publicPort}`, origin: `http://127.0.0.1:${a.d.publicPort}`, 'x-spec-token': a.d.token, 'content-type': 'application/json' }, body: { qid: 'fullScope', input: 'A' } });
+    expect(post.status).toBe(403); // not the public origin
   });
   // R: FR-1251
-  it('a genuine loopback request, with no sign of a proxy, is byte for byte what it was', async () => {
+  it('the token-bearing local path is a listener of its own on 127.0.0.1, and it does not answer to the public Host', async () => {
     const a = await go();
+    expect(a.d.localServer.address().address).toBe('127.0.0.1');
     expect((await a.local('/api/view')).status).toBe(200);
+    expect((await a.local('/api/view', { headers: { host: a.PUB_HOST } })).status).toBe(403);
+    expect((await a.local('/api/view', { headers: { 'x-forwarded-for': '198.51.100.7' } })).status).toBe(200); // a local request is what it was
     const swap = await req(a.d.port, { path: `/?t=${a.d.token}` });
-    expect(swap.status).toBe(200);
     expect(swap.headers['set-cookie']).toEqual([`spec_token_${a.d.port}=${a.d.token}; Path=/; HttpOnly; SameSite=Strict`]);
-    expect((await a.local('/api/view', { headers: { host: `localhost:${a.d.port}` } })).status).toBe(200);
+    expect(a.d.url).toBe(`http://127.0.0.1:${a.d.port}/?t=${a.d.token}`);
   });
   // R: FR-1252
-  it('with no public origin there is no door and a forwarded header changes nothing', async () => {
+  it('with no public origin there is one listener and the dashboard is exactly what it was', async () => {
     const { startDashboard } = await import('../src/dashboard/server.mjs');
     const { makeRepo, authed } = await import('./helpers/dash-fixture.mjs');
     const repo = makeRepo();
     const d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null });
-    try { expect((await req(d.port, { path: '/api/view', headers: authed(d, { 'x-forwarded-for': '198.51.100.7' }) })).status).toBe(200); } finally { await d.close(); }
+    try {
+      expect(d.localServer).toBeNull();
+      expect(d.publicPort).toBe(d.port);
+      expect((await req(d.port, { path: '/api/view', headers: authed(d, { 'x-forwarded-for': '198.51.100.7' }) })).status).toBe(200);
+    } finally { await d.close(); }
   });
   // R: FR-1271
-  it('in the operator\'s weaker mode the token is the control, so a forwarded request with the token is accepted there as it was', async () => {
+  it('in the operator\'s weaker mode the public listener takes the token, and only then', async () => {
     const a = await go({ env: { SPEC_DASHBOARD_PUBLIC_TOKEN: '1' } });
-    expect((await a.local('/api/view', { headers: { 'x-forwarded-for': '198.51.100.7' } })).status).toBe(200);
-    expect((await a.local('/api/view', { headers: { 'x-forwarded-for': '198.51.100.7' }, token: false })).status).toBe(401);
+    expect((await a.pub('/api/view', { headers: { 'x-spec-token': a.d.token } })).status).toBe(200);
+    expect((await a.pub('/api/view')).status).toBe(401);
+    expect((await a.local('/api/view')).status).toBe(200);
   });
 });
 
@@ -117,7 +130,7 @@ describe('a request a proxy forwarded is not a local request (audit M3, spec 013
 function stream(a, session) {
   return new Promise((ok, bad) => {
     const state = { ended: false, got: '' };
-    const r = http.request({ host: '127.0.0.1', port: a.d.port, path: '/api/events', headers: { host: a.PUB_HOST, cookie: `__Host-spec_session=${session}` } }, (res) => {
+    const r = http.request({ host: '127.0.0.1', port: a.d.publicPort, path: '/api/events', headers: { host: a.PUB_HOST, cookie: `__Host-spec_session=${session}` } }, (res) => {
       state.status = res.statusCode;
       res.on('data', (c) => { state.got += c; });
       res.on('end', () => { state.ended = true; }); res.on('close', () => { state.ended = true; });
@@ -218,5 +231,75 @@ describe('the state folder, the log and the lock are checked (audit L5, spec 013
     writeFileSync(lock, 'not a pid', { mode: 0o600 }); utimesSync(lock, old, old);
     await live.update((s) => ({ n: s.n + 1 }));
     expect(live.read().n).toBe(2);
+  });
+});
+
+describe('the client a limit and a log line name is not what the client wrote (audit L1, spec 013 FR-1274)', () => {
+  const fake = (peer, xff) => ({ socket: { remoteAddress: peer }, headers: xff === undefined ? {} : { 'x-forwarded-for': xff } });
+  // R: FR-1274
+  it('uses the socket\'s peer unless the peer is the loopback or a listed proxy, and then the LAST forwarded entry, never the first', () => {
+    expect(clientKeyOf(fake('198.51.100.5', '1.1.1.1, 2.2.2.2'))).toBe('198.51.100.5'); // a client writing its own header
+    expect(clientKeyOf(fake('127.0.0.1', '9.9.9.9, 203.0.113.7'))).toBe('203.0.113.7');
+    expect(clientKeyOf(fake('::1', '203.0.113.7'))).toBe('203.0.113.7');
+    expect(clientKeyOf(fake('127.0.0.1'))).toBe('127.0.0.1');
+    expect(clientKeyOf(fake('192.0.2.9', '1.1.1.1, 203.0.113.8'), ['192.0.2.9'])).toBe('203.0.113.8');
+    expect(clientKeyOf(fake('192.0.2.9', '1.1.1.1, 203.0.113.8'), [])).toBe('192.0.2.9');
+  });
+  // R: FR-1274
+  it('a client that rotates a made-up first X-Forwarded-For entry cannot get round the per-client limit', async () => {
+    const a = await go();
+    const real = '203.0.113.50'; // the entry the proxy added
+    for (let i = 0; i < 3; i++) expect((await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': `10.9.${i}.1, ${real}` } })).status).toBe(200);
+    const evaded = await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': `10.9.99.1, ${real}` } });
+    expect(evaded.status).toBe(429);
+  });
+  // R: FR-1274
+  it('a person who is already signed in, or has a sign-in open in their browser, is not locked out by an anonymous flood of five', async () => {
+    const a = await go();
+    const mine = await a.start({ client: '203.0.113.60' }); // this browser's own sign-in is open, with its binding cookie
+    const bind = [].concat(mine.headers['set-cookie']).find((x) => BIND.test(x)).split(';')[0];
+    const ada = (await new Sessions(a.dir, { now: () => a.clock.t }).create({ login: 'ada', id: 1 })).value;
+    for (let i = 0; i < 4; i++) expect((await a.start({ client: `203.0.113.${70 + i}` })).status).toBe(200); // five anonymous in all
+    expect((await a.start({ client: '203.0.113.80' })).status).toBe(429); // a stranger now waits
+    const again = await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.60', cookie: bind } });
+    expect(again.status).toBe(200); // the returning browser still can
+    const signed = await a.pub('/api/signin/start', { method: 'POST', body: {}, session: ada, headers: { 'x-forwarded-for': '203.0.113.61' } });
+    expect(signed.status).toBe(200);
+    // and they still have a limit of their own
+    for (let i = 0; i < 2; i++) await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.60', cookie: bind } });
+    expect((await a.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': '203.0.113.60', cookie: bind } })).status).toBe(429);
+  });
+});
+
+describe('a phished device code is the one risk accepted for 1.0, and the operator can see it (audit M2, spec 013 FR-1266, FR-1269)', () => {
+  const cli = async (a, ...args) => { const out = []; await main(['--root', a.repo.root, 'auth', ...args], { cwd: a.repo.root, env: a.env, now: () => a.clock.t, out: (s) => out.push(s), err: (s) => out.push(s) }); return out.join('\n'); };
+  // R: FR-1266
+  it('spec auth sessions shows each session\'s login, start time, client address and via GitHub or via link', async () => {
+    const a = await go();
+    const r = await a.signIn('ada');
+    const lk = await new Links(a.dir, { now: () => a.clock.t }).create('Visitor Vi');
+    await a.pub('/api/signin/link', { method: 'POST', body: { code: lk.code }, headers: { 'x-forwarded-for': '203.0.113.99' } });
+    const out = await cli(a, 'sessions');
+    expect(out).toMatch(/^ada \(Ada Lovelace\) {2}\[via GitHub\] {2}from 10\.1\.\d+\.\d+ {2}began \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC, last used/m);
+    expect(out).toMatch(/^Visitor Vi {2}\[via link\] {2}from 203\.0\.113\.99 {2}began/m);
+    expect(out).not.toContain(r.session);
+  });
+  // R: FR-1269
+  it('every new sign-in writes an auth.log line with the login and the client address', async () => {
+    const a = await go();
+    await a.signIn('ada');
+    expect(a.text('auth.log')).toMatch(/sign-in ada \(github\) from 10\.1\.\d+\.\d+$/m);
+  });
+  // R: FR-1263
+  it('the signed-in page says who is signed in, and docs/SIGN-IN.md names the risk plainly under Known limits with the operator\'s response', () => {
+    expect(readFileSync(join(process.cwd(), 'src/dashboard/public/signout.js'), 'utf8')).toContain('Signed in as');
+    const doc = readFileSync(join(process.cwd(), 'docs/SIGN-IN.md'), 'utf8');
+    const lim = doc.slice(doc.indexOf('## Known limits'));
+    expect(lim.length).toBeGreaterThan(200);
+    expect(lim).toMatch(/phish/i);
+    expect(lim).toMatch(/spec auth sessions/);
+    expect(lim).toMatch(/spec auth revoke/);
+    expect(lim).toMatch(/spec auth remove/);
+    expect(lim).toMatch(/never enter a code someone sent you|Never enter a code/i);
   });
 });

@@ -21,10 +21,12 @@ describe('dashboard public origin (FR-732)', () => {
   it('accepts the configured https host and origin, still needs the token, still refuses other hosts', async () => {
     const d = await dash({ public_origin: PUB }, { SPEC_DASHBOARD_PUBLIC_TOKEN: '1' });
     const h = 'box.tailnet.ts.net:8448';
-    expect((await req(d.port, { path: '/api/view', headers: authed(d, { host: h, origin: PUB }) })).status).toBe(200);
-    expect((await req(d.port, { path: '/api/view', headers: { host: h, origin: PUB } })).status).not.toBe(200);
-    expect((await req(d.port, { path: '/api/view', headers: authed(d, { host: 'evil.example:8448' }) })).status).toBe(403);
-    expect((await req(d.port, { path: '/api/view', headers: authed(d, { host: h, origin: 'https://evil.example' }) })).status).toBe(403);
+    // the public-facing listener is the one a proxy points at; the token path has a listener of its own (audit M3)
+    expect(d.publicPort).not.toBe(d.port);
+    expect((await req(d.publicPort, { path: '/api/view', headers: authed(d, { host: h, origin: PUB }) })).status).toBe(200);
+    expect((await req(d.publicPort, { path: '/api/view', headers: { host: h, origin: PUB } })).status).not.toBe(200);
+    expect((await req(d.publicPort, { path: '/api/view', headers: authed(d, { host: 'evil.example:8448' }) })).status).toBe(403);
+    expect((await req(d.publicPort, { path: '/api/view', headers: authed(d, { host: h, origin: 'https://evil.example' }) })).status).toBe(403);
   });
 
   // R: FR-732

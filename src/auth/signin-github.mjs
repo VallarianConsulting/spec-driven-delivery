@@ -34,16 +34,19 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
   const unreachable = (e) => !!(e && (e.transient || e.code === 'unreachable' || e instanceof TypeError || /^http_5/.test(String(e.code))));
 
   /** Ask GitHub for a code. The browser gets the code to show, the address, and an id of its own to poll with; never the device code. */
-  async function start(client = 'unknown') {
+  async function start(client = 'unknown', { returning = false } = {}) {
     prune();
     const t = now();
     while (starts.length && t - starts[0] >= WINDOW_MS) starts.shift();
     for (const [k, v] of perClient) { while (v.length && t - v[0] >= WINDOW_MS) v.shift(); if (!v.length) perClient.delete(k); }
     const mine = perClient.get(client) || [];
     if (mine.length >= MAX_PER_CLIENT) { const retryAfter = wait(WINDOW_MS - (t - mine[0])); return { http: 429, retryAfter, body: { status: 'wait', retryAfter, message: `You have asked for several codes already. Wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.` } }; }
-    if (starts.length >= MAX_STARTS) { const retryAfter = wait(WINDOW_MS - (t - starts[0])); return { http: 429, retryAfter, body: { status: 'wait', retryAfter, message: `Several people are signing in at once. Wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.` } }; }
+    // A returning person (a valid session, or the binding cookie of a sign-in still open) has a budget of their own: an anonymous flood of five
+    // must not lock them out. They are still counted per client.
+    if (!returning && starts.length >= MAX_STARTS) { const retryAfter = wait(WINDOW_MS - (t - starts[0])); return { http: 429, retryAfter, body: { status: 'wait', retryAfter, message: `Several people are signing in at once. Wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.` } }; }
     if (access.isEmpty()) return { http: 409, body: { status: 'nobody', message: 'Nobody has been set up to sign in yet. The person who runs this dashboard has to add people first.' } };
-    starts.push(t); perClient.set(client, [...mine, t]);
+    if (!returning) starts.push(t);
+    perClient.set(client, [...mine, t]);
     let device;
     try { device = await startDevice({ clientId, fetch: fetchFn, endpoints }); } catch (e) {
       if (unreachable(e)) return { http: 502, body: { status: 'unreachable', message: UNREACHABLE } };
@@ -56,7 +59,10 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
   }
 
   /** One look at GitHub for this sign-in. On approval: who they are, the list, the id binding, the session; the GitHub token never leaves this function. */
-  async function poll(signinId, bind = null) {
+  /** Does this binding cookie belong to a sign-in that is still open? */
+  const hasBinding = (bind) => !!bind && [...pending.values()].some((p) => p.bindHash === sha(bind) && now() <= p.expiresAt);
+
+  async function poll(signinId, bind = null, client = null) {
     const p0 = typeof signinId === 'string' ? pending.get(signinId) : null;
     // The id alone is not enough: the browser that started this sign-in must also present its binding cookie. The answer is the same as for an id that was never issued.
     const p = p0 && bind && sha(bind) === p0.bindHash ? p0 : null;
@@ -92,10 +98,10 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
     if (!entry) { log.append('sign-in refused', `${login} (not on the list)`); return { http: 200, body: { status: 'not_listed', message: notListedMessage(operator) } }; }
     const bound = await access.bind(login, who.id);
     if (!bound.ok) { log.append('sign-in refused', `${login} (the GitHub id changed)`); return { http: 200, body: { status: 'id_changed', message: idChangedMessage(login) } }; }
-    const made = await sessions.create({ login, id: who.id, display: who.name, kind: 'github' });
-    log.append('sign-in', `${login} (github)`);
+    const made = await sessions.create({ login, id: who.id, display: who.name, kind: 'github', client });
+    log.append('sign-in', `${login} (github) from ${client || 'unknown'}`);
     return { http: 200, body: { status: 'ok' }, session: made.value, clearBind: true };
   }
 
-  return { start, poll, pendingCount: () => pending.size };
+  return { start, poll, hasBinding, pendingCount: () => pending.size };
 }

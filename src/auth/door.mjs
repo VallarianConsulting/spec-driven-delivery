@@ -11,6 +11,18 @@ import { createGithubSignin, bindCookie, clearedBind, bindValue } from './signin
 import { sessionCookie, clearedCookie } from './sessions.mjs';
 import { Links } from './link.mjs';
 
+const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+/**
+ * Who a request is, for the limits and the log. The socket's peer, unless the peer is a proxy we trust (the loopback, or an address the operator listed in
+ * SPEC_DASHBOARD_TRUSTED_PROXIES): then the LAST X-Forwarded-For entry, the one that proxy itself added. The first entry is what the client wrote, so
+ * it is never used (audit L1).
+ */
+export function clientKeyOf(req, trusted = []) {
+  const peer = (req.socket && req.socket.remoteAddress) || 'unknown';
+  if (!LOOPBACK.includes(peer) && !trusted.includes(peer)) return peer;
+  const parts = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return (parts.length ? parts[parts.length - 1] : peer).slice(0, 64);
+}
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function createDoor({ publicDir, pub, realRoot, env = process.env, config = {}, notice = () => {}, now = () => Date.now(), fetch, endpoints, tokenOnPublic = false }) {
@@ -20,6 +32,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
   const access = new AccessList(dir, { now });
   const links = new Links(dir, { now });
   const log = new AuthLog(dir, { now });
+  const trusted = String(env.SPEC_DASHBOARD_TRUSTED_PROXIES || '').split(',').map((x) => x.trim()).filter(Boolean);
   const operator = (config && config.human_name) || null;
   const signin = createGithubSignin({ access, sessions, log, config, now, fetch, endpoints, operator });
   const html = () => readFileSync(join(publicDir, 'signin.html'));
@@ -61,8 +74,9 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     if (method === 'POST' && p === '/api/signin/start') {
       if (!jsonOnly()) return { handled: true };
       await readBody(req);
-      const client = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
-      const r = await signin.start(client);
+      const client = clientKeyOf(req, trusted);
+      const returning = !!sessions.check(cookieValue(req.headers.cookie)) || signin.hasBinding(bindValue(req.headers.cookie));
+      const r = await signin.start(client, { returning });
       send(res, r.http, r.body, 'application/json; charset=utf-8', { ...(r.retryAfter ? { 'retry-after': String(r.retryAfter) } : {}), ...(r.bind ? { 'set-cookie': bindCookie(r.bind) } : {}) });
       return { handled: true };
     }
@@ -71,15 +85,16 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
       const body = await readBody(req);
       const got = await links.consume(body.code);
       if (!got) { log.append('link refused', 'not valid, used or expired'); send(res, 410, { status: 'invalid', message: 'This link has expired or was already used. Ask the person who runs this dashboard for a new one.' }); return { handled: true }; }
-      const made = await sessions.create({ login: got.name, kind: 'link' });
-      log.append('link used', got.name);
+      const client = clientKeyOf(req, trusted);
+      const made = await sessions.create({ login: got.name, kind: 'link', client });
+      log.append('link used', `${got.name} from ${client}`);
       send(res, 200, { status: 'ok' }, 'application/json; charset=utf-8', { 'set-cookie': sessionCookie(made.value) });
       return { handled: true };
     }
     if (method === 'POST' && p === '/api/signin/poll') {
       if (!jsonOnly()) return { handled: true };
       const body = await readBody(req);
-      const r = await signin.poll(body.signinId, bindValue(req.headers.cookie));
+      const r = await signin.poll(body.signinId, bindValue(req.headers.cookie), clientKeyOf(req, trusted));
       send(res, r.http, r.body, 'application/json; charset=utf-8', r.session ? { 'set-cookie': [sessionCookie(r.session), clearedBind()] } : {});
       return { handled: true };
     }

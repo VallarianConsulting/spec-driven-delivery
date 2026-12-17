@@ -67,7 +67,7 @@ describe('docs/SIGN-IN.md is the operator\'s page, and every command in it exist
   // R: FR-1276
   it('the files, the environment variables and the other pages it names exist', () => {
     for (const f of ['docs/CONNECT-GITHUB.md']) expect(existsSync(join(REPO, f)), f).toBe(true);
-    const src = ['src/dashboard/server.mjs', 'src/discover/spec-cli.mjs', 'src/config/load.mjs'].map(read).join('\n');
+    const src = ['src/dashboard/server.mjs', 'src/discover/spec-cli.mjs', 'src/config/load.mjs', 'src/auth/door.mjs'].map(read).join('\n');
     for (const v of new Set(doc.match(/SPEC_[A-Z_]+/g))) expect(src, v).toContain(v);
     const authSrc = ['access', 'sessions', 'link', 'log', 'statefile'].map((n) => read(`src/auth/${n}.mjs`)).join('\n');
     for (const f of ['access.json', 'sessions.json', 'links.json', 'auth.log']) { expect(doc, f).toContain(f); expect(authSrc, f).toContain(`'${f}'`); }

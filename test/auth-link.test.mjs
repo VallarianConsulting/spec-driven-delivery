@@ -165,7 +165,7 @@ describe('spec auth link makes the link for the operator (spec 013 FR-1268, FR-1
     const used = await useLink(a, code);
     const log = a.text('auth.log');
     expect(log).toMatch(/user=\S+ link Visitor Vi$/m);
-    expect(log).toMatch(/link used Visitor Vi$/m);
+    expect(log).toMatch(/link used Visitor Vi from 127\.0\.0\.1$/m);
     for (const s of [code, a.sessionValue(used), 'signin/link', PUB]) expect(log).not.toContain(s);
   });
 });

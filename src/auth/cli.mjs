@@ -65,7 +65,7 @@ export async function runAuth({ rest, root, env, loaded, forcedBy, byAgent, out,
     if (sub === 'sessions') {
       const list = sessions.list();
       if (!list.length) { out('No open sessions.'); return 0; }
-      for (const s of list) out(`${s.login}${s.display ? ` (${s.display})` : ''}  [${s.kind === 'link' ? 'by link' : 'github'}]  began ${when(s.createdAt)}, last used ${when(s.lastSeen)}`);
+      for (const s of list) out(`${s.login}${s.display ? ` (${s.display})` : ''}  [${s.kind === 'link' ? 'via link' : 'via GitHub'}]  from ${s.client || 'unknown'}  began ${when(s.createdAt)}, last used ${when(s.lastSeen)}`);
       return 0;
     }
     if (sub === 'status') {

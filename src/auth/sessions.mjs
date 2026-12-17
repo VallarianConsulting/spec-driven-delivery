@@ -36,10 +36,10 @@ export class Sessions {
   all() { const s = this.file.read(); return Array.isArray(s.sessions) ? s.sessions : []; }
 
   /** Make a session for a person. `kind` is 'github' or 'link'. Returns the value for the cookie (shown once, never stored) and the public record. */
-  async create({ login, id = null, display = null, kind = 'github' }) {
+  async create({ login, id = null, display = null, kind = 'github', client = null }) {
     const value = randomBytes(32).toString('base64url');
     const at = this.now();
-    const rec = { hash: hashOf(value), login: cleanName(login), id: id === null ? null : String(id), display: display ? cleanName(display) : null, kind, createdAt: at, lastSeen: at };
+    const rec = { hash: hashOf(value), login: cleanName(login), id: id === null ? null : String(id), display: display ? cleanName(display) : null, kind, client: client ? cleanName(client).slice(0, 64) : null, createdAt: at, lastSeen: at };
     await this.file.update((s) => { s.sessions = [...(Array.isArray(s.sessions) ? s.sessions : []), rec]; return s; });
     return { value, session: publicOf(rec) };
   }
@@ -83,6 +83,6 @@ export class Sessions {
   list() { return this.all().map(publicOf); }
 }
 
-const publicOf = (r) => ({ login: r.login, kind: r.kind, display: r.display, createdAt: new Date(r.createdAt).toISOString(), lastSeen: new Date(r.lastSeen).toISOString() });
+const publicOf = (r) => ({ login: r.login, kind: r.kind, display: r.display, client: r.client || null, createdAt: new Date(r.createdAt).toISOString(), lastSeen: new Date(r.lastSeen).toISOString() });
 /** The person a request acts as. A link session carries the name it was made for and is marked as made by link. */
 const personOf = (r) => ({ login: r.login, id: r.id, display: r.display, kind: r.kind, name: r.kind === 'link' ? `${r.login} (by link)` : r.login, hash: r.hash });

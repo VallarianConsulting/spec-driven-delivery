@@ -118,9 +118,13 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     if (problem) notice(`Sign-in is closed to public requests: ${problem.message}`);
     else if (door.access.isEmpty()) notice('Nobody can sign in yet: the access list is empty. Add the first person with: spec auth allow <github-login>');
   }
-  const hostsOk = (p) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub ? [pub.host] : [])];
-  let boundPort = 0;
-  const originsOk = () => [`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`, ...(pub ? [pub.origin] : [])];
+  // Audit M3: with a public origin there are TWO listeners. The public-facing one (the configured port, or the socket systemd hands over) is where a
+  // proxy points; it NEVER takes the token, whatever the Host, the peer or the headers (the operator's weaker mode aside). The token-bearing local
+  // path is served on a listener of its own, a random port on 127.0.0.1 only. With no public origin there is one listener, as there always was.
+  const hostsOk = (p, kind) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub && kind === 'public' ? [pub.host] : [])];
+  let boundPort = 0; // the public-facing listener when there is a public origin; the only one otherwise
+  let localPort = 0; // the loopback-only token listener when there is a public origin
+  const originsOk = (p, kind) => [`http://127.0.0.1:${p}`, `http://localhost:${p}`, ...(pub && kind === 'public' ? [pub.origin] : [])];
 
   const watchers = new Map(); // folder -> { w, timer }
   function ensureWatch(folder) {
@@ -424,25 +428,23 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     return true;
   }
 
-  // Audit M3: with a public origin set, the token path is for a request that really came over the loopback socket with no sign of a proxy in front of it.
-  // A request a proxy forwarded (it keeps the original Host, or adds X-Forwarded-*) goes to the door even if its Host looks local.
-  const genuineLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'forwarded', 'x-real-ip'].some((h) => req.headers[h] !== undefined);
-  const server = http.createServer((req, res) => actors.run({ person: null }, async () => {
+  const handle = (kind) => (req, res) => actors.run({ person: null }, async () => {
+    const portHere = kind === 'local' && pub ? localPort : boundPort;
     try {
       const url = new URL(req.url, 'http://x');
       const method = req.method;
       // 1. Host: blocks DNS rebinding.
-      if (!hostsOk(boundPort).includes(String(req.headers.host || '').toLowerCase())) return fail(res, 403, 'bad Host');
+      if (!hostsOk(portHere, kind).includes(String(req.headers.host || '').toLowerCase())) return fail(res, 403, 'bad Host');
       // 2. Origin: if present it must be this server; a state change must carry it.
       const origin = req.headers.origin;
-      if (origin !== undefined && !originsOk().includes(origin)) return fail(res, 403, 'bad Origin');
+      if (origin !== undefined && !originsOk(portHere, kind).includes(origin)) return fail(res, 403, 'bad Origin');
       if (method !== 'GET' && method !== 'HEAD' && origin === undefined) return fail(res, 403, 'missing Origin');
       const p = url.pathname;
 
       // Spec 013 FR-1250: the fork. A request with the public origin's Host goes to the door and never reads the token; a local request
       // goes on, below, exactly as it always did.
       let person = null;
-      if (door && (String(req.headers.host || '').toLowerCase() === pub.host || !genuineLocal(req))) {
+      if (door && kind === 'public') {
         res.isPublic = true;
         const g = await door.gate({ req, res, url, method, send, fail, readBody, serveFont });
         if (g.handled) return undefined;
@@ -466,7 +468,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       //    set it: the name carries the port and only that name is read, and a value that does not match is simply
       //    not a credential (it never shadows a valid query token). The __Host- prefix would be the stricter fix, but
       //    it requires Secure, which plain-http loopback cannot use.
-      const cookieName = `spec_token_${boundPort}`;
+      const cookieName = `spec_token_${portHere}`;
       const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
       const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
@@ -613,12 +615,16 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     } catch (e) {
       return fail(res, e.status || 500, e.status ? e.message : 'server error');
     }
-  }));
+  });
+  const server = http.createServer(handle(pub ? 'public' : 'local'));
+  const localServer = pub ? http.createServer(handle('local')) : null;
 
   // FR-735: under systemd socket activation the listening socket arrives as fd 3 (LISTEN_FDS); serve on it.
   const inherited = Number(env.LISTEN_FDS) > 0 && (env.LISTEN_PID === undefined || env.LISTEN_PID === '' || Number(env.LISTEN_PID) === process.pid);
   await new Promise((ok, bad) => { server.once('error', bad); if (inherited) server.listen({ fd: 3 }, ok); else server.listen(port, '127.0.0.1', ok); });
   boundPort = server.address().port;
+  if (localServer) { await new Promise((ok, bad) => { localServer.once('error', bad); localServer.listen(0, '127.0.0.1', ok); }); localPort = localServer.address().port; }
+  const tokenPort = localServer ? localPort : boundPort;
 
   // Live: watch the spec folder, push to every page. One timer, no polling.
   // One watcher per spec folder that has a page open (started lazily), each with its own timer.
@@ -628,7 +634,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     try { await serial(async () => { const s = loadState(dir0); const a = await advance(s, dir0); if (a !== s) saveState(dir0, a); }); } catch { /* a model problem must not stop the dashboard */ }
   }
 
-  const url = `http://127.0.0.1:${boundPort}/?t=${token}`;
+  const url = `http://127.0.0.1:${tokenPort}/?t=${token}`;
   // FR-736: idle_minutes > 0 closes the dashboard once no page is connected and no request has arrived for that long.
   const idleMs = Math.max(0, Number(config.dashboard && config.dashboard.idle_minutes) || 0) * 60000;
   let lastSeen = Date.now();
@@ -636,6 +642,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   let closed = false;
   if (idleMs > 0) {
     server.on('request', () => { lastSeen = Date.now(); });
+    if (localServer) localServer.on('request', () => { lastSeen = Date.now(); });
     idleTimer = setInterval(() => {
       if (clients.size > 0) { lastSeen = Date.now(); return; }
       if (Date.now() - lastSeen >= idleMs) { api.close().then(() => { if (onIdle) onIdle(); }); }
@@ -650,7 +657,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     sseTimer.unref?.();
   }
   const api = {
-    server, port: boundPort, token, url, dir: dir0, statusCache,
+    server, localServer, port: tokenPort, publicPort: boundPort, token, url, dir: dir0, statusCache,
     async close() {
       if (closed) return;
       closed = true;
@@ -660,6 +667,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       for (const c of clients) c.res.end();
       server.closeAllConnections?.();
       await new Promise((r) => server.close(r));
+      if (localServer) { localServer.closeAllConnections?.(); await new Promise((r) => localServer.close(r)); }
     },
   };
   return api;

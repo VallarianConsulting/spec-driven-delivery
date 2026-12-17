@@ -83,8 +83,8 @@ describe('spec auth sessions, revoke and status (spec 013 FR-1266)', () => {
     const { value } = await session('ada');
     await session('Visitor', 'link');
     const r = await auth(['sessions']);
-    expect(r.out).toMatch(/^ada \(Ada Lovelace\) {2}\[github\] {2}began \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC, last used \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/m);
-    expect(r.out).toMatch(/^Visitor {2}\[by link\]/m);
+    expect(r.out).toMatch(/^ada \(Ada Lovelace\) {2}\[via GitHub\] {2}from unknown {2}began \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC, last used \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/m);
+    expect(r.out).toMatch(/^Visitor {2}\[via link\] {2}from unknown/m);
     expect(r.all).not.toContain(value);
     expect(r.all).not.toContain(createHash('sha256').update(value).digest('hex'));
     expect((await auth(['revoke', 'nobody'])).out).toMatch(/has no open session/);

@@ -864,6 +864,7 @@ export async function main(argv, opts = {}) {
         if (argv.includes('--rotate-token')) out('Dashboard token rotated: every old link and bookmark stops working.');
         out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);
         out(`All specs: ${d.url.replace('/?t=', '/library?t=')}`);
+        if (d.publicPort !== d.port) out(`Public address (people sign in; it never takes the token): ${config().dashboard.public_origin}, served on 127.0.0.1:${d.publicPort} for your proxy to point at. The link above is a separate port that only this machine can reach.`);
         out(`Bound to 127.0.0.1 only; the token in the URL is required. Answering as ${flags.as || config().human_name || '(nobody: pass --as <name> or set human_name to answer)'}. Ctrl+C stops it.`);
         if (!pos.includes('--no-open') && !argv.includes('--no-open')) {
           const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
