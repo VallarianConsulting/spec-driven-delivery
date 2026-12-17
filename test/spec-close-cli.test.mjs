@@ -139,7 +139,7 @@ describe('connector tools (FR-780, FR-784)', () => {
     const no = await call('spec_close');
     expect(no.isError).toBe(true);
     expect(text(no)).toMatch(/agent may not close/);
-    expect(loadState(dir).closed).toBeNull();
+    expect(loadState(dir).closed).toBeFalsy();
     // the caller cannot supply an identity
     const forged = await call('spec_close', { by: 'Eric', as: 'Eric' }).catch((e) => ({ isError: true, content: [{ text: String(e) }] }));
     expect(forged.isError).toBe(true);

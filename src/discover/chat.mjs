@@ -5,6 +5,7 @@
 // version holds them and undo covers a chat turn.
 import { metered, BudgetError, nextItem } from './v2.mjs';
 import { readArch } from '../dashboard/arch.mjs';
+import { assertOpen } from './lock.mjs';
 
 const MAX_TEXT = 4000;
 const RECENT = 20;
@@ -20,6 +21,7 @@ export function recentChat(state, n = RECENT) {
 
 // Returns { state, reply, redraw, questionId, note }. Never throws for a model problem.
 export async function chatTurn(state, { text, from, who = null, model, budget, dir }) {
+  assertOpen(state, 'take a chat message');
   const said = String(text || '').trim().slice(0, MAX_TEXT);
   if (!said) throw new Error('say something: the message is empty');
   const at = new Date().toISOString();
