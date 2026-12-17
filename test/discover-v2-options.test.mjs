@@ -143,7 +143,7 @@ describe('model-generated options', () => {
   it('spec start shows the first core question with the model options and saves them in state.json', async () => {
     const root = mkdtempSync(join(tmpdir(), 'opt-'));
     const model = new FakeModel({ options: () => good });
-    const r = await cli(root, ['start', idea], model);
+    const r = await cli(root, ['start', idea, '--stakes', 'customer'], model);
     expect(r.text).toContain('Refund single line items with a reason code');
     expect(r.text).not.toContain('generic options');
     expect(r.text).toMatch(/B\) Refund single line items[\s\S]*Recommended because staff refund partial orders/);
@@ -157,7 +157,7 @@ describe('model-generated options', () => {
   // R: FR-684
   it('spec start with no model labels the generic options', async () => {
     const root = mkdtempSync(join(tmpdir(), 'opt-'));
-    const r = await cli(root, ['start', idea], null);
+    const r = await cli(root, ['start', idea, '--stakes', 'customer'], null);
     expect(r.text).toContain('(generic options: no model configured)');
     expect(r.text).toMatch(/Take it from the idea as written/);
   });

@@ -31,7 +31,7 @@ const events = () => fetched.map((b) => b.event);
 
 describe('events (FR-647)', () => {
   it('a question needing a human emits "question" with its id', async () => {
-    const r = await spec(['start', IDEA, '--mode', 'human']);
+    const r = await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     expect(r.code).toBe(0);
     const q = fetched.find((b) => b.event === 'question');
     expect(q).toBeTruthy();
@@ -39,7 +39,7 @@ describe('events (FR-647)', () => {
   });
 
   it('a refused approval emits approval-refused carrying the blockers', async () => {
-    await spec(['start', IDEA, '--mode', 'human']);
+    await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     fetched.length = 0;
     const r = await spec(['approve', '--by', 'Someone']);
     expect(r.code).toBe(1);
@@ -48,7 +48,7 @@ describe('events (FR-647)', () => {
   });
 
   it('an approval emits spec-approved', async () => {
-    await spec(['start', IDEA, '--mode', 'human']);
+    await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     const d = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);
     saveState(d, await completeSpec());
     fetched.length = 0;
@@ -59,7 +59,7 @@ describe('events (FR-647)', () => {
 
   it('with no notify config nothing is sent', async () => {
     writeFileSync(join(root, 'spec.config.json'), '{}');
-    const r = await spec(['start', IDEA, '--mode', 'human']);
+    const r = await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     expect(r.code).toBe(0);
     expect(fetched).toEqual([]);
   });
@@ -68,9 +68,9 @@ describe('events (FR-647)', () => {
 describe('failure never blocks (FR-648)', () => {
   // OFF state: a failing plug-in changes neither output nor exit code.
   it('a failing transport leaves output and exit code unchanged', async () => {
-    const good = await spec(['start', IDEA, '--mode', 'human']);
+    const good = await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     rmSync(join(root, 'specs'), { recursive: true });
-    const bad = await spec(['start', IDEA, '--mode', 'human'], badFetch);
+    const bad = await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human'], badFetch);
     expect(bad.code).toBe(good.code);
     expect(bad.text).toBe(good.text);
     expect(logged.join('\n')).toMatch(/failed/);

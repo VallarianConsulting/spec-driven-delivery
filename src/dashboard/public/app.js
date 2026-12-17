@@ -44,7 +44,15 @@
         el('span', 'color: #8B95A3', null, `specs/${v.name}`),
         el('span', `color: ${h.status === 'approved' ? '#6FD3AE' : '#E3A73B'}`, null, `● ${h.status}`),
         el('span', 'color: #8B95A3', null, `tier: ${h.tier} (floor: ${h.floor}${h.floorWhy ? `, ${h.floorWhy}` : ''})`),
-        el('span', 'color: #8B95A3', null, `mode: ${h.mode}`)),
+        el('span', 'color: #8B95A3', null, `mode: ${h.mode}`),
+        el('label', 'color: #8B95A3', { 'data-role': 'stakes' }, 'stakes: ',
+          (() => {
+            const sel = el('select', `background: #0B0E12; color: #E6EAF0; border: 1px solid #262D37; font-family: ${MONO}; font-size: 13px`, { 'aria-label': 'what is at stake', 'data-role': 'stakes-select' },
+              ...(h.stakes ? [] : [el('option', '', { value: '' }, 'not answered yet')]),
+              ...h.stakesChoices.map((c) => { const o = el('option', '', { value: c.key }, c.label); if (c.key === h.stakes) o.selected = true; return o; }));
+            sel.addEventListener('change', () => { if (sel.value) act('/api/stakes', { level: sel.value }); });
+            return sel;
+          })())),
       el('div', 'display: flex; flex-wrap: wrap; align-items: center; gap: 16px; color: #8B95A3', null,
         el('span', '', null, `${h.answered}/${h.total} answered`),
         el('span', '', null, `stack rounds: ${h.stackRounds}`),
@@ -160,6 +168,12 @@
         el('div', `font-family: ${MONO}; font-size: 12px; color: #6FD3AE; letter-spacing: 0.04em`, { 'data-done': true }, 'ALL REQUIRED QUESTIONS ANSWERED'),
         el('h1', 'margin: 0; font-size: 19px; line-height: 1.35; font-weight: 600', null, v.blockers.length ? 'Still blocking approval' : 'Nothing blocks approval'),
         ...v.blockers.map((b) => el('div', `font-family: ${MONO}; font-size: 12px; line-height: 1.5; color: #E3A73B`, null, `- ${b}`)),
+        ...(v.cuts || []).filter((c) => !c.decision).map((c) => {
+          const row = el('div', `font-family: ${MONO}; font-size: 12px; line-height: 1.5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center`, { 'data-cut': c.id },
+            el('span', 'color: #E6EAF0', null, `Cut? ${c.what} (${c.why})`));
+          for (const d of ['accept', 'reject']) { const b = el('button', `font-family: ${MONO}; font-size: 12px`, { 'data-cut-action': d }, d); b.addEventListener('click', () => act('/api/cut', { id: c.id, decision: d })); row.append(b); }
+          return row;
+        }),
         el('div', `font-family: ${MONO}; font-size: 12px; color: #8B95A3`, null, v.blockers.length ? '' : 'Approval is a human act: spec approve --by "<name>"'));
     }
     if (ui.error) sec.append(el('div', `font-family: ${MONO}; font-size: 12px; color: #E3A73B`, { role: 'alert', 'data-error': true }, ui.error));

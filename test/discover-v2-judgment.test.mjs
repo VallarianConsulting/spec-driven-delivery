@@ -79,7 +79,7 @@ describe('judgment-answer in agent mode (FR-698)', () => {
     const root = mkdtempSync(join(tmpdir(), 'jc-'));
     const out = [];
     const model = new FakeModel({ options: () => opts, 'judgment-answer': (i) => (i.question.id === 'fullScope' ? { choice: 'A', rationale: 'whole thing' } : { answerable: false }) });
-    await main(['--root', root, 'start', idea, '--mode', 'agent'], { cwd: root, env: {}, model, out: (x) => out.push(x), err: (x) => out.push(x) });
+    await main(['--root', root, 'start', idea, '--mode', 'agent', '--stakes', 'customer'], { cwd: root, env: {}, model, out: (x) => out.push(x), err: (x) => out.push(x) });
     expect(out.join('\n')).toMatch(/\[agent\] fullScope answered by agent \(judgment\), because: whole thing/);
   });
 });

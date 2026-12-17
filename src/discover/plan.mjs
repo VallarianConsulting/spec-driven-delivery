@@ -102,7 +102,7 @@ export function normalizePlan(plan) {
     assumptions: plan.assumptions.filter(text),
     totalMonthlyUsd: totalCost(components),
     buildOrder: [...plan.buildOrder],
-    tasks: plan.tasks.map((t) => ({ id: t.id, title: t.title, fr: [...t.fr], component: t.component || null, test: t.test })),
+    tasks: plan.tasks.map((t) => ({ id: t.id, title: t.title, fr: [...t.fr], component: t.component || null, test: t.test, ...(typeof t.summary === 'string' && t.summary.trim() ? { summary: t.summary.trim() } : {}) })),
   };
 }
 

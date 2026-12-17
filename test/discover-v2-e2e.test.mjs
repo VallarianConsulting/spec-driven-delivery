@@ -26,7 +26,7 @@ describe('scripted end to end run with real-shaped replies (FR-635)', () => {
       return code;
     };
     // 1. start, then answer every required question through the CLI.
-    await spec(['start', IDEA, '--mode', 'human']);
+    await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     const answers = [
       ['fullScope', 'D: Staff refund whole or partial orders from the shop admin; the customer is emailed a receipt; finance gets a report; every refund is audited and reconciled against the payment provider.'],
       ['v1slice', 'D: Whole-order refunds through the payment provider with an audit row and the receipt email; partial refunds and reports are the rest of the final form.'],

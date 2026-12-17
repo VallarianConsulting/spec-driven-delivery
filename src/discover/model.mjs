@@ -45,12 +45,13 @@ SYSTEM.plan = [
   '"connections":[{"from":"component id","to":"component id","label":"what flows"}],',
   '"assumptions":["each cost assumption, stated: volumes, plan tiers, price date"],',
   '"buildOrder":["every component id exactly once, in the order to build them"],',
-  '"tasks":[{"id":"T-001","title":"...","fr":["FR-001"],"component":"component id","test":"the test this task must carry, concrete and runnable"}]}',
+  '"tasks":[{"id":"T-001","title":"...","fr":["FR-001"],"component":"component id","summary":"ONE plain sentence in the form \\"When X, the system does Y, so that Z.\\" saying what this task does and why","test":"the test this task must carry, concrete and runnable"}]}',
   'Rules: every component has a tool, a reason, at least one alternative and a numeric monthlyCostUsd (0 if free) with its costBasis. Costs are monthly running cost in USD; do not add a total, the engine computes it. State the assumptions behind the costs. Connections only name component ids you defined; a plan of several components must say how they connect. buildOrder lists every component id once. Cover every requirement: every FR id in the input appears in at least one task, a task names only FR ids from the input, and every task carries a test. Prefer adopting an existing tool over building one, and say so in the reason.',
 ].join('\n');
 
 SYSTEM['stack-challenge'] = [
   'You are a hostile reviewer antagonizing ONE component of a planned stack. The input holds the idea, the round number, the component, the five questions and the rest of the plan.',
+  'The input holds "stakes" and "stakesRules": stay inside them. Never propose anything an operator could not undo (undeletable or Object Lock data, irreversible key rotations, deny-all firewalls on a shared machine); for an internal tool, no mutual TLS or signed manifests. Put the plain reason in each answer: one line a non-engineer can read.',
   'Answer all five questions, keyed "security", "price", "lockin", "down", "final-form": new security holes? cost if the price triples? lock-in and the exit? what breaks if it is down? does it unlock a more ambitious final form?',
   'Reply with ONE JSON object and nothing else: {"answers":[{"q":"security","answer":"a specific answer, not a platitude","decision":"accept"}, ... one entry per question, five in all]}.',
   'Each answer carries exactly one decision, one of "accept", "change", "add-question", "grow-final-form":',
@@ -95,15 +96,30 @@ SYSTEM['next-question'] = [
 
 SYSTEM['review-suggest'] = [
   'You are the spec model. The input holds the idea, the written spec, the architecture graph, the review kinds on the menu (with what each asks), and the kinds already run.',
-  'Suggest only the reviews THIS project needs now, each with a one-line reason pointing at a piece of the graph or a fact in the spec. Suggest none rather than padding. Never suggest a kind already run.',
+  'The input holds "stakes": an internal tool needs far fewer reviews than one holding money, health or personal data. Suggest only the reviews THIS project needs now, each with a one-line reason pointing at a piece of the graph or a fact in the spec. Suggest none rather than padding. Never suggest a kind already run.',
   'Reply with ONE JSON object and nothing else: {"suggestions":[{"kind":"security","reason":"..."}]} using only the kind names given.',
 ].join('\n');
 
 SYSTEM.review = [
   'You are the spec model running ONE review of the architecture graph. The input holds the idea, the written spec, the graph, and the review kind with the question it asks.',
-  'Look at every piece once for this kind. For a piece that is fine, say why in one line. For a real gap, write ONE plain question the person must answer.',
+  'The input holds "stakes" and "stakesRules": what is at stake sets how hard you may push, and you must stay inside it. Never propose anything an operator could not undo (undeletable or Object Lock backups, irreversible key rotations, deny-all firewalls on a shared machine) and, for an internal tool, no mutual TLS or signed manifests; the engine refuses those anyway. Look at every piece once for this kind. For a piece that is fine, say why in one line. For a real gap, write ONE plain question the person must answer.',
   'Ask at most 3 questions in total, the most serious first; the engine keeps only the first 3. Group pieces that share a gap into ONE question, not once per piece. For the outage kind, ask about the dependency or outage policy ONCE as a whole, not once per graph box. The input holds "answers" (and "asked"): never ask anything already answered or settled there.',
-  'Reply with ONE JSON object and nothing else: {"findings":[{"piece":"component id","decision":"accept","answer":"one line"},{"piece":"id","decision":"add-question","answer":"the gap in one line","question":"..."}]}. decision is accept, add-question, change (a better tool: put it in the question) or grow (a bigger final form: ask about it in the question). At most 20 findings; no padding.',
+  'Reply with ONE JSON object and nothing else: {"findings":[{"piece":"component id","decision":"accept","answer":"one line"},{"piece":"id","decision":"add-question","answer":"the gap in one line","question":"...","reason":"one plain line a non-engineer can read: why this matters"}]}. decision is accept, add-question, change (a better tool: put it in the question) or grow (a bigger final form: ask about it in the question). At most 20 findings; no padding.',
+].join('\n');
+
+// Spec 007 B4: plain language.
+SYSTEM['requirement-sentence'] = [
+  'You rewrite requirements as plain sentences. The input holds the idea, the answers and the requirements to write (id, source field, the person\'s answer).',
+  'For each requirement write ONE sentence in exactly this form: "When X, the system does Y, so that Z." X is what happens or what the person does, Y is what the system does, Z is why it matters to a person. Use everyday words.',
+  'Never copy the idea or an answer: do not reuse 12 or more words in a row from the idea; rewrite in your own words and keep it short.',
+  'Reply with ONE JSON object and nothing else: {"requirements":[{"id":"FR-001","sentence":"When ..., the system ..., so that ..."}]}. If the input has "again", those ids were refused: fix exactly what it says.',
+].join('\n');
+
+SYSTEM.proportionality = [
+  'You are a plain-spoken reviewer asking one question: is any of this out of proportion for what is at stake? The input holds the idea, the answers, the graph, the stakes level and what that level asks for.',
+  'Offer cuts: things in the spec or graph that cost more than they protect at this level (for example heavy security for a small internal tool, a second database where a file would do). Offer none if nothing is out of proportion; never pad. At most 6.',
+  'Never offer a cut that removes something the stakes rules require, and never offer anything that would lock an operator out.',
+  'Reply with ONE JSON object and nothing else: {"cuts":[{"what":"what to cut, in one plain sentence","why":"why it is too much here, in one plain sentence"}]}.',
 ].join('\n');
 
 // Concrete options for one scoping question (FR-682). The engine validates the reply (FR-683).
@@ -122,7 +138,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, 'requirement-sentence': 3000, proportionality: 4000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { safeWrite } from './safe-write.mjs';
 import { reportDir } from './report.mjs';
 import { deriveRequirements } from './engine.mjs';
+import { squash, isSentence } from './plain.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 
@@ -19,18 +20,24 @@ export function buildTickets(state, dir) {
   for (const c of plan.connections || []) (calls[c.from] = calls[c.from] || []).push(c.to);
   const cards = state.cards?.byId || {};
   const binds = state.bindings || {};
-  const title = String(state.idea || 'Build').split('\n')[0].slice(0, 120);
+  const title = squash(String(state.idea || 'Build').split('\n')[0].slice(0, 120), state.idea);
   const epic = {
     id: 'EPIC', title,
     body: [`Final form: ${state.answers?.fullScope || '(not recorded)'}`, `v1 slice: ${state.answers?.v1slice || '(not recorded)'}`,
       `Definition of working: ${state.answers?.definitionOfWorking || state.answers?.['f-done'] || '(not recorded)'}`,
-      'The full brief is report/build-prompt.md. Build the child tickets in order; a ticket is done when its test is shown running, not when it compiles.'].join('\n\n'),
+      'The full brief is report/build-prompt.md. Build the child tickets in order; a ticket is done when its test is shown running, not when it compiles.'].map((x) => squash(x, state.idea)).join('\n\n'),
   };
   const tickets = plan.tasks.map((t, i) => {
     const comp = comps[t.component];
     const card = cards[t.component];
     const builds = plan.tasks.slice(0, i).filter((p) => (calls[t.component] || []).includes(p.component)).map((p) => p.id);
     const L = [];
+    // Spec 007 B4: every ticket opens with one plain sentence saying what it does and why.
+    const firstFr = (t.fr || []).map((f) => frs[f]).find((x) => isSentence(x));
+    const why = (firstFr && /so that (.+?)\.?$/i.exec(firstFr)?.[1]) || (card && card.does && String(card.does).replace(/\.$/, '').toLowerCase()) || 'the spec is met';
+    const title0 = String(t.title || t.id).replace(/\.$/, '');
+    const open = isSentence(t.summary) ? t.summary.trim() : `What and why: ${title0}${comp ? ` (in the ${comp.name || t.component} piece)` : ''}, so that ${why}.`;
+    L.push(open, '');
     if (comp) L.push(`Box: ${comp.name || t.component}${comp.tool ? ` (${comp.tool})` : ''}`);
     if (card) L.push(`Does: ${card.does}`, card.inputs.length ? `In: ${card.inputs.join('; ')}` : '', card.outputs.length ? `Out: ${card.outputs.join('; ')}` : '');
     if (binds[t.component]) L.push(`Runs on (this setup): ${binds[t.component]}`);
@@ -38,7 +45,7 @@ export function buildTickets(state, dir) {
     if (reqs.length) L.push('', 'Requirements:', ...reqs);
     L.push('', `Done when (prove it, red first): ${t.test || '(no test recorded: ask before starting)'}`);
     if (builds.length) L.push('', `Builds on: ${builds.join(', ')}`);
-    return { id: t.id, title: String(t.title || t.id).slice(0, 200), component: t.component || null, dependsOn: builds, body: L.filter((x) => x !== null).join('\n').replace(/\n{3,}/g, '\n\n') };
+    return { id: t.id, title: squash(String(t.title || t.id), state.idea).slice(0, 200), component: t.component || null, dependsOn: builds, body: squash(L.filter((x) => x !== null).join('\n').replace(/\n{3,}/g, '\n\n'), state.idea) };
   });
   return { epic, tickets };
 }

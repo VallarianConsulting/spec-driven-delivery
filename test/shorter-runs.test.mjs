@@ -94,7 +94,7 @@ describe('reviews ask fewer, sharper questions (FR-746, FR-747)', () => {
     await spec(['review', 'security'], m);
     const st = read('state.json');
     const rv = st.pendingFollowUps.filter((f) => f.id.startsWith('rv-q'));
-    expect(rv.map((f) => f.prompt.replace(/^\[.*?\] /, ''))).toEqual(['Question number 0?', 'Question number 1?', 'Question number 2?']);
+    expect(rv.map((f) => f.prompt.replace(/^\[.*?\] /, '').replace(/ \(Why we ask: .*\)$/, ''))).toEqual(['Question number 0?', 'Question number 1?', 'Question number 2?']);
     const ev = st.log.find((e) => e.ev === 'review-questions-dropped');
     expect(ev.kind).toBe('security');
     expect(ev.dropped).toHaveLength(3);

@@ -1,0 +1,1 @@
+An automated demo builder for content: give it one of our products or automations (a web app URL, or an automation with its inputs), and it drives the product itself, records the real screen, writes the script, voices it, cuts it with music and a branded end card, and delivers a finished demo video ready to post

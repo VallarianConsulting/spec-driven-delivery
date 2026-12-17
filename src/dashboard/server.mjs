@@ -22,7 +22,10 @@ import { buildView } from './view.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
 import { chatTurn } from '../discover/chat.mjs';
 import { aiNextQuestion, applyCoverage } from '../discover/ai-question.mjs';
-import { suggestReviews, runReview, reviewKind } from '../discover/reviews.mjs';
+import { suggestReviews, runReview, reviewKind, rerunReviews } from '../discover/reviews.mjs';
+import { STAKES } from '../discover/stakes.mjs';
+import { decideCut } from '../discover/plain.mjs';
+import { prepareForApproval } from '../discover/prepare.mjs';
 import { draftPlan } from '../discover/plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -114,6 +117,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       after = { ...after, skipped: (after.skipped || []).filter((x) => x !== qid) };
       after = applyCoverage(after, qid, { by: 'human' }); // FR-724
       after = await advance(after);
+      if (model && (after.reviews?.rerun || []).length) after = (await rerunReviews(after, { model, budget: budgetOf(config), dir, by: human })).state; // spec 007 B3
       const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
       archNote = drafted.note;
       saveState(dir, drafted.state);
@@ -149,10 +153,35 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     });
   }
 
+  // Spec 007 B3: change the stakes level (header). Same path as answering the first question, so the review rounds re-run.
+  async function postStakes({ level }) {
+    return serial(async () => {
+      if (!STAKES.includes(level)) throw Object.assign(new Error(`stakes must be one of ${STAKES.join(', ')}`), { status: 400 });
+      let st = loadState(dir);
+      st = applyAnswer(st.askStakes || 'f-stakes' in st.answers ? st : { ...st, askStakes: true }, 'f-stakes', { internal: 'A', customer: 'B', sensitive: 'C' }[level], { by: 'human' });
+      st = { ...st, log: [...st.log, { ev: 'dashboard-stakes', by: 'human', name: human, level }] };
+      if (model && (st.reviews?.rerun || []).length) st = (await rerunReviews(st, { model, budget: budgetOf(config), dir, by: human })).state;
+      saveState(dir, st);
+      recordVersion(dir, { by: human, trigger: `stakes ${level}` });
+      return view();
+    });
+  }
+
+  // Spec 007 B4: accept or reject one cut the proportionality pass offered.
+  async function postCut({ id, decision }) {
+    return serial(async () => {
+      let st;
+      try { st = decideCut(loadState(dir), id, decision, human); } catch (e) { throw Object.assign(e, { status: 400 }); }
+      saveState(dir, st);
+      return view();
+    });
+  }
+
   // FR-729: the Done button, pressed by the named person: final suggestions, approve, draft the plan.
   async function postDone() {
     return serial(async () => {
       if (model) { try { saveState(dir, (await suggestReviews(loadState(dir), { model, budget: budgetOf(config), dir, force: true })).state); } catch { /* suggestions never block */ } }
+      if (model) { try { const pr = await prepareForApproval(loadState(dir), { model, budget: budgetOf(config), dir }); saveState(dir, pr.state); } catch { /* the pass never blocks */ } }
       const st = loadState(dir);
       const r = approve(st, human);
       if (!r.approved) {
@@ -283,6 +312,14 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         if (p === '/api/done') return send(res, 200, await postDone());
         if (typeof body.kind !== 'string') return fail(res, 400, 'kind is required');
         return send(res, 200, await postReview(body));
+      }
+      if (method === 'POST' && (p === '/api/stakes' || p === '/api/cut')) {
+        if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+        if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
+        const body = await readBody(req);
+        if (p === '/api/stakes') return send(res, 200, await postStakes(body));
+        if (typeof body.id !== 'string') return fail(res, 400, 'id is required');
+        return send(res, 200, await postCut(body));
       }
       if (method === 'POST' && p === '/api/chat') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');

@@ -19,6 +19,8 @@ import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { parseAnswer } from './answer-format.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
+import { STAKES_QUESTION, STAKES_LABEL, stakesFromAnswer, setStakes, stakesOf } from './stakes.mjs';
+import { cutBlockers, cutsSection } from './plain.mjs';
 
 // ---------------------------------------------------------------------------
 // B2 — the nine forced questions. `owner` decides who may answer in `evidence`
@@ -241,7 +243,7 @@ export function probeQuestions(state) {
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
-export function startSpec({ idea, answerMode = 'human', packText = null, paths = null, repoContext = null, contextText = null } = {}) {
+export function startSpec({ idea, answerMode = 'human', packText = null, paths = null, repoContext = null, contextText = null, askStakes = false } = {}) {
   if (!idea || !String(idea).trim()) throw new Error('startSpec needs an idea');
   const base = createInterview({ type: 'build', idea, packText, paths, repoContext, contextText, requestText: idea });
   return {
@@ -257,6 +259,7 @@ export function startSpec({ idea, answerMode = 'human', packText = null, paths =
     ambition: null,
     compare: null,
     thinAllow: {},
+    askStakes,         // spec 007 B3: "What is at stake?" is the first question (the CLI and dashboard always set it)
   };
 }
 
@@ -271,6 +274,7 @@ export function v2Questions(state) {
   const packQs = set.filter((q) => q.group === 'pack');
   const optionalCore = QUESTION_BANK.filter((q) => !REQUIRED_CORE.includes(q.id));
   const ordered = [
+    ...(state.askStakes || 'f-stakes' in state.answers ? [{ ...STAKES_QUESTION }] : []), // spec 007 B3: the first question of every spec started by the CLI or dashboard
     req('fullScope'), { ...V1SLICE },
     req('goal'), req('behavior'), req('who'),
     ...forced, ...packQs, ...optionalCore.map((q) => ({ ...q, required: false })),
@@ -500,6 +504,10 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
       next = { ...next, pendingFollowUps: [...next.pendingFollowUps, { id: o.opens.id, prompt: o.opens.prompt }], followUpMeta: { ...next.followUpMeta, [o.opens.id]: qid } };
     }
   }
+  if (qid === 'f-stakes') { // spec 007 B3: the answer sets the dial; a change re-opens the review rounds
+    const lvl = stakesFromAnswer(parsed.text, parsed.keys);
+    if (lvl) next = setStakes(next, lvl, by);
+  }
   return next.optionsFailed ? { ...next, optionsFailed: {} } : next; // a new answer lets a failed options call be retried (FR-696)
 }
 
@@ -676,6 +684,7 @@ export function renderV2(state) {
     L.push('', '## Reopened by an overrule');
     for (const r of state.reopened) L.push(`- ${r.qid} (because ${r.because} changed)`);
   }
+  if (stakesOf(state)) L.push('', '## What is at stake', `- ${STAKES_LABEL[stakesOf(state)]}`);
   const f = estimateFloor(state);
   L.push('', '## Size', `- floor: ${f.tier} (${f.reasons.join('; ') || 'nothing raises it'}); chosen: ${effectiveTier(state)}${state.tierReason ? `; reason for going below: ${state.tierReason}` : ''}`);
   const stepSection = (title, rec, line) => {
@@ -691,7 +700,7 @@ export function renderV2(state) {
   if (thin.length) L.push('', '## Thin-word allowances', ...thin.map(([, v]) => `- "${v.term}" in ${v.qid}: ${v.reason} (follow-up ${v.ticket})`));
   const open = qs.filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));
   L.push('', '## Open questions', open.length ? open.map((q) => `- ${q.id}: ${q.prompt}`).join('\n') : '- None: every required question is answered.');
-  return L.join('\n') + (tail ? '\n' + tail : '');
+  return L.join('\n') + (tail ? '\n' + tail : '') + '\n\n' + cutsSection(state);
 }
 
 // ---------------------------------------------------------------------------
@@ -948,6 +957,8 @@ export function approvalBlockers(state) {
     // presses Done ratifies them (approve() records it), so they are not blockers there.
     if (m?.by === 'agent' && q.owner === 'human' && state.answerMode !== 'agent' && state.answerMode !== 'lead') blockers.push(`${q.id} is a human-owned question answered by an agent: a human must answer it`);
   }
+  if ('f-stakes' in state.answers && !stakesOf(state)) blockers.push('the stakes answer is unclear: say internal, customer-facing, or money/health/personal data');
+  blockers.push(...cutBlockers(state));
   blockers.push(...stepBlockers(state));
   if (state.stack?.blocker) blockers.push(`stack challenge: ${state.stack.blocker.message}`);
   for (const f of thinFindings(state)) blockers.push(`thin word "${f.term}" in ${f.where.join(', ')} needs a written reason and a follow-up ticket`);

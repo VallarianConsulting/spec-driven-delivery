@@ -33,7 +33,7 @@ describe('the AI writes its own next question (FR-723..725)', () => {
   // R: FR-723
   it('after start, the next question is the one the AI wrote, with its own options and recommended pick', async () => {
     const m = mk();
-    const r = await spec(['start', IDEA], m);
+    const r = await spec(['start', IDEA, '--stakes', 'customer'], m);
     expect(r.text).toMatch(/I assumed Stripe takes the deposit/);
     expect(r.text).toMatch(/Use Square/);
     expect(r.text).toMatch(/Recommended because the idea says customers pay a deposit/);
@@ -48,7 +48,7 @@ describe('the AI writes its own next question (FR-723..725)', () => {
   // R: FR-724
   it('answering an AI question that covers a checklist item ticks that item off, saying which question covered it', async () => {
     const m = mk();
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const qid = read('state.json').pendingFollowUps.find((f) => f.id.startsWith('ai-q')).id;
     await spec(['answer', qid, 'B'], m);
     const st = read('state.json');
@@ -62,7 +62,7 @@ describe('the AI writes its own next question (FR-723..725)', () => {
   // R: FR-725
   it('a reply naming a checklist id that is not open is not allowed to tick anything', async () => {
     const m = mk(() => ({ ...AIQ, covers: ['not-a-question', 'fullScope'] }));
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const qid = read('state.json').pendingFollowUps.find((f) => f.id.startsWith('ai-q')).id;
     await spec(['answer', 'fullScope', 'A'], m); // fullScope answered by hand first
     const before = read('state.json').answers.fullScope;
@@ -75,7 +75,7 @@ describe('the AI writes its own next question (FR-723..725)', () => {
   // R: FR-725
   it('a malformed AI question is dropped and the checklist question is shown instead', async () => {
     const m = mk(() => ({ question: '', options: [] }));
-    const r = await spec(['start', IDEA], m);
+    const r = await spec(['start', IDEA, '--stakes', 'customer'], m);
     expect(r.text).toMatch(/\[fullScope\]/);
     expect(read('state.json').pendingFollowUps.some((f) => f.id.startsWith('ai-q'))).toBe(false);
   });
@@ -83,7 +83,7 @@ describe('the AI writes its own next question (FR-723..725)', () => {
   // R: FR-723
   it('only one AI question waits at a time', async () => {
     const m = mk();
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['chat', 'hello'], m);
     expect(read('state.json').pendingFollowUps.filter((f) => f.id.startsWith('ai-q')).length).toBe(1);
   });

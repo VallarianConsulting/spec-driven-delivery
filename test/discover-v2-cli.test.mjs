@@ -32,7 +32,7 @@ const specMd = () => readFileSync(join(specDir(), 'spec.md'), 'utf8');
 describe('spec CLI (FR-614)', () => {
   // R: FR-614
   it('start creates specs/NNN-slug with state, live spec and log, and shows the first question in the new format', async () => {
-    const r = await spec(['start', IDEA, '--mode', 'human']);
+    const r = await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     expect(r.code).toBe(0);
     expect(readdirSync(join(root, 'specs'))[0]).toMatch(/^001-add-a-refund-button/);
     expect(readdirSync(specDir()).sort()).toEqual(['question-log.md', 'spec.md', 'state.json', 'versions']);
@@ -43,7 +43,7 @@ describe('spec CLI (FR-614)', () => {
 
   // R: FR-614
   it('answer records, next advances, status reports blockers', async () => {
-    await spec(['start', IDEA, '--mode', 'human']);
+    await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     let r = await spec(['answer', 'fullScope', 'C']);
     expect(r.code).toBe(0);
     r = await spec(['next']);
@@ -56,7 +56,7 @@ describe('spec CLI (FR-614)', () => {
 
   // R: FR-614
   it('a bad answer or unknown question exits 1 with the reason', async () => {
-    await spec(['start', IDEA, '--mode', 'human']);
+    await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     expect((await spec(['answer', 'nope', 'A'])).code).toBe(1);
     const r = await spec(['answer', 'fullScope', ' ']);
     expect(r.code).toBe(1);
@@ -65,7 +65,7 @@ describe('spec CLI (FR-614)', () => {
 
   // R: FR-614
   it('approve refuses with every blocker and exit 1; a bad mode or missing verb is a usage error', async () => {
-    await spec(['start', IDEA, '--mode', 'human']);
+    await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     const r = await spec(['approve', '--by', 'Eric']);
     expect(r.code).toBe(1);
     expect(r.text).toMatch(/Approval refused/);
@@ -76,7 +76,7 @@ describe('spec CLI (FR-614)', () => {
 
   // R: FR-614
   it('with no model configured, evidence answering and the ambition pass are skipped LOUDLY and the gate stays closed', async () => {
-    await spec(['start', IDEA, '--mode', 'evidence'], {});
+    await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'evidence'], {});
     for (const [id, v] of [['fullScope', 'C'], ['v1slice', 'A'], ['goal', 'A'], ['behavior', 'D: When a staff member presses Refund, the system refunds the order.'], ['who', 'A'], ['f-done', 'A']]) {
       await spec(['answer', id, v], {});
     }
@@ -105,7 +105,7 @@ describe('end to end: a scripted run of the whole engine (spec 006 proof of done
   // R: FR-613
   it('start, evidence answers with citations, a custom combination, an overrule that reopens, the thin gate, the floor and depth refusals, then approval', async () => {
     // 1. start in evidence mode: the first question is the final form, in the new format
-    let r = await spec(['start', IDEA, '--mode', 'evidence']);
+    let r = await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'evidence']);
     expect(r.text).toMatch(/\[fullScope\]/);
     expect(r.text).toMatch(/Recommended because/);
 
@@ -195,7 +195,7 @@ describe('end to end: a scripted run of the whole engine (spec 006 proof of done
     const other = join(root, 'other');
     lines.push('--- a second, tiny spec: the depth floor ---');
     const small = async (args) => { lines.push(`$ spec ${args.join(' ')}`); const o = []; const code = await main(['--root', other, ...args], { cwd: other, env: { SPEC_FAKE_MODEL: fake }, out: (s) => { o.push(s); lines.push(s); }, err: (s) => { o.push(s); lines.push(s); } }); return { code, text: o.join('\n') }; };
-    await small(['start', IDEA, '--mode', 'human']);
+    await small(['start', IDEA, '--stakes', 'customer', '--mode', 'human']);
     await small(['answer', 'goal', 'D: staff can refund orders']);
     r = await small(['approve', '--by', 'Eric Newbury']);
     expect(r.text).toMatch(/spec body is \d+ words; tier full needs at least 250/);
