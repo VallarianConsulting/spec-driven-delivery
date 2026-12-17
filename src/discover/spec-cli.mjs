@@ -73,7 +73,7 @@ const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discard-edits
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
 // `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
 // so the flag is parsed rather than smuggled.
-const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link'];
+const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link', 'yes', 'dry-run', 'discard-edits', 'connections'];
 const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
 
 function parse(argv) {
@@ -306,6 +306,14 @@ export async function main(argv, opts = {}) {
         const bad = results.filter((r) => !r.ok).length;
         out(bad ? `${bad} problem${bad === 1 ? '' : 's'} found. Doctor changed nothing.` : 'Everything checked is in order. Doctor changed nothing.');
         return bad ? 2 : 0;
+      }
+
+      case 'uninstall': {
+        // Spec 012 FR-1214..FR-1218: it deletes files, so a person at a terminal runs it, never an agent through the connector.
+        if (forcedBy) { err('spec uninstall: removing the install is done by a person at a terminal, not through the connector'); return 1; }
+        const { uninstall } = await import('../../kit/uninstall.mjs');
+        const ask = opts.ask || (process.stdin.isTTY ? async (q) => { const { createInterface } = await import('node:readline/promises'); const rl = createInterface({ input: process.stdin, output: process.stdout }); try { return await rl.question(q); } finally { rl.close(); } } : null);
+        return uninstall({ cwd: root, yes: !!flags.yes, dryRun: !!flags['dry-run'], discardEdits: !!flags['discard-edits'], ask, exec: checkExec, out, err });
       }
 
       case 'config': {
