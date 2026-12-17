@@ -49,6 +49,8 @@ import { writeGenerated } from '../config/generate.mjs';
 import { ConnectionStore } from '../connectors/store.mjs';
 import { connectionStatuses, statusText } from '../connectors/status.mjs';
 import { connectLinear } from '../connectors/linear-oauth.mjs';
+import { connectionClient } from '../connectors/linear.mjs';
+import { pickLinearTarget } from '../connectors/pick.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -237,8 +239,18 @@ export async function main(argv, opts = {}) {
           try {
             const r = await connectLinear({ store, config: config(), env, fetch: co.fetch, endpoints: co.endpoints, port: co.port, ttlMs: co.ttlMs, openUrl, say: out });
             out(`Connected to Linear workspace "${r.workspace.name}" as ${r.user.name}. Granted: ${r.scopes.join(', ')}.`);
-            return 0;
           } catch (e) { err(`spec connect linear: ${e.message}`); return e.exit || 1; }
+          if (!(co.ask || process.stdin.isTTY)) { out('Run `spec connect pick` in a terminal to choose the team, project and epic.'); return 0; }
+        }
+        if (sub === 'linear' || sub === 'pick') {
+          // FR-933: the pickers, then one validated edit of spec.config.json.
+          const co = opts.connect || {};
+          let rl = null;
+          const ask = co.ask || (async (q) => { const { createInterface } = await import('node:readline/promises'); rl = rl || createInterface({ input: process.stdin, output: process.stdout }); return rl.question(q); });
+          try {
+            await pickLinearTarget({ client: connectionClient(store, { fetch: co.fetch, endpoints: co.endpoints }), ask, out, root, env });
+            return 0;
+          } catch (e) { err(`spec connect ${sub}: ${e.message}`); return e.exit || 1; } finally { rl && rl.close(); }
         }
         err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
         return 2;
