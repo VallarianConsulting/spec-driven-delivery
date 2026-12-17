@@ -123,7 +123,7 @@ Folders inside the repo whose files an agent may cite as evidence.
 
 ### `evidence_repos`
 
-GitHub repos an agent may cite as evidence, as owner/name or owner/name@ref (read only, needs the GitHub connection).
+GitHub repos an agent may cite as evidence, as owner/name, or owner/name@ref to allow only that ref (read only, needs the GitHub connection).
 
 - Type: array
 - Default: `[]`

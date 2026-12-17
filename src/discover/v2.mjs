@@ -6,6 +6,7 @@
 // and floor, B5 five expansion steps, B8 approval. Pure: no I/O (store.mjs and
 // the CLI do the I/O; model.mjs is the only door to a language model).
 import { rolePricing } from '../config/roles.mjs';
+import { isRemoteCitation } from '../connectors/github.mjs';
 import {
   createInterview,
   answer as engineAnswer,
@@ -459,6 +460,8 @@ function localPathExists(p, { root = process.cwd(), evidenceRoots = [] } = {}) {
 export function isCitation(e, opts = {}) {
   return String(e ?? '').split(/\s+/).map((t) => t.replace(/^[("'`]+|[)"'`,;]+$/g, '').replace(/\.+$/, '')).some((t) => {
     if (!t) return false;
+    // Spec 009 FR-953: owner/name@ref:path[:line] counts only when the GitHub check (async, done by the caller) verified it.
+    if (isRemoteCitation(t)) return !!(opts.remote && opts.remote.has(t));
     if (CITE.slice(0, 4).some((re) => re.test(t))) return true;
     const abs = /^\/[\w./@+-]*[\w]$/.test(t.replace(SUFFIX, '')) && !t.startsWith('//');
     if (!abs && !CITE[4].test(t) && !CITE[5].test(t)) return false;
@@ -466,7 +469,7 @@ export function isCitation(e, opts = {}) {
   });
 }
 
-export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null, extend = false } = {}) {
+export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null, extend = false, remote = null } = {}) {
   assertOpen(state, 'take an answer');
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
@@ -475,7 +478,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
     const judged = state.answerMode === 'agent' || state.answerMode === 'lead';
     if (!judged && q.owner === 'human') throw new OwnershipError(qid, state);
     // FR-698: in agent (and lead) mode a judgment answer carries its rationale instead of evidence
-    if (!(judged && typeof rationale === 'string' && rationale.trim()) && !(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
+    if (!(judged && typeof rationale === 'string' && rationale.trim()) && !(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots, remote })))) throw new NoEvidenceError(qid, state);
   }
   const parsed = parseAnswer(q, input);
   if (q.check) { const why = q.check(parsed, input); if (why) throw new Error(why); } // spec 007: a shape answer that names no kind, runner or path is refused
@@ -510,7 +513,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
   const overruled = prevMeta?.by === 'agent' && by === 'human' && changed;
   next = {
     ...next,
-    meta: { ...next.meta, [qid]: { by, evidence, kind: parsed.kind, keys: parsed.keys, ...(by === 'agent' && (state.answerMode === 'agent' || state.answerMode === 'lead') && rationale && String(rationale).trim() ? { rationale: String(rationale) } : {}), ...(overruled ? { overruled: true } : {}) } },
+    meta: { ...next.meta, [qid]: { by, evidence, ...(remote && remote.size ? { commits: Object.fromEntries([...remote].filter(([k]) => (evidence || []).some((e) => String(e).includes(k)))) } : {}), kind: parsed.kind, keys: parsed.keys, ...(by === 'agent' && (state.answerMode === 'agent' || state.answerMode === 'lead') && rationale && String(rationale).trim() ? { rationale: String(rationale) } : {}), ...(overruled ? { overruled: true } : {}) } },
     log: [...next.log, { ev: 'answer', qid, by }],
   };
   // B4: an answer that opens new ground spawns a follow-up question.
@@ -633,7 +636,7 @@ export async function metered(state, model, task, input, budget) {
   return { state: { ...state, usage }, result, err };
 }
 
-export async function autoAnswer(state, model, budget, { root, evidenceRoots, save = null } = {}) {
+export async function autoAnswer(state, model, budget, { root, evidenceRoots, save = null, remoteVerifier = null } = {}) {
   const events = [];
   let cur = state;
   let saved = state;
@@ -700,12 +703,15 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots, sa
       decline('agent-declined', 'could not prove an answer from evidence'); continue;
     }
     const ev = (r.evidence || []).filter((e) => String(e).trim());
-    if (!ev.some((x) => isCitation(x, { root, evidenceRoots }))) {
+    // Spec 009 FR-953: owner/name@ref:path[:line] evidence is checked against GitHub first (read only), then counted like any other.
+    const rv = remoteVerifier ? await remoteVerifier(ev) : { verified: new Map(), notes: [] };
+    for (const n of rv.notes) events.push({ type: 'evidence-unverified', qid: q.id, message: n });
+    if (!ev.some((x) => isCitation(x, { root, evidenceRoots, remote: rv.verified }))) {
       if (agentMode) { if (await judge('No evidence found; ') === 'stop') break; continue; }
       decline('agent-rejected', 'answer cited no evidence that looks like a path, URL, ticket id or commit sha'); continue;
     }
     try {
-      cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev, root, evidenceRoots });
+      cur = applyAnswer(cur, q.id, r.choice || r.text, { by: 'agent', evidence: ev, root, evidenceRoots, remote: rv.verified });
     } catch (e) {
       if (!(e instanceof RefusalError)) throw e;
       cur = { ...e.state, agentDeclined: [...(e.state.agentDeclined || []), q.id] };

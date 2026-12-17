@@ -55,7 +55,7 @@ export const DEFINITION = obj('The settings file of the spec tool.', {}, {
   max_stack_rounds: int('How many rounds the stack challenge may run before a person takes over.', 2, { min: 1, default: 2 }),
   stack_concurrency: int('How many stack challenges may run side by side.', 3, { min: 1, default: 3 }),
   evidence_roots: arr('Folders inside the repo whose files an agent may cite as evidence.', ['docs'], str('A folder path inside the repo.', 'docs'), { default: [] }),
-  evidence_repos: arr('GitHub repos an agent may cite as evidence, as owner/name or owner/name@ref (read only, needs the GitHub connection).', ['acme/app@main'], str('A repo as owner/name, with an optional @ref.', 'acme/app@main', { pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[^\\s:@]+)?$' }), { default: [] }),
+  evidence_repos: arr('GitHub repos an agent may cite as evidence, as owner/name, or owner/name@ref to allow only that ref (read only, needs the GitHub connection).', ['acme/app@main'], str('A repo as owner/name, with an optional @ref.', 'acme/app@main', { pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[^\\s:@]+)?$' }), { default: [] }),
   notify: arr('Where the tool tells people what happened (each entry has a type and the fields of that type).', [{ type: 'stdout' }], obj('One notification plug-in.', { type: 'stdout' }, {
     type: str('Which plug-in this entry is.', 'webhook', { enum: ['stdout', 'webhook', 'slack', 'email'] }),
     url: str('The address a webhook or slack plug-in posts to.', 'https://hooks.example.com/spec'),

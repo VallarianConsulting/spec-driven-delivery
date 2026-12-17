@@ -52,6 +52,7 @@ import { connectLinear } from '../connectors/linear-oauth.mjs';
 import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
 import { pickLinearTarget } from '../connectors/pick.mjs';
 import { connectGitHub } from '../connectors/github-device.mjs';
+import { githubClientFor, makeRemoteVerifier } from '../connectors/github.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -126,6 +127,8 @@ export async function main(argv, opts = {}) {
   // is wrong (FR-913, FR-960), so they read what they can and never refuse.
   const loaded = loadConfig(root, { env });
   const config = () => loaded.config;
+  // Spec 009 FR-953: evidence citations of the form owner/name@ref:path[:line] are checked against GitHub, read only, through the stored connection.
+  const remoteVerifier = makeRemoteVerifier({ clientFor: async () => githubClientFor(new ConnectionStore({ root, env }), config(), { fetch: (opts.connect || {}).fetch, endpoints: (opts.connect || {}).githubEndpoints, sessionOpts: sessionOptsOf(opts.connect || {}) }) });
   const evidenceRoots = () => checkEvidenceRoots(root, config().evidence_roots); // FR-692: a root outside the repo is a config error
   const notifyAbout = (event, payload) => emit(makeNotifier({ root, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   const refuse = (dir, st, verb, reason) => {
@@ -347,7 +350,7 @@ export async function main(argv, opts = {}) {
         let state = loadState(dir);
         if (state.answerMode !== 'human') {
           const { model: m, note } = model();
-          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(), save: (st) => saveState(dir, st) });
+          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(), save: (st) => saveState(dir, st), remoteVerifier });
           state = r.state;
           for (const e of r.events) {
             if (e.type === 'agent-answered' && e.judgment) out(`[agent] ${e.qid} answered by agent (judgment), because: ${e.rationale}`);
@@ -395,8 +398,10 @@ export async function main(argv, opts = {}) {
         const before = loadState(dir);
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
         let after;
+        const rv = await remoteVerifier(evidence);
+        for (const n of rv.notes) err(`!! evidence not counted: ${n}`);
         try {
-          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots(), rationale: flags.reason || null });
+          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots(), rationale: flags.reason || null, remote: rv.verified });
         } catch (e) {
           if (e instanceof RefusalError) saveState(dir, e.state); // the refusal is logged (FR-604)
           throw e;

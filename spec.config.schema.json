@@ -70,7 +70,7 @@
     },
     "evidence_repos": {
       "type": "array",
-      "description": "GitHub repos an agent may cite as evidence, as owner/name or owner/name@ref (read only, needs the GitHub connection).",
+      "description": "GitHub repos an agent may cite as evidence, as owner/name, or owner/name@ref to allow only that ref (read only, needs the GitHub connection).",
       "default": [],
       "items": {
         "type": "string",

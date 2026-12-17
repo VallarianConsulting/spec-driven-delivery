@@ -20,6 +20,7 @@ import { trackerClient } from '../discover/tickets.mjs';
 import { loadConfigOrThrow, ConfigError } from '../config/load.mjs';
 import { ConnectionStore } from '../connectors/store.mjs';
 import { connectionStatuses } from '../connectors/status.mjs';
+import { githubClientFor, makeRemoteVerifier } from '../connectors/github.mjs';
 import { validateConfig, formatProblems } from '../config/validate.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
@@ -204,7 +205,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // After a human answer (or at start): let the evidence mode answer what it can prove.
   async function advance(state, dir) {
     if (state.answerMode !== 'human' && model) {
-      const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots, save: (st) => saveState(dir, st) });
+      const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots, save: (st) => saveState(dir, st), remoteVerifier: makeRemoteVerifier({ clientFor: async () => githubClientFor(new ConnectionStore({ root: realRoot, env }), config, trackerOptions.github || {}) }) });
       state = r.state;
     }
     if (model) {
