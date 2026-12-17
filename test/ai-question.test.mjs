@@ -9,7 +9,7 @@ import { SCRIPT, IDEA } from './fixtures/v2-scenario.mjs';
 // Step 3 of graph-first (Eric 2026-12-16): the spec model writes its own next question from the graph
 // and the written spec; the old fixed questions become a background checklist; answering an AI question
 // that settles a checklist item ticks it off automatically, and the spec says which question covered it.
-const G = { components: [{ id: 'web', label: 'next.js site', assumed: true, why: 'web page', alternative: 'remix' }, { id: 'pay', label: 'stripe', assumed: true, why: 'deposit', alternative: 'square' }], edges: [['web', 'pay']] };
+const G = { components: [{ id: 'web', kind: 'service', label: 'next.js site', assumed: true, why: 'web page', alternative: 'remix' }, { id: 'pay', kind: 'service', label: 'stripe', assumed: true, why: 'deposit', alternative: 'square' }], edges: [['web', 'pay']] };
 const AIQ = {
   question: 'I assumed Stripe takes the deposit. How should deposits work?',
   why: 'payments is assumed and money is unsettled', piece: 'pay', covers: ['f-money'],
@@ -76,7 +76,7 @@ describe('the AI writes its own next question (FR-723..725)', () => {
   it('a malformed AI question is dropped and the checklist question is shown instead', async () => {
     const m = mk(() => ({ question: '', options: [] }));
     const r = await spec(['start', IDEA], m);
-    expect(r.text).toMatch(/\[fullScope\]/);
+    expect(r.text).toMatch(/\[shape:runs-it\]/); // spec 007 B5: once a graph exists, who runs it is the first checklist question
     expect(read('state.json').pendingFollowUps.some((f) => f.id.startsWith('ai-q'))).toBe(false);
   });
 

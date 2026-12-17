@@ -9,8 +9,8 @@ import { SCRIPT, IDEA } from './fixtures/v2-scenario.mjs';
 // A chat in the session (Eric 2026-12-16): the person or the lead agent says something; the spec
 // model replies, redraws the graph when the message clearly calls for it, and opens a question
 // when the message opens one. Every chat turn is a version, so undo covers it.
-const G1 = { components: [{ id: 'web', label: 'next.js site' }, { id: 'pay', label: 'stripe' }], edges: [['web', 'pay']] };
-const G2 = { components: [{ id: 'web', label: 'next.js site' }, { id: 'pay', label: 'square' }], edges: [['web', 'pay']] };
+const G1 = { components: [{ id: 'web', kind: 'service', label: 'next.js site' }, { id: 'pay', kind: 'service', label: 'stripe' }], edges: [['web', 'pay']] };
+const G2 = { components: [{ id: 'web', kind: 'service', label: 'next.js site' }, { id: 'pay', kind: 'service', label: 'square' }], edges: [['web', 'pay']] };
 
 let root;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'chat-')); });

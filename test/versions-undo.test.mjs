@@ -8,8 +8,8 @@ import { SCRIPT, IDEA } from './fixtures/v2-scenario.mjs';
 
 // Every turn is saved as a numbered version; undo steps back, and the undo is itself a version,
 // so nothing is ever lost (Eric 2026-12-16: "as long as the spec model can roll back").
-const G1 = { components: [{ id: 'web', label: 'next.js site', assumed: true, why: 'a web page', alternative: 'remix' }], edges: [] };
-const G2 = { components: [...G1.components, { id: 'pay', label: 'stripe', assumed: false }], edges: [['web', 'pay']] };
+const G1 = { components: [{ id: 'web', kind: 'service', label: 'next.js site', assumed: true, why: 'a web page', alternative: 'remix' }], edges: [] };
+const G2 = { components: [...G1.components, { id: 'pay', kind: 'service', label: 'stripe', assumed: false }], edges: [['web', 'pay']] };
 
 let root;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'ver-')); });

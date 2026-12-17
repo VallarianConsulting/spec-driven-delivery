@@ -19,6 +19,7 @@ import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { parseAnswer } from './answer-format.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
+import { shapeQuestions, shapeBlockers, RUNS_IT } from './shapes.mjs';
 
 // ---------------------------------------------------------------------------
 // B2 — the nine forced questions. `owner` decides who may answer in `evidence`
@@ -276,7 +277,9 @@ export function v2Questions(state) {
     ...forced, ...packQs, ...optionalCore.map((q) => ({ ...q, required: false })),
   ];
   const followUps = state.pendingFollowUps.map((f) => ({ ...f, group: 'followup', required: true, owner: 'human' }));
-  return [...ordered.map((q) => decorate(q, state)), ...followUps.map((q) => decorate(q, state)), ...probeQuestions(state)];
+  // Spec 007: "who runs it" is asked first once a graph exists, the boxes' own checklists after the core questions.
+  const shape = shapeQuestions(state);
+  return [...shape.filter((q) => q.id === RUNS_IT), ...ordered.map((q) => decorate(q, state)), ...shape.filter((q) => q.id !== RUNS_IT), ...followUps.map((q) => decorate(q, state)), ...probeQuestions(state)];
 }
 
 export function findQuestion(state, qid) {
@@ -459,6 +462,7 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
     if (!(judged && typeof rationale === 'string' && rationale.trim()) && !(Array.isArray(evidence) && evidence.some((x) => isCitation(x, { root, evidenceRoots })))) throw new NoEvidenceError(qid, state);
   }
   const parsed = parseAnswer(q, input);
+  if (q.check) { const why = q.check(parsed, input); if (why) throw new Error(why); } // spec 007: a shape answer that names no kind, runner or path is refused
   if (q.group === 'probe' && parsed.kind === 'custom' && parsed.text.split(/\s+/).filter(Boolean).length < 4) {
     throw new Error(`probe answer must be substantive (a reason, not just "${parsed.text}"): say why in at least a sentence`);
   }
@@ -933,8 +937,10 @@ export function allowThin(state, term, reason, ticket, qid = null, by = 'human')
 export function approvalBlockers(state) {
   const blockers = [];
   for (const q of v2Questions(state)) {
+    if (q.group === 'shape') continue; // named per box below
     if (q.required && !isAnswered(state, q.id) && !state.contextAnswers.includes(q.id)) blockers.push(`unanswered: ${q.id}`);
   }
+  blockers.push(...shapeBlockers(state));
   const floor = estimateFloor(state);
   if (TIERS.indexOf(effectiveTier(state)) < TIERS.indexOf(floor.tier)) {
     if (!state.tierReason) blockers.push(`tier ${effectiveTier(state)} is below the floor (${floor.tier}: ${floor.reasons.join(', ')}): a written reason is required`);
