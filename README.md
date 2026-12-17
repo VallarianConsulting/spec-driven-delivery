@@ -119,7 +119,7 @@ ambitious final form. Each answer is recorded with one decision: accept, change 
 add question, or grow the final form. Answers that open ground become new spec questions
 (and withdraw the approval so the owner sees them); a changed component is challenged again.
 Full rounds repeat until one adds nothing new (quiescence). `max_stack_rounds` in
-`spec.config.json` (default 5) is a hard cap: hitting it without quiescence is a recorded
+`spec.config.json` (default 2) is a hard cap: hitting it without quiescence is a recorded
 blocker, never a pass. Model calls stay under `max_model_calls` and `max_cost_usd`; at a cap the
 loop stops and hands the decision to a human. A plan is FINAL only when the spec is approved,
 the stack reached quiescence and no stack question is open.

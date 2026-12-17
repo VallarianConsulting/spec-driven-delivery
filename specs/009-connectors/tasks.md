@@ -6,7 +6,7 @@
 
 ## Lane A: the settings file
 
-- [ ] T-901 (FR-900, FR-901) the one definition, spec.config.schema.json and docs/SETTINGS.md generated from it, with the two drift tests: src/config/definition.mjs, src/config/doc.mjs, spec.config.schema.json, docs/SETTINGS.md, kit/init.mjs; test/config-schema.test.mjs, red first.
+- [x] T-901 (FR-900, FR-901) the one definition, spec.config.schema.json and docs/SETTINGS.md generated from it, with the two drift tests: src/config/definition.mjs, src/config/doc.mjs, spec.config.schema.json, docs/SETTINGS.md, kit/init.mjs; test/config-schema.test.mjs, red first.
 - [ ] T-902 (FR-902, FR-903, FR-904) the loader and its errors (all problems at once, closest key, JSON line and column, no secrets) used by the CLI, the dashboard, the MCP connector and notify: src/config/load.mjs, src/discover/spec-cli.mjs, src/dashboard/server.mjs, src/connector/server.mjs, src/notify/index.mjs; test/config-errors.test.mjs, red first.
 - [ ] T-903 (FR-905, FR-906, FR-908, FR-909, FR-912) roles: the task-to-role table, per-role models and key guards, env overrides, and the unchanged single-model behaviour: src/config/roles.mjs, src/discover/model.mjs; test/model-roles.test.mjs, test/discover-v2-model.test.mjs, red first.
 - [ ] T-904 (FR-907, FR-910) the shared budget with per-role prices and per-role counts, and the Fable default: src/discover/v2.mjs, src/discover/model.mjs, src/dashboard/view.mjs; test/model-roles-budget.test.mjs, red first.
