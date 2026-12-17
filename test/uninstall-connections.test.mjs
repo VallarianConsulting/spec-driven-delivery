@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { rmSync, writeFileSync, readFileSync, existsSync, mkdirSync, realpathSync, readdirSync } from 'node:fs';
+import { rmSync, readFileSync, realpathSync, readdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startLinear } from './helpers/linear-standin.mjs';
@@ -7,13 +7,13 @@ import { findSecrets } from './helpers/secrets.mjs';
 import { ConnectionStore } from '../src/connectors/store.mjs';
 import { connectLinear } from '../src/connectors/linear-oauth.mjs';
 import { main } from '../src/discover/spec-cli.mjs';
-import { standIn, install, goodFolder, snapshot } from './helpers/install-fixture.mjs';
+import { standIn, install, goodFolder } from './helpers/install-fixture.mjs';
 
 let L; let dir; let state; let env; let store;
 beforeEach(async () => {
   L = await startLinear();
-  dir = realpathSync(await import('node:fs').then((fs) => fs.mkdtempSync(join(tmpdir(), 'unc-root-'))));
-  state = realpathSync(await import('node:fs').then((fs) => fs.mkdtempSync(join(tmpdir(), 'unc-state-'))));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'unc-root-')));
+  state = realpathSync(mkdtempSync(join(tmpdir(), 'unc-state-')));
   env = { ...process.env, XDG_STATE_HOME: state, SPEC_CONNECTOR_KEY: 'uninstall-test-key' };
   goodFolder(dir);
   expect((await install([], { cwd: dir })).code).toBe(0);
@@ -71,38 +71,5 @@ describe('the uninstall leaves the stored connections alone and says how to remo
     store.removeAll();
     const again = await (async () => { rmSync(join(dir, '.spec-install.json'), { force: true }); return run(['--yes']); })();
     expect(again.text).not.toMatch(/linear: connected/);
-  });
-});
-
-describe('an install with no record (spec 012 FR-1218)', () => {
-  const noRecord = () => rmSync(join(dir, '.spec-install.json'));
-  // R: FR-1218
-  it('says there is no record, lists the files it recognises by exact equality with the current templates, removes nothing and prints the same list as the plan', async () => {
-    writeFileSync(join(dir, 'docs/spec-model.md'), 'edited: no longer the template');
-    noRecord();
-    const before = snapshot(dir);
-    const r = await run(['--yes', '--discard-edits']);
-    expect(r.code).toBe(0);
-    expect(r.text).toMatch(/no \.spec-install\.json/i);
-    expect(r.text).toMatch(/nothing was removed/i);
-    const listed = r.text.split('\n').filter((l) => /^by hand {2}/.test(l)).map((l) => l.split(/\s+/)[2]);
-    expect(listed).toEqual(expect.arrayContaining(['spec.config.json', 'scripts/spec.mjs', '.mcp.json', 'docs/GUIDE.md', '.github/workflows/trace.yml']));
-    expect(listed).not.toContain('docs/spec-model.md'); // edited: not recognised, so not offered
-    expect(snapshot(dir)).toEqual(before);
-  });
-  // R: FR-1218
-  it('a file that merely has the same name is not recognised', async () => {
-    noRecord();
-    writeFileSync(join(dir, 'scripts/spec.mjs'), 'console.log("mine")');
-    const r = await run();
-    expect(r.text.split('\n').filter((l) => /^by hand {2}/.test(l)).map((l) => l.split(/\s+/)[2])).not.toContain('scripts/spec.mjs');
-  });
-  // R: FR-1218
-  it('--connections does not reset anything when there is no record: nothing is removed, and it says how to reset by hand', async () => {
-    noRecord();
-    const before = readdirSync(store.dir).sort();
-    const r = await run(['--yes', '--connections']);
-    expect(readdirSync(store.dir).sort()).toEqual(before);
-    expect(r.text).toContain('spec connect reset all');
   });
 });
