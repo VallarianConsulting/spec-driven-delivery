@@ -32,7 +32,7 @@ describe('typed boxes (FR-760)', () => {
   // R: FR-760
   it('keeps the kind a draft assigns and asks the model once', async () => {
     const m = mk(AGENT_GRAPH);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     expect(archCalls(m)).toHaveLength(1);
     expect(read('arch.json').components.map((c) => c.kind)).toEqual(['agent', 'database']);
   });
@@ -41,7 +41,7 @@ describe('typed boxes (FR-760)', () => {
   it('refuses a draft with a box that has no kind and retries once, telling the model which boxes', async () => {
     let n = 0;
     const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => (n++ === 0 ? NO_KIND : AGENT_GRAPH) });
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const calls = archCalls(m);
     expect(calls).toHaveLength(2);
     expect(calls[1].input.retry.boxes).toEqual(['triage', 'db']);
@@ -52,7 +52,7 @@ describe('typed boxes (FR-760)', () => {
   // R: FR-760
   it('marks a box unknown when the retry also has no kind, and turns it into a question for a person', async () => {
     const m = mk(NO_KIND);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     expect(archCalls(m)).toHaveLength(2);
     expect(read('arch.json').components.map((c) => c.kind)).toEqual(['unknown', 'unknown']);
     const q = v2Questions(read('state.json')).find((x) => x.id === 'shape:triage:kind');
@@ -88,7 +88,7 @@ describe('approval waits for every box (FR-762)', () => {
   // R: FR-762
   it('refuses spec approve for an agent box with an empty source, naming the box and the missing item', async () => {
     const m = mk(AGENT_GRAPH);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const r = await spec(['approve', '--by', 'Eric'], m);
     expect(r.code).not.toBe(0);
     expect(r.text).toMatch(/box "triage agent" \(agent\) has 1 open checklist item: source/);
@@ -97,7 +97,7 @@ describe('approval waits for every box (FR-762)', () => {
 
   // R: FR-762
   it('asks each checklist item as a three-options-plus-custom question on its box', async () => {
-    await spec(['start', IDEA], mk(AGENT_GRAPH));
+    await spec(['start', IDEA, '--stakes', 'customer'], mk(AGENT_GRAPH));
     const q = v2Questions(read('state.json')).find((x) => x.id === 'shape:triage:agent:source');
     expect(q.box).toBe('triage');
     expect(q.options.map((o) => o.key)).toEqual(['A', 'B', 'C']);
@@ -108,7 +108,7 @@ describe('approval waits for every box (FR-762)', () => {
   // R: FR-762
   it('an agent that already exists needs its path, and then asks only for its interface', async () => {
     const m = mk(AGENT_GRAPH);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const bad = await spec(['answer', 'shape:triage:agent:source', 'B'], m);
     expect(bad.code).not.toBe(0);
     expect(bad.text).toMatch(/needs its path/);
@@ -120,7 +120,7 @@ describe('approval waits for every box (FR-762)', () => {
   // R: FR-762
   it('answering every open box item clears the shape blockers', async () => {
     const m = mk(NO_RUNNER);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     // answering who-runs-it adds a runner box, whose own questions then appear: go until none is left
     for (let pass = 0; pass < 4; pass++) for (const id of ids().filter((i) => i.startsWith('shape:') && !(i in read('state.json').answers))) await spec(['answer', id, 'R'], m);
     expect(approvalBlockers(read('state.json')).filter((b) => /checklist|runs it/.test(b))).toEqual([]);
@@ -131,7 +131,7 @@ describe('answers that imply work become tickets (FR-763)', () => {
   // R: FR-763
   it('"we build it" opens all eight agent questions, and answering them makes tools, memory, wake-up and comms tickets linked to the box', async () => {
     const m = mk(AGENT_GRAPH);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     expect(shapeIds('triage')).toEqual(['shape:triage:agent:source']);
     await spec(['answer', 'shape:triage:agent:source', 'A'], m);
     const open = shapeIds('triage').filter((i) => i !== 'shape:triage:agent:source');
@@ -151,7 +151,7 @@ describe('answers that imply work become tickets (FR-763)', () => {
   // R: FR-763
   it('an answer that implies no work (nothing kept between runs) makes no ticket', async () => {
     const m = mk(AGENT_GRAPH);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['answer', 'shape:triage:agent:source', 'A'], m);
     await spec(['answer', 'shape:triage:agent:memory', 'A'], m);
     await spec(['answer', 'shape:triage:agent:tools', 'B'], m);
@@ -167,7 +167,7 @@ describe('changing a box kind re-opens its checklist (FR-764)', () => {
   it('drops the box answers, withdraws approval and asks the new kind\'s questions', async () => {
     const { setKind } = await import('../src/discover/shapes.mjs');
     const m = mk(AGENT_GRAPH);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['answer', 'shape:triage:agent:source', 'A'], m);
     await spec(['answer', 'shape:triage:agent:tools', 'R'], m);
     const before = read('state.json');
@@ -183,14 +183,14 @@ describe('changing a box kind re-opens its checklist (FR-764)', () => {
 describe('who runs it (FR-765)', () => {
   // R: FR-765
   it('is asked first once the graph exists', async () => {
-    const r = await spec(['start', IDEA], mk(NO_RUNNER));
+    const r = await spec(['start', IDEA, '--stakes', 'customer'], mk(NO_RUNNER));
     expect(r.text).toMatch(/\[shape:runs-it\] Who runs this day to day/);
   });
 
   // R: FR-765
   it('an agent answer puts an agent box on the graph and brings in its checklist', async () => {
     const m = mk(NO_RUNNER);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['answer', 'shape:runs-it', 'B'], m);
     const a = read('arch.json');
     const box = a.components.find((c) => c.id === 'runner-agent');
@@ -203,7 +203,7 @@ describe('who runs it (FR-765)', () => {
   // R: FR-765
   it('a schedule answer adds a schedule box and a person answer adds a person box', async () => {
     const m = mk(NO_RUNNER);
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['answer', 'shape:runs-it', 'A+C'], m);
     const kinds = read('arch.json').components.map((c) => c.kind);
     expect(kinds).toEqual(expect.arrayContaining(['person', 'schedule']));

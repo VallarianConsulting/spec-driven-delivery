@@ -7,6 +7,8 @@ import { metered, pricedUsage, BudgetError, RefusalError, DEFAULT_BUDGET } from 
 import { componentProblems, normalizeComponent, totalCost } from './plan.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { agentRefusal } from './identity.mjs';
+import { effectiveStakes, stakesBrief, screenProposal, recordCut } from './stakes.mjs';
+import { oneLine } from './plain.mjs';
 
 export const DEFAULT_MAX_STACK_ROUNDS = 2;
 export const DEFAULT_STACK_CONCURRENCY = 3;
@@ -150,7 +152,7 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
       i += w - width;
       // Price the base the way each metered() call will (FR-710), so the merged deltas add up.
       const start = cur.usage ? { ...cur, usage: pricedUsage(cur.usage, budget) } : cur;
-      const inputFor = (st, id) => ({ idea: st.idea, round: n, component: st.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(st, id), plan: { components: st.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: st.plan.connections } });
+      const inputFor = (st, id) => ({ idea: st.idea, stakes: effectiveStakes(st), stakesRules: stakesBrief(st), round: n, component: st.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(st, id), plan: { components: st.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: st.plan.connections } });
       const settled = await Promise.allSettled(batch.map((id) => metered(start, model, 'stack-challenge', inputFor(start, id), budget)));
       cur = { ...cur, usage: mergeUsage(start.usage, settled.filter((x) => x.status === 'fulfilled').map((x) => x.value.state)) };
       // FR-712: a reply that comes back incomplete (malformed) is asked again once, on its own, under the same caps.
@@ -185,7 +187,17 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
       const read = readReply(m.result, comp);
       if (read.problems.length) { pushPartial(round); stop('model', `the challenge reply for ${id} is malformed (${read.problems.join('; ')}); nothing from it was applied`); break rounds; }
 
-      for (const a of read.answers) {
+      for (const a0 of read.answers) {
+        // Spec 007 B3: whatever the model proposed, a lock-out risk is refused at every level, and an internal tool
+        // does not get mutual TLS or signed manifests; the answer is kept as "accept" and the cut is recorded.
+        const rep = a0.decision === 'change' && a0.replacement ? [a0.replacement.tool, a0.replacement.name, a0.replacement.reason].filter((x) => typeof x === 'string').join(' ') : '';
+        const screen = a0.decision === 'accept' ? { verdict: 'ok' } : screenProposal(cur, rep, a0.question, a0.growth);
+        let a = a0;
+        if (screen.verdict !== 'ok') {
+          a = { q: a0.q, answer: a0.answer, decision: 'accept' };
+          cur = recordCut(cur, { source: `stack challenge, ${id}`, what: rep || a0.question || a0.growth, why: screen.why, kind: screen.verdict === 'optional' ? 'optional' : 'refused' });
+        }
+        const reason = oneLine(a0.reason || a0.answer, `the stack challenge questioned ${id}`);
         const live = cur.plan.components.find((c) => c.id === id);
         const entry = { round: n, component: id, tool: live.tool, q: a.q, answer: a.answer.trim(), decision: a.decision, new: false };
         if (a.decision === 'change') {
@@ -193,19 +205,19 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
           if (rep.tool !== live.tool) {
             entry.new = true;
             const components = cur.plan.components.map((c) => (c.id === id ? rep : c));
-            cur = { ...cur, plan: { ...cur.plan, components, totalMonthlyUsd: totalCost(components) }, stack: { ...cur.stack, changes: [...cur.stack.changes, { component: id, from: live.tool, to: rep.tool, round: n }] } };
+            cur = { ...cur, plan: { ...cur.plan, components, totalMonthlyUsd: totalCost(components) }, stack: { ...cur.stack, changes: [...cur.stack.changes, { component: id, from: live.tool, to: rep.tool, round: n, reason }] } };
           }
         } else if (a.decision === 'add-question') {
           entry.question = a.question.trim();
           if (!cur.stack.questions.some((q) => sig(q.prompt) === sig(a.question))) {
             entry.new = true;
             const qid = `stack-q${cur.stack.questions.length + 1}`;
-            const prompt = `[stack challenge, ${id}] ${a.question.trim()}`;
+            const prompt = `[stack challenge, ${id}] ${a.question.trim()} (Why we ask: ${reason})`;
             cur = {
               ...cur,
-              pendingFollowUps: [...cur.pendingFollowUps, { id: qid, prompt }],
+              pendingFollowUps: [...cur.pendingFollowUps, { id: qid, prompt, why: reason }],
               followUpMeta: { ...cur.followUpMeta, [qid]: 'stack' },
-              stack: { ...cur.stack, questions: [...cur.stack.questions, { id: qid, component: id, prompt: a.question.trim(), round: n }] },
+              stack: { ...cur.stack, questions: [...cur.stack.questions, { id: qid, component: id, prompt: a.question.trim(), round: n, reason }] },
             };
             cur = withdrawApproval(cur, `stack challenge opened ${qid}`);
           }
@@ -214,12 +226,12 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
           if (!cur.stack.growth.some((g) => sig(g.text) === sig(a.growth))) {
             entry.new = true;
             const gid = `stack-g${cur.stack.growth.length + 1}`;
-            const prompt = `[stack challenge, ${id}] The challenge proposes growing the final form: "${a.growth.trim()}". Accept it into the final form, or reject it, and say why.`;
+            const prompt = `[stack challenge, ${id}] The challenge proposes growing the final form: "${a.growth.trim()}". Accept it into the final form, or reject it, and say why. (Why we ask: ${reason})`;
             cur = {
               ...cur,
-              pendingFollowUps: [...cur.pendingFollowUps, { id: gid, prompt }],
+              pendingFollowUps: [...cur.pendingFollowUps, { id: gid, prompt, why: reason }],
               followUpMeta: { ...cur.followUpMeta, [gid]: 'stack' },
-              stack: { ...cur.stack, growth: [...cur.stack.growth, { id: gid, component: id, text: a.growth.trim(), round: n }] },
+              stack: { ...cur.stack, growth: [...cur.stack.growth, { id: gid, component: id, text: a.growth.trim(), round: n, reason }] },
             };
             cur = withdrawApproval(cur, `stack challenge grew the final form (${gid})`);
           }

@@ -138,3 +138,19 @@ An early question asks: who runs this day to day — a person, an agent, or a sc
 
 - **Desktop layout cleanup:** the mock is with Eric for a look: https://claude.ai/artifact/CjPzCQt9Gzebf1kpocKWjq.
 - **Making the tool installable for other teams:** Linear OAuth, a GitHub connector, model choice, and config instead of hardcoded values. That is spec 008.
+
+## Requirements: stakes dial and plain language (lane B)
+
+- **FR-770**: "What is at stake?" (internal, customer-facing, money/health/personal data) is the first question of every spec started by the CLI or dashboard; the answer is stored in state as `stakes`, shown in the dashboard header, changeable there or with `spec stakes <level>`, and a change withdraws approval and re-runs the review rounds that had run.
+- **FR-771**: the stakes level and its rules go into every review, review-suggest and stack-challenge call; on an internal spec a proposal of mutual TLS, signed manifests or undeletable backups is dropped (mutual TLS and signed manifests become an optional cut), and on a money-stakes spec the rules ask for an audit trail.
+- **FR-772**: the never-lock-out rule is enforced in code at every level: a review or stack proposal with undeletable data (Object Lock), an irreversible key rotation or a deny-all firewall is refused and recorded as a cut, unless the idea or the persons own answers asked for that thing.
+
+## Requirements: stakes dial and plain language (lane B)
+
+- **FR-770**: "What is at stake?" (internal, customer-facing, money/health/personal data) is the first question of every spec started by the CLI or dashboard; the answer is stored in state as `stakes`, shown in the dashboard header, changeable there or with `spec stakes <level>`, and a change withdraws approval and re-runs the review rounds that had run.
+- **FR-771**: the stakes level and its rules go into every review, review-suggest and stack-challenge call; on an internal spec a proposal of mutual TLS, signed manifests or undeletable backups is dropped (mutual TLS and signed manifests become an optional cut), and on a money-stakes spec the rules ask for an audit trail.
+- **FR-772**: the never-lock-out rule is enforced in code at every level: a review or stack proposal with undeletable data (Object Lock), an irreversible key rotation or a deny-all firewall is refused and recorded as a cut, unless the idea or the person's own answers asked for that thing.
+- **FR-773**: every requirement is one sentence "When X, the system does Y, so that Z", written from the answers (a model-written sentence when it passes, else composed), never the raw idea pasted in.
+- **FR-774**: a guard rejects requirement or ticket text with 12 or more consecutive words copied verbatim from the raw idea; ticket and epic text is repaired before it is written.
+- **FR-775**: every ticket opens with one plain what-and-why sentence, and every change a review round makes carries a one-line reason.
+- **FR-776**: a proportionality pass before approval offers cuts the person accepts or rejects (an open cut blocks approval), and the spec ends with a "What we cut and why" list.

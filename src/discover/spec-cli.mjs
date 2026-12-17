@@ -21,7 +21,10 @@ import { draftArch, graphText } from '../dashboard/arch.mjs';
 import { recordVersion, undo as undoTo, versionsText } from './versions.mjs';
 import { chatTurn, latestText } from './chat.mjs';
 import { aiNextQuestion, applyCoverage } from './ai-question.mjs';
-import { suggestReviews, runReview, reviewsText, reviewKind } from './reviews.mjs';
+import { suggestReviews, runReview, reviewsText, reviewKind, rerunReviews } from './reviews.mjs';
+import { STAKES, STAKES_LABEL, stakesOf } from './stakes.mjs';
+import { decideCut, openCuts } from './plain.mjs';
+import { prepareForApproval } from './prepare.mjs';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -49,7 +52,7 @@ function saveState(dir, state) {
 }
 
 const BOOL_FLAGS = ['push', 'show', 'redraft'];
-const VALUE_FLAGS = ['to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
+const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as'];
 
 function parse(argv) {
   const pos = [];
@@ -114,6 +117,17 @@ export async function main(argv, opts = {}) {
       if (r.note) err(`!! ${r.note}`);
     } catch (e) { err(`!! no AI question: ${e.message}`); }
   };
+  // Spec 007 B3: review rounds queued by a stakes change run again.
+  const rerun = async (dir) => {
+    const { model: m } = model();
+    if (!m || !(loadState(dir).reviews?.rerun || []).length) return;
+    try {
+      const r = await rerunReviews(loadState(dir), { model: m, budget: budget(), dir });
+      saveState(dir, r.state);
+      for (const s of r.summaries) out(`Re-run: ${s}`);
+      if (r.note) err(`!! ${r.note}`);
+    } catch (e) { err(`!! the review rounds were not re-run: ${e.message}`); }
+  };
   // FR-726: when the graph changed, the spec model suggests the reviews this project needs; never blocks.
   const suggest = async (dir, force = false) => {
     const { model: m } = model();
@@ -166,7 +180,14 @@ export async function main(argv, opts = {}) {
         if (!['human', 'evidence', 'agent', 'lead'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence, agent or lead`); return 2; }
         const packText = !forcedBy && flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
         const { dir, name } = createSpecDir(root, idea);
-        saveState(dir, startSpec({ idea, answerMode, packText, paths: flags.paths || null }));
+        let st0 = startSpec({ idea, answerMode, packText, paths: flags.paths || null, askStakes: true });
+        if (flags.stakes !== undefined) { // answers the first question ("What is at stake?") up front
+          if (forcedBy) { err('--stakes is the person\'s answer: an agent may not give it'); return 2; }
+          const k = { internal: 'A', customer: 'B', sensitive: 'C' }[String(flags.stakes)];
+          if (!k) { err(`unknown --stakes "${flags.stakes}": internal, customer or sensitive`); return 2; }
+          st0 = applyAnswer(st0, 'f-stakes', k, { by: 'human' });
+        }
+        saveState(dir, st0);
         await redraw(dir, 'start'); // FR-713: the graph exists from the first message
         await askNext(dir); // FR-723
         await suggest(dir); // FR-726
@@ -239,6 +260,7 @@ export async function main(argv, opts = {}) {
         await redraw(dir, qid); // FR-714: any answer, from any surface, redraws the graph
         await askNext(dir); // FR-723
         await suggest(dir); // FR-726
+        await rerun(dir); // spec 007 B3: a changed stakes level re-runs the review rounds
         recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
         const reopened = after.reopened.slice(before.reopened.length);
@@ -312,6 +334,7 @@ export async function main(argv, opts = {}) {
 
       case 'approve': {
         const dir = dirOf();
+        { const { model: pm } = model(); const pr = await prepareForApproval(loadState(dir), { model: pm, budget: budget(), dir }); saveState(dir, pr.state); for (const n of pr.notes) err(`!! ${n}`); }
         const r = approve(loadState(dir), flags.by);
         if (!r.approved) {
           err(`Approval refused (${r.blockers.length}):`);
@@ -398,6 +421,43 @@ export async function main(argv, opts = {}) {
         return 0;
       }
 
+      case 'stakes': { // spec 007 B3: show or change the stakes level; a change re-runs the review rounds
+        const dir = dirOf();
+        const st = loadState(dir);
+        if (!rest[0]) { out(`stakes: ${stakesOf(st) ? `${stakesOf(st)} (${STAKES_LABEL[stakesOf(st)]})` : 'not answered yet'}`); return 0; }
+        const no = agentRefusal(st, 'stakes', actor);
+        if (no) return refuse(dir, st, 'stakes', no);
+        if (!STAKES.includes(rest[0])) { err(`usage: spec stakes <${STAKES.join('|')}> (got "${rest[0]}")`); return 2; }
+        const base = st.askStakes || 'f-stakes' in st.answers ? st : { ...st, askStakes: true };
+        const next = applyAnswer(base, 'f-stakes', { internal: 'A', customer: 'B', sensitive: 'C' }[rest[0]], { by: 'human' });
+        saveState(dir, next);
+        out(`Stakes set to ${rest[0]} (${STAKES_LABEL[rest[0]]}).`);
+        await rerun(dir);
+        recordVersion(dir, { by: actor, trigger: `stakes ${rest[0]}` });
+        return 0;
+      }
+
+      case 'cuts': { // spec 007 B4: the proportionality pass; with an id and accept|reject it records the decision
+        const dir = dirOf();
+        let st = loadState(dir);
+        if (rest[0] && rest[0] !== 'run') {
+          const no = agentRefusal(st, 'cut', actor);
+          if (no) return refuse(dir, st, 'cut', no);
+          try { st = decideCut(st, rest[0], rest[1], actor); } catch (e) { err(e.message); return 2; }
+          saveState(dir, st);
+          out(`Cut ${rest[0]}: ${rest[1]}.`);
+        } else if (rest[0] === 'run') {
+          const { model: pm } = model();
+          const pr = await prepareForApproval({ ...st, proportionality: null }, { model: pm, budget: budget(), dir });
+          saveState(dir, pr.state); st = pr.state;
+          for (const n of pr.notes) err(`!! ${n}`);
+        }
+        const cuts = st.proportionality?.cuts || [];
+        out(cuts.length ? cuts.map((c) => `${c.id} [${c.decision || 'open'}] ${c.what} (why: ${c.why})`).join('\n') : (st.proportionality ? 'Nothing is out of proportion.' : 'The proportionality pass has not run (it runs before approval; or `spec cuts run`).'));
+        if (openCuts(st).length) out('Decide each open cut: spec cuts <id> accept|reject');
+        return 0;
+      }
+
       case 'reviews': {
         out(reviewsText(loadState(dirOf())));
         return 0;
@@ -449,6 +509,7 @@ export async function main(argv, opts = {}) {
         const no = agentRefusal(st, 'press done', actor);
         if (no) return refuse(dir, st, 'done', no);
         await suggest(dir, true); // the final suggestions
+        { const { model: pm } = model(); const pr = await prepareForApproval(loadState(dir), { model: pm, budget: budget(), dir }); saveState(dir, pr.state); for (const n of pr.notes) err(`!! ${n}`); } // spec 007 B4: plain sentences and the proportionality pass
         st = loadState(dir);
         const who = actor === 'agent' ? 'agent' : (flags.by || flags.as || config().human_name || '');
         const r = approve(st, who);
@@ -548,7 +609,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|versions|undo [--to N]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|versions|undo [--to N]|stakes [level]|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {

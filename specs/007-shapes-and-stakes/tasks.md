@@ -9,3 +9,11 @@
 - [x] T-734 (FR-765) who runs it: src/discover/shapes.mjs, src/dashboard/arch.mjs; test/shapes-checklists.test.mjs, red first.
 - [x] T-735 (FR-764) kind change re-opens the checklist: src/discover/shapes.mjs; test/shapes-checklists.test.mjs, red first.
 - [x] T-736 (FR-764) kind shape and label, open-question count, kind picker: src/dashboard/view.mjs, src/dashboard/server.mjs, src/dashboard/public/app.js; test/shapes-dashboard.test.mjs, red first.
+
+# Tasks: stakes dial and plain language (lane B)
+
+- [x] T-740 (FR-770) stakes question first, header, change re-runs reviews: src/discover/stakes.mjs, src/discover/v2.mjs, src/discover/reviews.mjs, src/discover/spec-cli.mjs, src/dashboard/server.mjs, src/dashboard/view.mjs, src/dashboard/public/app.js; test/stakes.test.mjs, red first.
+- [x] T-741 (FR-771, FR-772) level rules in review and stack prompts, never-lock-out enforced in code: src/discover/stakes.mjs, src/discover/reviews.mjs, src/discover/stack.mjs, src/discover/model.mjs; test/stakes.test.mjs, red first.
+- [x] T-742 (FR-773, FR-774) one plain requirement sentence and the 12-word guard: src/discover/plain.mjs, src/discover/plain-model.mjs, src/discover/engine.mjs; test/plain-language.test.mjs, red first.
+- [x] T-743 (FR-775) ticket opening sentence and review-change reasons: src/discover/tickets.mjs, src/discover/plan.mjs, src/discover/reviews.mjs, src/discover/stack.mjs; test/plain-language.test.mjs, red first.
+- [x] T-744 (FR-776) proportionality pass, cuts and "What we cut and why": src/discover/plain.mjs, src/discover/prepare.mjs, src/discover/v2.mjs, src/discover/spec-cli.mjs, src/dashboard/server.mjs; test/plain-language.test.mjs, red first.

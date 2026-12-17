@@ -25,6 +25,7 @@
 // This module is pure (no I/O) so a scripted interview fixture can exercise it
 // in tests and the CLI / Claude Code skill can drive it interactively.
 
+import { requirementSentence } from './plain.mjs';
 export const QUESTION_BANK = [
   { id: 'behavior', group: 'core', prompt: 'When the trigger happens, what does the system do, and who gets what? Describe it as observable behavior, not a feature noun.' },
   { id: 'goal', group: 'core', prompt: 'What are you really trying to achieve — the goal behind this idea?' },
@@ -155,9 +156,10 @@ function toEars(text) {
 }
 
 export function deriveRequirements(state) {
+  // Spec 007 B4: one plain sentence "When X, the system does Y, so that Z", never the raw idea pasted in.
   return REQUIREMENT_FIELDS
     .filter(({ field }) => state.answers[field] && String(state.answers[field]).trim())
-    .map(({ field, id }) => ({ id, source: field, ears: toEars(state.answers[field]) }));
+    .map(({ field, id }) => ({ id, source: field, ears: requirementSentence(state, id, field) || `_(needs one plain sentence: answer the follow-up question for ${id})_` }));
 }
 
 // frontmatter "paths:": the repo area from repoContext plus any area the PO

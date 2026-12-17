@@ -28,7 +28,7 @@ describe('session chat (FR-719..722)', () => {
   // R: FR-719
   it('spec chat stores the message and the spec model reply in the session, and prints the reply', async () => {
     const m = mk(() => ({ reply: 'Got it, the groomer already takes Square.', redraw: false, question: null }));
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     const r = await spec(['chat', 'we', 'already', 'use', 'Square'], m);
     expect(r.code).toBe(0);
     expect(r.text).toMatch(/already takes Square/);
@@ -41,7 +41,7 @@ describe('session chat (FR-719..722)', () => {
   // R: FR-720
   it('a message that clearly calls for a change redraws the graph, with the chat in the drawing input, saved as a version', async () => {
     const m = mk(() => ({ reply: 'Swapping Stripe for Square.', redraw: true, question: null }));
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['chat', 'we already use Square, not Stripe'], m);
     expect(read('arch.json').components.map((c) => c.label)).toEqual(['next.js site', 'square']);
     const draws = m.calls.filter((c) => c.task === 'arch-draft');
@@ -53,7 +53,7 @@ describe('session chat (FR-719..722)', () => {
   // R: FR-720
   it('a message that opens a question puts that question next', async () => {
     const m = mk(() => ({ reply: 'Good point.', redraw: false, question: 'How should a booking for two dogs work?' }));
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['chat', 'customers might bring two dogs'], m);
     const r = await spec(['latest'], m);
     expect(r.text).toMatch(/Good point\./);
@@ -63,7 +63,7 @@ describe('session chat (FR-719..722)', () => {
   // R: FR-721
   it('the lead agent chats through the connector as the agent, and undo covers a chat turn', async () => {
     const m = mk(() => ({ reply: 'Swapping.', redraw: true, question: null }));
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['chat', 'use square'], m, { forcedBy: 'agent' });
     expect(read('state.json').chat[0].from).toBe('agent');
     await spec(['undo'], m); // the person undoes the agent's chat turn
@@ -76,7 +76,7 @@ describe('chat question order (FR-720)', () => {
   it('the newest question the chat opened is the one shown next', async () => {
     let k = 0;
     const m = mk(() => ({ reply: 'ok', redraw: false, question: ++k === 1 ? 'First question?' : 'Second question?' }));
-    await spec(['start', IDEA], m);
+    await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['chat', 'one'], m);
     await spec(['chat', 'two'], m);
     expect((await spec(['latest'], m)).text).toMatch(/Second question\?/);

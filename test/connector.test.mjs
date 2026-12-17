@@ -53,7 +53,7 @@ describe('connector tools (FR-640)', () => {
     const r = await start('human');
     expect(r.isError).toBeFalsy();
     expect(text(r)).toMatch(/Started specs\/001-add-a-refund-button/);
-    expect(text(r)).toMatch(/\[fullScope\]/);
+    expect(text(r)).toMatch(/\[f-stakes\]/);
     expect(r.structuredContent.exit).toBe(0);
     const s = await call('spec_status');
     const c = await cli(['status']);

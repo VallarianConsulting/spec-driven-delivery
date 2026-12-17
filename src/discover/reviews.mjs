@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { metered, BudgetError } from './v2.mjs';
 import { askedSoFar } from './ai-question.mjs';
 import { readArch } from '../dashboard/arch.mjs';
+import { effectiveStakes, stakesBrief, screenProposal, recordCut } from './stakes.mjs';
+import { oneLine } from './plain.mjs';
 
 export const REVIEW_KINDS = {
   security: { label: 'security', ask: 'Does any piece open a security hole: auth, secrets, injection, webhooks, payments, customer data?' },
@@ -29,6 +31,8 @@ function context(state, dir) {
     arch,
     input: {
       idea: state.idea,
+      stakes: effectiveStakes(state), // spec 007 B3: what is at stake sets how hard this round may push
+      stakesRules: stakesBrief(state),
       spec: specFile && existsSync(specFile) ? readFileSync(specFile, 'utf8').slice(0, SPEC_CHARS) : '',
       graph: arch ? { components: arch.components.map(({ id, label, assumed }) => ({ id, label, assumed: !!assumed })), edges: arch.edges } : null,
     },
@@ -76,16 +80,23 @@ export async function runReview(state, kindIn, { model, budget, dir, by = 'human
   const findings = !m.err && m.result && Array.isArray(m.result.findings) ? m.result.findings : null;
   if (!findings) return { state: cur, summary: null, questionIds: [], note: m.err ? `the review failed: ${m.err.message}` : 'the review reply was malformed; nothing was applied' };
   const ids = [];
+  const reasons = {};
   let fine = 0;
   const dropped = [];
   for (const f of findings.slice(0, 20)) {
     if (!f || typeof f !== 'object') continue;
     const q = typeof f.question === 'string' ? f.question.trim().slice(0, 500) : '';
     if ((f.decision === 'add-question' || f.decision === 'change' || f.decision === 'grow') && q) {
+      // Spec 007 B3: the never-lock-out rule and the stakes level are enforced here, in code, whatever the model proposed.
+      const screen = screenProposal(cur, q, f.answer, f.reason);
+      if (screen.verdict !== 'ok') { cur = recordCut(cur, { source: `${REVIEW_KINDS[kind].label} review`, what: q, why: screen.why, kind: screen.verdict === 'optional' ? 'optional' : 'refused' }); continue; }
       if (ids.length >= MAX_REVIEW_QUESTIONS) { dropped.push(q.slice(0, 200)); continue; }
       const n = Object.values(cur.followUpMeta || {}).filter((v) => v === 'review').length + 1;
       const id = `rv-q${n}`;
-      cur = { ...cur, pendingFollowUps: [...cur.pendingFollowUps, { id, prompt: `[${REVIEW_KINDS[kind].label} review] ${q}` }], followUpMeta: { ...cur.followUpMeta, [id]: 'review' } };
+      // Spec 007 B4: every change a review round makes carries a one-line reason a non-engineer can read.
+      const why = oneLine(f.reason || f.answer, `the ${REVIEW_KINDS[kind].label} review checked ${f.piece || 'the graph'} and found a gap`);
+      cur = { ...cur, pendingFollowUps: [...cur.pendingFollowUps, { id, prompt: `[${REVIEW_KINDS[kind].label} review] ${q} (Why we ask: ${why})`, why }], followUpMeta: { ...cur.followUpMeta, [id]: 'review' } };
+      reasons[id] = why;
       ids.push(id);
     } else if (f.decision === 'accept') fine += 1;
   }
@@ -95,11 +106,28 @@ export async function runReview(state, kindIn, { model, budget, dir, by = 'human
   const summary = `${label[0].toUpperCase()}${label.slice(1)} review: ${fine} piece check${fine === 1 ? '' : 's'} fine, ${ids.length} question${ids.length === 1 ? '' : 's'} opened.`;
   cur = {
     ...cur,
-    reviews: { ...rv, suggested: rv.suggested.filter((s) => s.kind !== kind), run: [...rv.run, { kind, by, at: new Date().toISOString(), questions: ids, fine }] },
+    reviews: { ...rv, suggested: rv.suggested.filter((s) => s.kind !== kind), run: [...rv.run, { kind, by, at: new Date().toISOString(), questions: ids, reasons, fine }] },
     chat: [...(cur.chat || []), { from: 'spec-model', text: summary, at: new Date().toISOString() }],
     log: [...cur.log, { ev: 'review', kind, by, opened: ids }],
   };
   return { state: cur, summary, questionIds: ids, note: null };
+}
+
+// Spec 007 B3: after the stakes level changes, every review round that had run runs again (setStakes queued them).
+export async function rerunReviews(state, opts) {
+  let cur = state;
+  const kinds = (cur.reviews && cur.reviews.rerun) || [];
+  if (!kinds.length) return { state: cur, summaries: [], note: null };
+  cur = { ...cur, reviews: { ...cur.reviews, rerun: [] } };
+  const summaries = [];
+  let note = null;
+  for (const k of kinds) {
+    const r = await runReview(cur, k, { ...opts, by: 'stakes-change' });
+    cur = r.state;
+    if (r.summary) summaries.push(r.summary);
+    if (r.note) { note = r.note; cur = { ...cur, reviews: { ...cur.reviews, rerun: [...(cur.reviews.rerun || []), k] } }; break; } // keep the rest queued
+  }
+  return { state: cur, summaries, note };
 }
 
 export function reviewsText(state) {

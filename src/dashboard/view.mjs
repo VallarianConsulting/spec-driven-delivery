@@ -2,6 +2,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { REVIEW_KINDS } from '../discover/reviews.mjs';
+import { stakesOf, STAKES, STAKES_LABEL } from '../discover/stakes.mjs';
 import { SHAPES, ALL_KINDS, boxKind, openCount } from '../discover/shapes.mjs';
 import {
   v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers, DEFAULT_BUDGET,
@@ -85,6 +86,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
       status: state.approved ? 'approved' : 'draft', approvedBy: state.approvedBy || null,
       tier, floor: floor.tier, floorWhy: floor.reasons.join('; '),
       mode: state.answerMode,
+      stakes: stakesOf(state), stakesLabel: stakesOf(state) ? STAKES_LABEL[stakesOf(state)] : null, stakesChoices: STAKES.map((k) => ({ key: k, label: STAKES_LABEL[k] })),
       answered: answeredIds.length, total: qs.length,
       stackRounds: stack?.challenge?.rounds?.length || 0,
       usd: u.usd || 0, maxUsd: config.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, calls: u.calls || 0, maxCalls: config.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
@@ -100,6 +102,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
       menu: Object.entries(REVIEW_KINDS).map(([kind, v]) => ({ kind, label: v.label })),
     },
     approved: !!state.approved,
+    cuts: (state.proportionality?.cuts || []).map(({ id, what, why, decision }) => ({ id, what, why, decision: decision || null })),
     chat: (state.chat || []).slice(-30).map(({ from, who, text, at }) => ({ from, who: who || null, text, at })),
     open: qs.filter((q) => !(q.id in state.answers)).map((q) => q.id),
     arch: withShapes(arch, state),
