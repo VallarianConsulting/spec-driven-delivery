@@ -78,7 +78,7 @@ describe('the pages and their addresses (FR-790)', () => {
     expect(home.text).not.toContain('id="root"');
     const legacy = await req(d.port, { path: `/?t=${d.token}` });
     expect(legacy.status).toBe(200);
-    expect(legacy.headers['set-cookie']).toMatch(/spec_token_/);
+    expect(String(legacy.headers['set-cookie'])).toMatch(/spec_token_/);
     expect(legacy.text).toContain('id="root"');
     expect(legacy.text).toContain(`name="spec-id" content="${id}"`);
   });
@@ -89,7 +89,7 @@ describe('the pages and their addresses (FR-790)', () => {
     const r = await get(`/s/${id}`);
     expect(r.status).toBe(200);
     expect(r.text).toContain(`name="spec-id" content="${id}"`);
-    expect((await req(d.port, { path: `/s/${id}?t=${d.token}` })).headers['set-cookie']).toMatch(/spec_token_/);
+    expect(String((await req(d.port, { path: `/s/${id}?t=${d.token}` })).headers['set-cookie'])).toMatch(/spec_token_/);
     expect((await get('/s/00000000.nope')).status).toBe(404);
     expect((await get('/s/..%2f..%2fetc')).status).toBe(404);
     expect((await req(d.port, { path: `/s/${id}` })).status).toBe(401);
@@ -109,11 +109,12 @@ describe('a new spec from the dashboard (FR-789)', () => {
     const j = r.json();
     const spec = (await list()).specs.find((s) => s.id === j.id);
     expect(spec.title).toMatch(/podcast clip maker/i);
-    const st = loadState(spec.dir);
+    const dirOf = join(a, 'specs', spec.name);
+    const st = loadState(dirOf);
     expect(st.askStakes).toBe(true);
     expect(st.answerMode).toBe('human');
     expect(st.log.at(-1)).toMatchObject({ ev: 'started', by: 'human', name: 'Eric' });
-    expect(spec.dir.startsWith(a)).toBe(true); // the dashboard's own root
+    expect(existsSync(dirOf)).toBe(true); // the dashboard's own root
     expect(j.url).toBe(`/s/${j.id}`);
   });
 
@@ -202,6 +203,7 @@ describe('ticket status on the close-out view (FR-785, FR-786)', () => {
 
   // R: FR-786
   it('a tracker that never answers does not delay the page: it comes back at once with "status unknown"', async () => {
+    d.statusCache.clear();
     state.never = true;
     const t0 = Date.now();
     const v = await view();

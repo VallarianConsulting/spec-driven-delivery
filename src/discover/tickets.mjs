@@ -78,7 +78,7 @@ export async function pushTickets(set, dir, client) {
 
 // The real trackers. GitHub: the gh CLI (epic issue + child issues, each child listed in the epic as a task line).
 // Linear: GraphQL with LINEAR_API_KEY, children created with parentId.
-export function trackerClient(tracker, { env = process.env, run } = {}) {
+export function trackerClient(tracker, { env = process.env, run, fetch: fetchImpl = globalThis.fetch } = {}) {
   if (!tracker || !tracker.kind) return null;
   if (tracker.kind === 'github') {
     if (!/^[\w.-]+\/[\w.-]+$/.test(String(tracker.repo || ''))) throw new Error('tracker.repo must be owner/name');
@@ -93,11 +93,16 @@ export function trackerClient(tracker, { env = process.env, run } = {}) {
     if (!key) throw new Error('tracker linear needs LINEAR_API_KEY in the environment');
     if (!tracker.team) throw new Error('tracker.team (Linear team id) is required');
     const q = async (query, variables) => {
-      const r = await fetch('https://api.linear.app/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: key }, body: JSON.stringify({ query, variables }) });
+      const r = await fetchImpl('https://api.linear.app/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: key }, body: JSON.stringify({ query, variables }) });
       const j = await r.json(); if (j.errors) throw new Error(`linear: ${j.errors[0].message}`); return j.data;
     };
     const create = async (title, description, parentId) => (await q('mutation($i: IssueCreateInput!){ issueCreate(input:$i){ issue { id identifier } } }', { i: { teamId: tracker.team, title, description, ...(parentId ? { parentId } : {}) } })).issueCreate.issue.id;
-    return { createEpic: (e) => create(`Epic: ${e.title}`, e.body), createChild: (t, epic) => create(`${t.id}: ${t.title}`, t.body, epic) };
+    // Spec 008 FR-786: read the state of tickets already created (ids from report/tickets.json): Map(id -> { name, type }).
+    const states = async (ids) => {
+      const d = await q('query($ids: [ID!]) { issues(first: 250, filter: { id: { in: $ids } }) { nodes { id state { name type } } } }', { ids });
+      return new Map(((d.issues && d.issues.nodes) || []).filter((n) => n && n.state).map((n) => [n.id, { name: n.state.name, type: n.state.type }]));
+    };
+    return { createEpic: (e) => create(`Epic: ${e.title}`, e.body), createChild: (t, epic) => create(`${t.id}: ${t.title}`, t.body, epic), states };
   }
   throw new Error(`unknown tracker kind "${tracker.kind}": github or linear`);
 }

@@ -10,7 +10,13 @@ import { homedir } from 'node:os';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { loadState, saveState as saveStateFile } from '../discover/store.mjs';
+import { loadState, saveState as saveStateFile, beginSpec } from '../discover/store.mjs';
+import { listLibrary, resolveSpecId } from '../discover/library.mjs';
+import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from '../discover/lifecycle.mjs';
+import { LockedError } from '../discover/lock.mjs';
+import { closeOutView } from './closeout.mjs';
+import { createStatusCache, createdIds, localTickets, summarize } from '../discover/ticket-status.mjs';
+import { trackerClient } from '../discover/tickets.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
 import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, approve, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
@@ -53,13 +59,13 @@ function budgetOf(config) {
   };
 }
 
-export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, rotateToken = false } = {}) {
+export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, rotateToken = false } = {}) {
   const realRoot = realpathSync(root);
-  const dir = realpathSync(specDir);
-  if (!inside(realRoot, dir)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
+  const dir0 = realpathSync(specDir);
+  if (!inside(realRoot, dir0)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
   // Like the connector: the recorded answer_mode must match the configured one, or the dashboard will not run on this spec.
   const configured = config.answer_mode || 'human';
-  const recorded = loadState(dir).answerMode;
+  const recorded = loadState(dir0).answerMode;
   if (recorded !== configured) throw new Error(`refused: this spec was recorded with answer_mode=${recorded} but config is answer_mode=${configured}`);
   const evidenceRoots = checkEvidenceRoots(realRoot, config.evidence_roots); // FR-692
   const human = as || config.human_name || null;
@@ -79,7 +85,21 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   let boundPort = 0;
   const originsOk = () => [`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`, ...(pub ? [pub.origin] : [])];
 
-  async function view() {
+  const watchers = new Map(); // folder -> { w, timer }
+  function ensureWatch(folder) {
+    if (watchers.has(folder)) return;
+    const rec = { w: null, timer: null };
+    rec.w = watch(folder, () => {
+      clearTimeout(rec.timer);
+      rec.timer = setTimeout(() => {
+        version += 1;
+        for (const c of clients) if (c.dir === folder) c.res.write(`event: update\ndata: ${version}\n\n`);
+      }, 60);
+    });
+    watchers.set(folder, rec);
+  }
+
+  async function view(dir) {
     const state = loadState(dir);
     const a0 = archView(dir, { hasModel: !!model, note: archNote });
     // FR-738/740: each box carries its contract card and the machine bound to its role, for tap-to-open.
@@ -87,11 +107,86 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     const key = JSON.stringify([a.components.map((c) => [c.id, c.label]), a.edges]);
     if (!layoutCache.has(key)) { layoutCache.clear(); layoutCache.set(key, await layoutDiagram(a)); }
     a.layout = layoutCache.get(key);
-    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows: stackRows(dir, a), ephemeral: { version, hasModel: !!model } });
+    return buildView({ root: realRoot, dir, state, config, human, arch: a, rows: stackRows(dir, a), ephemeral: { version, hasModel: !!model, closed: state.closed ? closeOut(dir, state) : null, archived: !!state.archived } });
+  }
+
+  // ---- Spec 008: the library and the close-out ----
+  const library = () => listLibrary({ root: realRoot, config });
+  const specIdFor = (dir) => (library().specs.find((s) => s.dir === dir) || {}).id || null;
+  const statusCache = createStatusCache({ timeoutMs: Number(config.dashboard && config.dashboard.status_timeout_ms) || 4000 });
+  // FR-786: ticket states come from the tracker the project configures (Linear), read through the tracker connector.
+  // null when there is no tracker, or none of this spec's tickets were created in it.
+  function statusLoader(dir, local) {
+    const t = config.tracker;
+    if (!t || t.kind !== 'linear') return null;
+    const created = createdIds(dir);
+    const pairs = local.filter((x) => created[x.id]).map((x) => [x.id, created[x.id]]);
+    if (!pairs.length) return null;
+    return async () => {
+      const ids = pairs.map((x) => x[1]);
+      let m;
+      if (trackerStates) m = await trackerStates(t, ids);
+      else { const c = trackerClient(t, { env }); if (!c.states) throw new Error('this tracker cannot report states'); m = await c.states(ids); }
+      return new Map(pairs.filter(([, tid]) => m.has(tid)).map(([id, tid]) => [id, m.get(tid)]));
+    };
+  }
+  function closeOut(dir, state) {
+    const local = localTickets(state, dir);
+    const loader = statusLoader(dir, local);
+    const r = loader ? statusCache.get(dir, loader) : { value: null, pending: false };
+    return closeOutView({ state, dir, local, byId: r.value, pending: r.pending });
+  }
+  function libraryView() {
+    const l = library();
+    let pending = false;
+    const specs = l.specs.map(({ dir, root: _r, ...s }) => {
+      if (!s.tickets || !config.tracker) return s;
+      const st = loadState(dir);
+      const local = localTickets(st, dir);
+      const loader = statusLoader(dir, local);
+      if (!loader) return s;
+      const r = statusCache.get(dir, loader);
+      if (r.pending) pending = true;
+      return r.value ? { ...s, tickets: { ...s.tickets, done: summarize(local, r.value).done } } : s;
+    });
+    return { specs, counts: l.counts, human: human || null, pending };
+  }
+  async function postLifecycle(dir, verb) {
+    return serial(async () => {
+      const st = loadState(dir);
+      const who = { by: 'human', name: human, at: new Date().toISOString() };
+      try {
+        if (verb === 'reopen') {
+          const r = reopenSpec(dir, who);
+          const id = specIdFor(r.dir);
+          return { id, name: r.name, url: id ? `/s/${id}` : '/' };
+        }
+        const next = { close: closeSpec, archive: archiveSpec, unarchive: unarchiveSpec }[verb];
+        saveState(dir, verb === 'close' ? next(st, dir, who) : next(st, who));
+        recordVersion(dir, { by: human, trigger: verb === 'close' ? 'closed' : verb });
+      } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      return view(dir);
+    });
+  }
+  // FR-789: "+ New spec" goes through the same start path as `spec start`, as the person the dashboard answers as.
+  async function postNewSpec({ idea }) {
+    return serial(async () => {
+      const b = beginSpec(realRoot, { idea: idea.trim(), answerMode: config.answer_mode || 'human', by: 'human', name: human });
+      if (model) {
+        try {
+          const d = await draftArch({ state: loadState(b.dir), dir: b.dir, model, budget: budgetOf(config), qid: 'start' });
+          saveState(b.dir, d.state);
+        } catch { /* the graph is drawn on the next turn */ }
+        await askNext(b.dir);
+      }
+      recordVersion(b.dir, { by: human, trigger: 'start' });
+      const id = specIdFor(b.dir);
+      return { id, name: b.name, url: id ? `/s/${id}` : '/' };
+    });
   }
 
   // After a human answer (or at start): let the evidence mode answer what it can prove.
-  async function advance(state, dirName) {
+  async function advance(state, dir) {
     if (state.answerMode !== 'human' && model) {
       const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots, save: (st) => saveState(dir, st) });
       state = r.state;
@@ -104,7 +199,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     return state;
   }
 
-  async function postAnswer({ qid, input }) {
+  async function postAnswer(dir, { qid, input }) {
     return serial(async () => {
       let state = loadState(dir);
       let after;
@@ -112,26 +207,26 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         after = applyAnswer(state, qid, input, { by: 'human' });
       } catch (e) {
         if (e instanceof RefusalError) { saveState(dir, e.state); await notifyAbout('approval-refused', { spec: basename(dir), blockers: [e.message] }); }
-        throw Object.assign(e, { status: 400 });
+        throw Object.assign(e, { status: e.status || 400 });
       }
       after = { ...after, log: [...after.log, { ev: 'dashboard-answer', qid, by: 'human', name: human }] };
       after = { ...after, skipped: (after.skipped || []).filter((x) => x !== qid) };
       after = applyCoverage(after, qid, { by: 'human' }); // FR-724
-      after = await advance(after);
+      after = await advance(after, dir);
       if (model && (after.reviews?.rerun || []).length) after = (await rerunReviews(after, { model, budget: budgetOf(config), dir, by: human })).state; // spec 007 B3
       const drafted = await draftArch({ state: after, dir, model, budget: budgetOf(config), qid });
       archNote = drafted.note;
       saveState(dir, drafted.state);
-      await askNext(); // FR-723
+      await askNext(dir); // FR-723
       recordVersion(dir, { by: human, trigger: `answer ${qid}` }); // FR-716
       const item = nextItem(drafted.state);
       if (item.kind === 'question') await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
-      return view();
+      return view(dir);
     });
   }
 
   // FR-723: the spec model writes the next question from the graph and the written spec.
-  async function askNext() {
+  async function askNext(dir) {
     if (!model) return;
     try {
       const r = await aiNextQuestion(loadState(dir), { model, budget: budgetOf(config), dir });
@@ -143,19 +238,19 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   }
 
   // FR-727: one review, one pass.
-  async function postReview({ kind }) {
+  async function postReview(dir, { kind }) {
     return serial(async () => {
       if (!reviewKind(kind)) throw Object.assign(new Error('unknown review kind'), { status: 400 });
       const r = await runReview(loadState(dir), kind, { model, budget: budgetOf(config), dir, by: human });
       saveState(dir, r.state);
       if (r.note) archNote = r.note;
-      else { await askNext(); recordVersion(dir, { by: human, trigger: `review ${reviewKind(kind)}` }); }
-      return view();
+      else { await askNext(dir); recordVersion(dir, { by: human, trigger: `review ${reviewKind(kind)}` }); }
+      return view(dir);
     });
   }
 
   // Spec 007 B3: change the stakes level (header). Same path as answering the first question, so the review rounds re-run.
-  async function postStakes({ level }) {
+  async function postStakes(dir, { level }) {
     return serial(async () => {
       if (!STAKES.includes(level)) throw Object.assign(new Error(`stakes must be one of ${STAKES.join(', ')}`), { status: 400 });
       let st = loadState(dir);
@@ -164,22 +259,22 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       if (model && (st.reviews?.rerun || []).length) st = (await rerunReviews(st, { model, budget: budgetOf(config), dir, by: human })).state;
       saveState(dir, st);
       recordVersion(dir, { by: human, trigger: `stakes ${level}` });
-      return view();
+      return view(dir);
     });
   }
 
   // Spec 007 B4: accept or reject one cut the proportionality pass offered.
-  async function postCut({ id, decision }) {
+  async function postCut(dir, { id, decision }) {
     return serial(async () => {
       let st;
-      try { st = decideCut(loadState(dir), id, decision, human); } catch (e) { throw Object.assign(e, { status: 400 }); }
+      try { st = decideCut(loadState(dir), id, decision, human); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, st);
-      return view();
+      return view(dir);
     });
   }
 
   // FR-729: the Done button, pressed by the named person: final suggestions, approve, draft the plan.
-  async function postDone() {
+  async function postDone(dir) {
     return serial(async () => {
       if (model) { try { saveState(dir, (await suggestReviews(loadState(dir), { model, budget: budgetOf(config), dir, force: true })).state); } catch { /* suggestions never block */ } }
       if (model) { try { const pr = await prepareForApproval(loadState(dir), { model, budget: budgetOf(config), dir }); saveState(dir, pr.state); } catch { /* the pass never blocks */ } }
@@ -187,7 +282,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       const r = approve(st, human);
       if (!r.approved) {
         saveState(dir, { ...st, log: [...st.log, { ev: 'done-refused', by: human, blockers: r.blockers.length }] });
-        return { ...(await view()), doneRefused: r.blockers };
+        return { ...(await view(dir)), doneRefused: r.blockers };
       }
       saveState(dir, r.state);
       recordVersion(dir, { by: human, trigger: 'done' });
@@ -196,14 +291,14 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         saveState(dir, p.state);
         recordVersion(dir, { by: human, trigger: 'plan' });
       } catch (e) { archNote = `approved, but the plan was not drafted: ${e.message}`; }
-      return view();
+      return view(dir);
     });
   }
 
-  async function postChat({ text }) {
+  async function postChat(dir, { text }) {
     return serial(async () => {
       let r;
-      try { r = await chatTurn(loadState(dir), { text, from: 'human', who: human, model, budget: budgetOf(config), dir }); } catch (e) { throw Object.assign(e, { status: 400 }); }
+      try { r = await chatTurn(loadState(dir), { text, from: 'human', who: human, model, budget: budgetOf(config), dir }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       saveState(dir, r.state);
       archNote = r.note;
       if (r.redraw) {
@@ -211,33 +306,33 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
         archNote = drafted.note;
         saveState(dir, drafted.state);
       }
-      await askNext(); // FR-723
+      await askNext(dir); // FR-723
       recordVersion(dir, { by: human, trigger: 'chat' }); // FR-716
       if (r.questionId) await notifyAbout('question', { id: r.questionId, text: r.questionId, spec: basename(dir) });
-      return view();
+      return view(dir);
     });
   }
 
-  async function postUndo({ to = null }) {
+  async function postUndo(dir, { to = null }) {
     return serial(async () => {
-      try { undoTo(dir, { to, by: human, save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: 400 }); }
-      return view();
+      try { undoTo(dir, { to, by: human, save: (st) => saveState(dir, st) }); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      return view(dir);
     });
   }
 
-  async function postSkip({ qid }) {
+  async function postSkip(dir, { qid }) {
     return serial(async () => {
-      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human', human)); } catch (e) { throw Object.assign(e, { status: 400 }); }
-      return view();
+      try { saveState(dir, skipQuestion(loadState(dir), qid, 'human', human)); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
+      return view(dir);
     });
   }
 
   // Spec 007 B1: a person changes a box's kind; its checklist is asked afresh.
-  async function postKind({ id, kind }) {
+  async function postKind(dir, { id, kind }) {
     return serial(async () => {
-      try { saveState(dir, setKind(loadState(dir), id, kind, 'human')); } catch (e) { throw Object.assign(e, { status: 400 }); }
+      try { saveState(dir, setKind(loadState(dir), id, kind, 'human')); } catch (e) { throw Object.assign(e, { status: e.status || 400 }); }
       recordVersion(dir, { by: human, trigger: `kind ${id}` });
-      return view();
+      return view(dir);
     });
   }
 
@@ -271,8 +366,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       const p = url.pathname;
 
       // Public, token-free: only the page script and the self-hosted fonts.
-      if (method === 'GET' && p === '/app.js') return send(res, 200, readFileSync(join(PUBLIC, 'app.js')), 'text/javascript; charset=utf-8');
-      if (method === 'GET' && p === '/mobile.js') return send(res, 200, readFileSync(join(PUBLIC, 'mobile.js')), 'text/javascript; charset=utf-8');
+      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
       const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
       if (method === 'GET' && f) {
         const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
@@ -289,78 +383,135 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       //    it requires Secure, which plain-http loopback cannot use.
       const cookieName = `spec_token_${boundPort}`;
       const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
-      const viaQuery = method === 'GET' && p === '/' ? url.searchParams.get('t') : null;
+      const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
       const okCookie = cookie !== undefined && same(cookie, token);
       const okQuery = viaQuery !== null && same(viaQuery, token);
       if (!okHeader && !okCookie && !okQuery) return fail(res, 401, 'missing or wrong token');
 
+      const setCookie = okQuery && !okCookie ? { 'set-cookie': `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict` } : {};
+      // The spec page carries the spec's id, so the page can name it on every call and move its own address to /s/<id>.
+      const specPage = (id) => send(res, 200, readFileSync(join(PUBLIC, 'index.html'), 'utf8').replace('</head>', `${id ? `<meta name="spec-id" content="${id}">\n` : ''}</head>`), 'text/html; charset=utf-8', setCookie);
+      // FR-790: `/?t=` is still the single-spec address; `/` on its own is the All specs page.
       if (method === 'GET' && p === '/') {
-        const html = readFileSync(join(PUBLIC, 'index.html'), 'utf8');
-        return send(res, 200, html, 'text/html; charset=utf-8', okQuery && !okCookie ? { 'set-cookie': `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict` } : {});
+        if (okQuery) return specPage(specIdFor(dir0));
+        return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       }
-      if (method === 'GET' && p === '/api/view') return send(res, 200, await view());
+      // `/library?t=<token>` opens the All specs page from a fresh browser (the token is swapped for the cookie, like `/?t=`).
+      if (method === 'GET' && p === '/library') return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
+      const sp = /^\/s\/([^/]+)$/.exec(p);
+      if (method === 'GET' && sp) {
+        let sid = null; try { sid = decodeURIComponent(sp[1]); } catch { /* malformed: no such spec */ }
+        const e = resolveSpecId(library(), sid);
+        return e ? specPage(e.id) : fail(res, 404, 'no such spec');
+      }
+      // FR-791: a request names a spec only by an id this server looks up in its own list; roots come from the config alone.
+      const specFor = () => {
+        const sid = url.searchParams.get('s');
+        if (sid === null) return dir0;
+        const e = resolveSpecId(library(), sid);
+        if (!e) throw Object.assign(new Error('no such spec'), { status: 404 });
+        return e.dir;
+      };
+      if (method === 'GET' && p === '/api/specs') return send(res, 200, libraryView());
+      if (method === 'GET' && p === '/api/view') return send(res, 200, await view(specFor()));
       // FR-741: the report files, written fresh from the record on each download (fixed names only, no paths).
-      const rp = /^\/api\/report\/(architecture\.svg|stack\.md|build-prompt\.md)$/.exec(p);
+      const rp = /^\/api\/report\/(architecture\.svg|stack\.md|build-prompt\.md|spec\.md)$/.exec(p);
       if (method === 'GET' && rp) {
-        const { writeReport } = await import('../discover/report.mjs');
-        await serial(async () => { await writeReport(loadState(dir), dir); });
+        const rdir = specFor();
         const type = rp[1].endsWith('.svg') ? 'image/svg+xml' : 'text/markdown; charset=utf-8';
-        const { reportDir } = await import('../discover/report.mjs');
-        return send(res, 200, readFileSync(join(reportDir(dir), rp[1])), type, { 'content-disposition': `attachment; filename="${rp[1]}"`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
+        let body;
+        if (rp[1] === 'spec.md') body = readFileSync(join(rdir, 'spec.md')); // the written spec, as the engine keeps it
+        else {
+          const { writeReport, reportDir } = await import('../discover/report.mjs');
+          // a closed spec is a record: its report is served as it is, and only written when there is none yet
+          if (!loadState(rdir).closed || !existsSync(join(rdir, 'report', rp[1]))) await serial(async () => { await writeReport(loadState(rdir), rdir); });
+          body = readFileSync(join(reportDir(rdir), rp[1]));
+        }
+        return send(res, 200, body, type, { 'content-disposition': `attachment; filename="${rp[1]}"`, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' });
       }
       if (method === 'GET' && p === '/api/events') {
+        specFor(); // an unknown id is a 404 before the stream opens
         res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', { connection: 'keep-alive' }));
         res.write(`retry: 2000\n\nevent: hello\ndata: ${version}\n\n`);
-        clients.add(res);
-        req.on('close', () => clients.delete(res));
+        const rec = { res, dir: specFor() };
+        ensureWatch(rec.dir);
+        clients.add(rec);
+        req.on('close', () => clients.delete(rec));
         return undefined;
+      }
+      const dir = specFor();
+      const JSON_ONLY = () => (/^application\/json/i.test(req.headers['content-type'] || '') ? null : fail(res, 415, 'content-type must be application/json'));
+      const NO_HUMAN = 'no human name: start with --as <name> or set human_name in spec.config.json';
+      if (method === 'POST' && p === '/api/specs/new') {
+        if (JSON_ONLY()) return undefined;
+        if (!human) return fail(res, 400, NO_HUMAN);
+        const body = await readBody(req);
+        if (typeof body.idea !== 'string' || !body.idea.trim()) return fail(res, 400, 'idea is required: say what you want built');
+        if (body.idea.length > 4000) return fail(res, 400, 'the idea is too long (4000 characters at most)');
+        return send(res, 200, await postNewSpec(body));
+      }
+      if (method === 'POST') {
+        // A spec of another root answers only when it was recorded under the mode this dashboard is configured for.
+        if (dir !== dir0 && loadState(dir).answerMode !== (config.answer_mode || 'human')) return fail(res, 409, `refused: this spec was recorded with answer_mode=${loadState(dir).answerMode} but config is answer_mode=${config.answer_mode || 'human'}`);
+        // FR-781: a closed spec takes no change; the message says who closed it and how to reopen it.
+        if (['/api/answer', '/api/skip', '/api/chat', '/api/stakes', '/api/cut', '/api/kind', '/api/undo', '/api/done', '/api/review'].includes(p)) {
+          const st = loadState(dir);
+          if (st.closed) return fail(res, 409, new LockedError(st, 'be changed').message);
+        }
+        const verb = { '/api/close': 'close', '/api/reopen': 'reopen', '/api/archive': 'archive', '/api/unarchive': 'unarchive' }[p];
+        if (verb) {
+          if (JSON_ONLY()) return undefined;
+          if (!human) return fail(res, 400, NO_HUMAN);
+          await readBody(req);
+          return send(res, 200, await postLifecycle(dir, verb));
+        }
       }
       if (method === 'POST' && (p === '/api/review' || p === '/api/done')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
-        if (p === '/api/done') return send(res, 200, await postDone());
+        if (p === '/api/done') return send(res, 200, await postDone(dir));
         if (typeof body.kind !== 'string') return fail(res, 400, 'kind is required');
-        return send(res, 200, await postReview(body));
+        return send(res, 200, await postReview(dir, body));
       }
       if (method === 'POST' && (p === '/api/stakes' || p === '/api/cut')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
-        if (p === '/api/stakes') return send(res, 200, await postStakes(body));
+        if (p === '/api/stakes') return send(res, 200, await postStakes(dir, body));
         if (typeof body.id !== 'string') return fail(res, 400, 'id is required');
-        return send(res, 200, await postCut(body));
+        return send(res, 200, await postCut(dir, body));
       }
       if (method === 'POST' && p === '/api/chat') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (typeof body.text !== 'string' || !body.text.trim()) return fail(res, 400, 'text is required');
-        return send(res, 200, await postChat(body));
+        return send(res, 200, await postChat(dir, body));
       }
       if (method === 'POST' && p === '/api/kind') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (typeof body.id !== 'string' || typeof body.kind !== 'string') return fail(res, 400, 'id and kind are required');
-        return send(res, 200, await postKind(body));
+        return send(res, 200, await postKind(dir, body));
       }
       if (method === 'POST' && p === '/api/undo') {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
         const body = await readBody(req);
         if (body.to !== undefined && body.to !== null && !Number.isInteger(body.to)) return fail(res, 400, 'to must be a version number');
-        return send(res, 200, await postUndo(body));
+        return send(res, 200, await postUndo(dir, body));
       }
       if (method === 'POST' && (p === '/api/answer' || p === '/api/skip')) {
         if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
         const body = await readBody(req);
         if (typeof body.qid !== 'string') return fail(res, 400, 'qid is required');
         if (!human) return fail(res, 400, 'no human name: start with --as <name> or set human_name in spec.config.json');
-        if (p === '/api/skip') return send(res, 200, await postSkip(body));
+        if (p === '/api/skip') return send(res, 200, await postSkip(dir, body));
         if (typeof body.input !== 'string') return fail(res, 400, 'input is required');
-        return send(res, 200, await postAnswer(body));
+        return send(res, 200, await postAnswer(dir, body));
       }
       return fail(res, 404, 'not found');
     } catch (e) {
@@ -374,17 +525,11 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   boundPort = server.address().port;
 
   // Live: watch the spec folder, push to every page. One timer, no polling.
-  let timer = null;
-  const watcher = watch(dir, () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      version += 1;
-      for (const c of clients) c.write(`event: update\ndata: ${version}\n\n`);
-    }, 60);
-  });
+  // One watcher per spec folder that has a page open (started lazily), each with its own timer.
+  ensureWatch(dir0);
 
   if (model) {
-    try { await serial(async () => { const s = loadState(dir); const a = await advance(s); if (a !== s) saveState(dir, a); }); } catch { /* a model problem must not stop the dashboard */ }
+    try { await serial(async () => { const s = loadState(dir0); const a = await advance(s, dir0); if (a !== s) saveState(dir0, a); }); } catch { /* a model problem must not stop the dashboard */ }
   }
 
   const url = `http://127.0.0.1:${boundPort}/?t=${token}`;
@@ -401,14 +546,13 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
     }, Math.max(10, Math.min(5000, idleMs / 4)));
   }
   const api = {
-    server, port: boundPort, token, url, dir,
+    server, port: boundPort, token, url, dir: dir0, statusCache,
     async close() {
       if (closed) return;
       closed = true;
       clearInterval(idleTimer);
-      clearTimeout(timer);
-      watcher.close();
-      for (const c of clients) c.end();
+      for (const w of watchers.values()) { clearTimeout(w.timer); w.w.close(); }
+      for (const c of clients) c.res.end();
       server.closeAllConnections?.();
       await new Promise((r) => server.close(r));
     },

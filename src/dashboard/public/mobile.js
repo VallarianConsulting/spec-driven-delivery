@@ -368,10 +368,10 @@
     if (v.approved) {
       out.push(h('div', 'card', { style: 'padding:14px;background:var(--new);border-color:#2a5a47;margin-bottom:16px', 'data-done': true },
         h('div', 'mono', { style: 'color:var(--accl);font-size:12px;margin-bottom:4px' }, 'DONE · approved, plan drafted'),
-        h('div', null, { style: 'font-size:14px;color:var(--body)' }, 'The spec is closed. Report and tickets are ready below.')));
+        h('div', null, { style: 'font-size:14px;color:var(--body)' }, 'The spec is approved. Report and tickets are ready below; close it when the build is done.')));
       out.push(h('div', 'lbl', { style: 'margin-bottom:8px' }, 'Report downloads'));
       [['architecture.svg', 'Graph picture', 'SVG · the architecture'], ['stack.md', 'Tech stack', 'MD · what runs where and why'], ['build-prompt.md', 'Build prompt', 'MD · hand to the builder agent']].forEach(([f, t, sub], i) => {
-        out.push(h('a', 'card', { href: `/api/report/${f}`, download: f, 'data-testid': `download-${i}`, 'aria-label': `Download ${t}`, style: 'display:flex;align-items:center;gap:12px;padding:0 14px;min-height:64px;text-decoration:none;margin-bottom:8px' },
+        out.push(h('a', 'card', { href: sd.withSpec(`/api/report/${f}`), download: f, 'data-testid': `download-${i}`, 'aria-label': `Download ${t}`, style: 'display:flex;align-items:center;gap:12px;padding:0 14px;min-height:64px;text-decoration:none;margin-bottom:8px' },
           h('span', null, { style: 'flex:1' }, h('span', null, { style: 'display:block;font-weight:600;color:var(--tx)' }, t), h('span', 'mono', { style: 'font-size:12px;color:var(--body)' }, sub)),
           h('span', null, { style: 'width:44px;height:44px;border:1px solid var(--acc);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--acc);font-size:18px' }, '↓')));
       });
@@ -382,6 +382,8 @@
           h('div', null, { style: 'padding:12px 14px;display:flex;gap:10px;align-items:center' }, h('span', 'chip new', null, 'epic'), h('span', null, { style: 'font-weight:600;font-size:15px;overflow-wrap:anywhere' }, tk.epic)),
           ...tk.items.map((t, i) => h('div', null, { 'data-testid': `ticket-${i + 1}`, style: 'display:flex;align-items:center;gap:10px;padding:8px 14px;min-height:52px;border-top:1px solid var(--bd)' },
             h('span', 'mono', { style: 'font-size:12px;color:var(--body);flex:none;max-width:42%;overflow-wrap:anywhere' }, t.id), h('span', null, { style: 'flex:1;font-size:14px;color:var(--tx);overflow-wrap:anywhere' }, t.title)))));
+        out.push(on(h('button', 'btn ghost', { type: 'button', style: 'margin:16px 0 8px;min-height:52px', 'data-testid': 'close-spec' }, 'Close this spec'), 'click', () => act('/api/close', {})));
+        out.push(h('div', 'mono', { style: 'font-size:12px;color:var(--body)' }, 'Closing locks its answers. Reopen it later as a new version.'));
       } else out.push(h('div', 'mono', { style: 'font-size:12px;color:var(--body);margin-top:14px' }, 'No tickets were drafted for this spec.'));
       return out;
     }
