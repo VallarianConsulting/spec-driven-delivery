@@ -41,6 +41,34 @@ const clip = (t, n) => { const w = String(t || '').replace(/\s+/g, ' ').trim().r
 const lowerFirst = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 const stripWhen = (s) => String(s).replace(/^\s*when\s+/i, '').replace(/^the system\s+/i, '');
 
+// VAL-1463: can this answer follow "the system" as a predicate?
+//
+// The composer splices the answer in after "the system", which is only correct
+// when the answer is a VERB PHRASE ("records the page"). Two real answers broke
+// it: a noun phrase with no verb at all ("no per-service adapters") and a whole
+// sentence with its own subject ("a failed job is retried once"). Both came out
+// garbled — "the system no per-service adapters", "the system a failed job is
+// retried once" — and both were emitted as though they were fine, which is worse
+// than an obvious failure: a garbled requirement still gets approved and built
+// from.
+//
+// The test is deliberately crude and NAMED as a heuristic. An answer that begins
+// with a determiner, pronoun or quantifier cannot be a predicate, so it is not
+// one. Deciding "does this contain a finite verb" without a parser is not
+// possible in general, so the fallback is a list of auxiliaries and finite
+// forms; anything that matches is a clause and is used WITHOUT "the system",
+// anything that does not becomes a question rather than a guess.
+const NON_PREDICATE_START = /^(a|an|the|it|its|they|them|this|that|these|those|no|none|each|every|all|some|any|both|few|many|more|most|my|our|your|his|her)\b/i;
+const FINITE_VERB = /\b(is|are|was|were|be|been|being|has|have|had|will|would|can|could|may|might|must|shall|should|does|do|did|goes|goes|runs|run|ships|ships|records|waits|creates|returns|rejects|fails|passes)\b/i;
+
+export function predicateOrClause(answer) {
+  const t = String(answer).replace(/\s+/g, ' ').trim().replace(/^(shall|does|will)\s+/i, '').replace(/\.$/, '');
+  if (!t) return { kind: 'none' };
+  if (!NON_PREDICATE_START.test(t)) return { kind: 'predicate', text: t };
+  // Not a predicate. Either a clause with its own subject, or nothing usable.
+  return FINITE_VERB.test(t) ? { kind: 'clause', text: lowerFirst(t) } : { kind: 'none' };
+}
+
 // Sentence for one answer field. A model-written sentence (state.plainReqs) wins when it passes; otherwise a
 // short composed one from the answers, each part clipped under the verbatim limit. If nothing usable can be made
 // the requirement is a question (returns null).
@@ -53,9 +81,20 @@ export function requirementSentence(state, id, source) {
   const x = a.trigger || a.who;
   const z = a.goal;
   const when = x ? lowerFirst(clip(stripWhen(x), 9)) : (source === 'errors' ? 'something goes wrong' : 'a person uses it');
-  const does = lowerFirst(clip(stripWhen(y).replace(/^(shall|does|will)\s+/i, ''), 9));
   const so = z ? lowerFirst(clip(z, 9)) : 'the person gets what they came for';
-  const s = `When ${when}, the system ${does}, so that ${so}.`;
+
+  // VAL-1463: the answer must actually be a predicate. Garbling it is worse than
+  // asking again, because a garbled requirement still gets approved.
+  const p = predicateOrClause(y);
+  if (p.kind !== 'predicate') return null;
+  // FR-773's contract is a FIXED shape: "When X, the system does Y, so that Z".
+  // A clause with its own subject cannot hold that shape without distorting it —
+  // "the system a failed job is retried once" is the garble, and dropping
+  // "the system" to keep the clause would break the contract every other
+  // requirement is held to. So a clause becomes a QUESTION, like an answer with
+  // no verb: the operator is told to answer the follow-up, rather than being
+  // handed a line that reads wrong and gets approved anyway.
+  const s = `When ${when}, the system ${clip(p.text, 9)}, so that ${so}.`;
   return plainProblems(s, state.idea).length ? null : s;
 }
 
