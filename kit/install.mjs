@@ -33,14 +33,17 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   for (const r of results) out(formatCheck(r));
   const failed = results.filter((r) => !r.ok);
   const dryRun = args.includes('--dry-run');
-  if (failed.length) err(`${failed.length} check${failed.length === 1 ? '' : 's'} failed, so nothing was changed in this folder. Fix ${failed.length === 1 ? 'it' : 'them'} and run the same command again.`);
-  if (failed.length && !dryRun) return 2;
+  // FR-1213: the one way past a wrong check is this argument, never a setting, so no file in a pull request can switch the checks off.
+  const skip = args.includes('--skip-checks');
+  if (failed.length && skip) for (const r of failed) err(`warning: skipped ${r.id}: ${r.found} What could break: ${r.risk}.`);
+  else if (failed.length) err(`${failed.length} check${failed.length === 1 ? '' : 's'} failed, so nothing was changed in this folder. Fix ${failed.length === 1 ? 'it' : 'them'} and run the same command again.`);
+  if (failed.length && !dryRun && !skip) return 2;
 
   if (dryRun) {
     // FR-1208: every check result is above; here is everything the real run would do, and nothing is written.
     if (!hasDependency(cwd)) out(`would run: npm install -D ${SOURCE}`);
     for (const p of plan({ cwd, force, extra: carried() })) out(p.action === 'write' ? `would write ${p.dest}` : `would keep ${p.dest} (${KEPT[p.reason]})`);
-    return failed.length ? 2 : 0;
+    return failed.length && !skip ? 2 : 0;
   }
 
   // 2. The dependency (FR-1200, FR-1206): the one step that can fail for reasons outside our control, so it goes first and leaves one file to undo.

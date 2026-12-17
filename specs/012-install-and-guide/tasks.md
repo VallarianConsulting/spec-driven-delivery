@@ -16,7 +16,7 @@
 - [x] T-1211 (FR-1208, FR-1225) a second run keeps edited files with the right reason, `--force` overwrites, `--dry-run` writes nothing, and `init()` keeps its signature and result: kit/init.mjs, kit/install.mjs; test/install-rerun.test.mjs, test/kit.test.mjs, red first.
 - [x] T-1212 (FR-1209) the manifest: files with SHA-256, version, `addedDependency`, no secret and no absolute path: kit/manifest.mjs, kit/install.mjs; test/install-manifest.test.mjs, red first.
 - [x] T-1213 (FR-1210, FR-1211) the printed next steps in the guide's order and the guide copied into the repo from the one source: kit/install.mjs, kit/init.mjs; test/install-next-steps.test.mjs, red first.
-- [ ] T-1214 (FR-1213) `--skip-checks` as an argument only: it warns for each skipped problem and no `spec.config.json` key can switch the checks on or off: kit/install.mjs, kit/checks.mjs; test/install-skip-checks.test.mjs, red first.
+- [x] T-1214 (FR-1213) `--skip-checks` as an argument only: it warns for each skipped problem and no `spec.config.json` key can switch the checks on or off: kit/install.mjs, kit/checks.mjs; test/install-skip-checks.test.mjs, red first.
 
 ## Lane C: doctor and uninstall
 
