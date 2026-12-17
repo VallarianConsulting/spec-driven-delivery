@@ -2,11 +2,12 @@
 // Install kit (spec 006 FR-644..646): `init` in a
 // team's own repo. Writes plain files and assumes nothing else exists: no app,
 // no hosts, no keys. Existing files are kept unless --force.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, lstatSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { jsonSchema } from '../src/config/definition.mjs';
 import { settingsDoc } from '../src/config/doc.mjs';
+import { isLink, escapes } from './guard.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), 'templates');
 
@@ -25,16 +26,6 @@ const MAP = {
 // Spec 009 FR-901: the settings schema and its document are generated from the one definition, never copied by hand,
 // so a new install always carries the version that matches the tool it installed.
 const GENERATED = { 'spec.config.schema.json': jsonSchema, 'docs/SETTINGS.md': settingsDoc };
-
-const isLink = (p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
-// true when the nearest existing ancestor of dir resolves outside cwd (a symlinked directory)
-function escapes(cwd, dir) {
-  let probe = dir;
-  while (!existsSync(probe)) { const up = dirname(probe); if (up === probe) return false; probe = up; }
-  const base = realpathSync(cwd);
-  const real = realpathSync(probe);
-  return real !== base && !real.startsWith(base + sep);
-}
 
 export function init({ cwd = process.cwd(), force = false } = {}) {
   const written = [];
