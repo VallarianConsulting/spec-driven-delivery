@@ -32,7 +32,7 @@ import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
   nextItem, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
-  RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
+  RefusalError, DEFAULT_BUDGET, budgetOf, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
@@ -43,6 +43,17 @@ import { makeNotifier, emit } from './events.mjs';
 import { agentRefusal, logRefusal } from './identity.mjs';
 import { beginSpec, latestSpecDir, loadState, saveState as saveStateFile } from './store.mjs';
 import { assertOpen } from './lock.mjs';
+import { loadConfig } from '../config/load.mjs';
+import { configCheckText } from '../config/check.mjs';
+import { writeGenerated } from '../config/generate.mjs';
+import { ConnectionStore } from '../connectors/store.mjs';
+import { connectionStatuses, statusText } from '../connectors/status.mjs';
+import { connectLinear } from '../connectors/linear-oauth.mjs';
+import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
+import { linkTickets } from '../connectors/link.mjs';
+import { pickLinearTarget } from '../connectors/pick.mjs';
+import { connectGitHub } from '../connectors/github-device.mjs';
+import { githubClientFor, makeRemoteVerifier, revokeGitHub } from '../connectors/github.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -54,14 +65,16 @@ function saveState(dir, state) {
   return next;
 }
 
-const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push] [--epic-parent <id>|--epic-project <id>]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp';
+const sessionOptsOf = (co = {}) => Object.fromEntries(['now', 'sleep', 'retries', 'backoffMs', 'lockWaitMs'].filter((k) => co[k] !== undefined).map((k) => [k, co[k]]));
+
+const USAGE = 'usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset';
 
 // `no-open` was never in either list: it was silently dropped into the positionals,
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
 // `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
 // so the flag is parsed rather than smuggled.
-const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open'];
-const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project'];
+const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link'];
+const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
 
 function parse(argv) {
   const pos = [];
@@ -110,10 +123,13 @@ export async function main(argv, opts = {}) {
     return d;
   };
   const actor = forcedBy ? 'agent' : (flags.by === 'agent' ? 'agent' : 'human');
-  const config = () => {
-    const f = join(root, 'spec.config.json');
-    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
-  };
+  // Spec 009 FR-902/FR-903: the whole file is read and checked once, by the one loader. A wrong file stops every verb
+  // below with exit 2 and ONE message listing every problem; `spec config` and `spec connect` are the way in when it
+  // is wrong (FR-913, FR-960), so they read what they can and never refuse.
+  const loaded = loadConfig(root, { env });
+  const config = () => loaded.config;
+  // Spec 009 FR-953: evidence citations of the form owner/name@ref:path[:line] are checked against GitHub, read only, through the stored connection.
+  const remoteVerifier = makeRemoteVerifier({ clientFor: async () => githubClientFor(new ConnectionStore({ root, env }), config(), { fetch: (opts.connect || {}).fetch, endpoints: (opts.connect || {}).githubEndpoints, sessionOpts: sessionOptsOf(opts.connect || {}) }) });
   const evidenceRoots = () => checkEvidenceRoots(root, config().evidence_roots); // FR-692: a root outside the repo is a config error
   const notifyAbout = (event, payload) => emit(makeNotifier({ root, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   const refuse = (dir, st, verb, reason) => {
@@ -165,14 +181,7 @@ export async function main(argv, opts = {}) {
     } catch (e) { err(`!! no review suggestions: ${e.message}`); }
   };
   const configMode = () => (serverAnswerMode !== undefined ? serverAnswerMode : config().answer_mode || null);
-  const budget = () => {
-    const c = config();
-    return {
-      maxCalls: c.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
-      maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd,
-      pricing: { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out },
-    };
-  };
+  const budget = () => budgetOf(config());
 
   // Challenge the stack, save everything, write the plan files, report.
   const runStackVerb = async (dir, state, m) => {
@@ -214,6 +223,10 @@ export async function main(argv, opts = {}) {
     }
   };
   const nameForAct = () => (actor === 'agent' ? null : (flags.as || (flags.by && !['human', 'agent'].includes(flags.by) ? flags.by : null) || config().human_name || null));
+  if (!loaded.ok && verb !== 'config' && verb !== 'connect') { err(`${loaded.error}\nTo work without this file for now, run with SPEC_SAFE_MODE=1: the built-in defaults, with a person answering.`); return 2; }
+  // Spec 009 FR-960, FR-962: safe mode ignores spec.config.json for every command and logs each start in connections.log.
+  const safe = !!loaded.safeMode;
+  if (safe && verb !== undefined) new ConnectionStore({ root, env, uid: (opts.connect || {}).uid }).appendLog('safe-mode start', `spec ${verb}`);
   try {
     const what = verb ? changing() : null;
     if (what) {
@@ -221,6 +234,80 @@ export async function main(argv, opts = {}) {
       if (st.closed) { assertOpen(st, what); }
     }
     switch (verb) {
+      case 'connect': {
+        // Spec 009 FR-924, FR-961: the connection commands are the operator's, at a terminal. An agent that reaches this
+        // verb through the MCP connector (forcedBy) is refused before anything is read or changed.
+        if (forcedBy) { err('spec connect: connections are managed by a person at a terminal, not through the connector'); return 1; }
+        const sub = rest[0];
+        const store = new ConnectionStore({ root, env, uid: (opts.connect || {}).uid });
+        if (sub === 'status') { out(statusText(connectionStatuses(store))); return 0; }
+        if (sub === 'linear') {
+          // Spec 009 FR-930, FR-931: connect through the shared Linear app. `opts.connect` is how the tests stand in for the browser and Linear.
+          const co = opts.connect || {};
+          const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+          const openUrl = co.openUrl || ((u) => { try { spawn(opener, process.platform === 'win32' ? ['/c', 'start', '', u] : [u], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); } catch { /* the address is printed */ } });
+          try {
+            const r = await connectLinear({ store, config: config(), env, fetch: co.fetch, endpoints: co.endpoints, port: co.port, ttlMs: co.ttlMs, openUrl, say: out });
+            out(`Connected to Linear workspace "${r.workspace.name}" as ${r.user.name}. Granted: ${r.scopes.join(', ')}.`);
+          } catch (e) { err(`spec connect linear: ${e.message}`); return e.exit || 1; }
+          if (!(co.ask || process.stdin.isTTY)) { out('Run `spec connect pick` in a terminal to choose the team, project and epic.'); return 0; }
+        }
+        if (sub === 'github') {
+          // Spec 009 FR-950: the device flow. No callback address, no secret: the person types a code at github.com.
+          const co = opts.connect || {};
+          const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+          const openUrl = co.openUrl || ((u) => { try { spawn(opener, process.platform === 'win32' ? ['/c', 'start', '', u] : [u], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); } catch { /* the address is printed */ } });
+          try {
+            const r = await connectGitHub({ store, config: config(), fetch: co.fetch, endpoints: co.githubEndpoints, say: out, openUrl, sleep: co.sleep });
+            out(`Connected to GitHub as ${r.user.name} (${r.workspace.name}). Granted: ${r.permissions.join(', ') || 'nothing yet'}.`);
+            if (!r.installations.length) out('The App is not installed on any of your repos yet: an organization owner (or you, for your own repos) installs it from github.com, and then the tool can read them.');
+            return 0;
+          } catch (e) { err(`spec connect github: ${e.message}`); return e.exit || 1; }
+        }
+        if (sub === 'linear' || sub === 'pick') {
+          // FR-933: the pickers, then one validated edit of spec.config.json.
+          const co = opts.connect || {};
+          let rl = null;
+          const ask = co.ask || (async (q) => { const { createInterface } = await import('node:readline/promises'); rl = rl || createInterface({ input: process.stdin, output: process.stdout }); return rl.question(q); });
+          try {
+            await pickLinearTarget({ client: connectionClient(store, { fetch: co.fetch, endpoints: co.endpoints, ...sessionOptsOf(co) }), ask, out, root, env });
+            return 0;
+          } catch (e) { err(`spec connect ${sub}: ${e.message}`); return e.exit || 1; } finally { rl && rl.close(); }
+        }
+        if (sub === 'revoke') {
+          // Spec 009 FR-940: tell the service to revoke, then delete the stored copy even if it could not be told.
+          const co = opts.connect || {};
+          if (rest[1] === 'linear') {
+            try { store.assertOwned(); const r = await revokeLinear(store, { fetch: co.fetch, endpoints: co.endpoints }); store.appendLog('revoke', 'linear'); out(r.message); return 0; } catch (e) { err(`spec connect revoke: ${e.message}`); return e.exit || 1; }
+          }
+          if (rest[1] === 'github') { try { store.assertOwned(); } catch (e) { err(`spec connect revoke: ${e.message}`); return 2; } const r = revokeGitHub(store); store.appendLog('revoke', 'github'); out(r.message); return 0; }
+          err('usage: spec connect revoke <linear|github>'); return 2;
+        }
+        if (sub === 'reset') {
+          // Spec 009 FR-960: deletes the stored connection and its key. Local only: no network, no valid spec.config.json needed.
+          const what = rest[1];
+          if (!['all', 'linear', 'github'].includes(what)) { err('usage: spec connect reset <linear|github|all>'); return 2; }
+          try { store.assertOwned(); } catch (e) { err(`spec connect reset: ${e.message}`); return 2; }
+          if (what === 'all') store.removeAll(); else store.remove(what);
+          store.appendLog('reset', what);
+          out(what === 'all' ? 'Deleted every stored connection and the connection key on this machine.' : `Deleted the stored ${what} connection on this machine.`);
+          return 0;
+        }
+        err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
+        return 2;
+      }
+
+      case 'config': {
+        // Spec 009 FR-913: runs on a broken file too (the gate above lets this verb through) and never needs the network.
+        if (rest[0] === 'check') {
+          if (!loaded.ok) { err(loaded.error); return 2; }
+          out(configCheckText(loaded, env));
+          return 0;
+        }
+        if (rest[0] === 'doc') { for (const f of writeGenerated(root)) out(`wrote ${f}`); return 0; }
+        err('usage: spec config check | spec config doc'); return 2;
+      }
+
       case 'close': case 'reopen': case 'archive': case 'unarchive': {
         const dir = dirOf();
         const st = loadState(dir);
@@ -255,7 +342,7 @@ export async function main(argv, opts = {}) {
       case 'start': {
         const idea = rest.join(' ').trim();
         if (!idea) { err('usage: spec start "<idea>"'); return 2; }
-        const answerMode = forcedBy ? (configMode() || 'human') : (flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human');
+        const answerMode = safe ? 'human' : forcedBy ? (configMode() || 'human') : (flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human');
         if (!['human', 'evidence', 'agent', 'lead'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence, agent or lead`); return 2; }
         const packText = !forcedBy && flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
         if (flags.stakes !== undefined) { // answers the first question ("What is at stake?") up front
@@ -276,9 +363,9 @@ export async function main(argv, opts = {}) {
       case 'next': {
         const dir = dirOf();
         let state = loadState(dir);
-        if (state.answerMode !== 'human') {
+        if (state.answerMode !== 'human' && !safe) {
           const { model: m, note } = model();
-          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(), save: (st) => saveState(dir, st) });
+          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(), save: (st) => saveState(dir, st), remoteVerifier });
           state = r.state;
           for (const e of r.events) {
             if (e.type === 'agent-answered' && e.judgment) out(`[agent] ${e.qid} answered by agent (judgment), because: ${e.rationale}`);
@@ -326,8 +413,10 @@ export async function main(argv, opts = {}) {
         const before = loadState(dir);
         const evidence = flags.evidence ? flags.evidence.split(',').map((x) => x.trim()).filter(Boolean) : [];
         let after;
+        const rv = await remoteVerifier(evidence);
+        for (const n of rv.notes) err(`!! evidence not counted: ${n}`);
         try {
-          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots(), rationale: flags.reason || null });
+          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots(), rationale: flags.reason || null, remote: rv.verified });
         } catch (e) {
           if (e instanceof RefusalError) saveState(dir, e.state); // the refusal is logged (FR-604)
           throw e;
@@ -645,22 +734,74 @@ export async function main(argv, opts = {}) {
       case 'tickets': { // FR-742: the epic and its tickets from the plan; --push creates them in config.tracker
         const dir = dirOf();
         const { buildTickets, writeTicketFiles, pushTickets, trackerClient, epicTargetFrom } = await import('./tickets.mjs');
+        const { createdIds } = await import('./ticket-status.mjs');
         const ts = buildTickets(loadState(dir), dir);
         if (!ts) { err('no plan yet: tickets come from the plan Done writes (spec done, or spec plan)'); return 4; }
+        if (flags.link) {
+          // Spec 009 FR-955: pull requests to Linear attachments, by the Task: T-### trailers. Reads GitHub, writes only to Linear.
+          if (flags.push) { err('spec tickets: --link and --push are two steps: push first, then link'); return 2; }
+          const co = opts.connect || {};
+          const cfg = config();
+          const known = [...(cfg.evidence_repos || []).map((e) => String(e).split('@')[0]), ...(cfg.tracker && cfg.tracker.repo ? [cfg.tracker.repo] : [])];
+          const repo = flags.repo || (cfg.tracker && cfg.tracker.repo) || (known.length === 1 ? known[0] : null);
+          if (!repo) { err('spec tickets --link: no repo to read pull requests from: pass --repo owner/name, or set tracker.repo (or one evidence_repos entry) in spec.config.json'); return 2; }
+          const lstore = new ConnectionStore({ root, env });
+          try {
+            const gh = githubClientFor(lstore, cfg, { fetch: co.fetch, endpoints: co.githubEndpoints, sessionOpts: sessionOptsOf(co) });
+            if (!gh.allowed.has(repo.toLowerCase())) { err(`spec tickets --link: ${repo} is not listed in evidence_repos or tracker.repo in spec.config.json, so the tool will not touch it`); return 2; }
+            const linear = connectionClient(lstore, { fetch: co.fetch, endpoints: co.endpoints, ...sessionOptsOf(co) });
+            const created = createdIds(dir);
+            if (!Object.keys(created).some((k) => k.startsWith('T-'))) { err('spec tickets --link: no tickets were pushed yet (report/tickets.json): run `spec tickets --push` first'); return 2; }
+            const bodies = new Map(ts.tickets.map((t) => [t.id, t.body]));
+            const r = await linkTickets({ gh, linear, repo, created, bodies, say: out });
+            for (const s of r.skipped) err(`!! not linked: ${s}`);
+            out(`Linked ${r.added.length} address(es) to Linear (${r.already} already there). Read from ${repo}; nothing was written to GitHub.`);
+            return 0;
+          } catch (e) {
+            if (e.needsReconnect) { err(`spec tickets --link stopped: ${e.message}`); return 2; }
+            if (e.transient) { err(`spec tickets --link stopped: ${e.message}`); return 1; }
+            err(`spec tickets --link: ${e.message}`); return e.exit || 1;
+          }
+        }
         const n = writeTicketFiles(ts, dir);
         if (!flags.push) { out(`Wrote ${n} ticket file(s) (1 epic + ${ts.tickets.length}) to report/tickets/. Nothing was created in a tracker: add --push to do that.`); return 0; }
         let client;
         const runCmd = async (cmd, args) => { const { execFile } = await import('node:child_process'); return new Promise((ok, bad) => execFile(cmd, args, { cwd, env, maxBuffer: 1 << 20 }, (e, so, se) => (e ? bad(new Error(`${cmd} failed: ${String(se || e.message).trim()}`)) : ok(String(so))))); };
-        try { client = opts.trackerClient || trackerClient(config().tracker, { env, run: runCmd }); } catch (e) { err(`spec tickets --push: ${e.message}`); return 2; }
+        const cstore = new ConnectionStore({ root, env });
+        const co = opts.connect || {};
+        try { client = opts.trackerClient || trackerClient(config().tracker, { env, run: runCmd, store: cstore, useApiKey: !!flags['use-api-key'], folder: basename(dir), fetch: co.fetch, endpoints: co.endpoints, sessionOpts: sessionOptsOf(co) }); } catch (e) { err(`spec tickets --push: ${e.message}`); return e.exit || 2; }
         if (!client) { err('spec tickets --push: no tracker set (spec.config.json tracker: {"kind":"github","repo":"owner/name"} or {"kind":"linear","team":"<id>"})'); return 2; }
         // VAL-1464 (FR-1100/FR-1101): the epic target. Resolved BEFORE anything is
         // created, so a bad target creates nothing rather than half-attaching.
         let epicTarget = null;
+        let epicInfo = null;
         try { epicTarget = epicTargetFrom(flags); } catch (e) { err(`spec tickets --push: ${e.message}`); return 2; }
-        const made = await pushTickets(ts, dir, client, { epicTarget });
+        if (client.prepare) {
+          // Spec 009 FR-934, FR-935, FR-942: through a Linear connection the workspace, team, project and epic are checked first.
+          const wantsProject = !!(flags['epic-project'] ?? flags.project);
+          try {
+            ({ epicTarget, epicInfo } = await client.prepare({ epicOverride: flags['epic-parent'] ?? flags.epic ?? null, projectOverride: flags['epic-project'] ?? flags.project ?? null, kindOverride: wantsProject ? 'project' : null }));
+          } catch (e) { err(`spec tickets --push: ${e.message}`); return e.exit || 2; }
+          const have = createdIds(dir).EPIC;
+          if (have && epicTarget && have !== epicTarget.id) { err(`spec tickets --push: report/tickets.json already records epic ${have} for this spec, but the target is now ${epicTarget.id}. Nothing was created. Delete report/tickets.json to start over, or push to the recorded epic.`); return 2; }
+        }
+        let made;
+        try { made = await pushTickets(ts, dir, client, { epicTarget, epicInfo }); } catch (e) {
+          if (!(e.needsReconnect || e.transient)) throw e;
+          // FR-938, FR-939: stop at once, keep every id already recorded, and say exactly how far it got.
+          const have = createdIds(dir);
+          const done = ts.tickets.filter((t) => have[t.id]).length;
+          const rest = ts.tickets.length - done;
+          const inEpic = (epicInfo && (epicInfo.key || epicInfo.project)) || have.EPIC || 'the epic';
+          const where = `${done} of ${ts.tickets.length} ticket(s) were created${have.EPIC ? ` in ${epicTarget && epicTarget.kind === 'project' ? 'project' : 'epic'} ${inEpic}` : ''}; their ids are kept in report/tickets.json.`;
+          if (e.needsReconnect) { err(`spec tickets --push stopped: ${e.message}\n${where}\nConnect again with \`spec connect linear\`, then run \`spec tickets --push\` again: it creates only the remaining ${rest}, none twice.`); return 2; }
+          err(`spec tickets --push stopped: ${e.message}\n${where}\nThe connection is unchanged. Run \`spec tickets --push\` again when Linear answers: it creates only the remaining ${rest}, none twice.`);
+          return 1;
+        }
+        const where = client.connection && client.workspace ? ` Workspace: ${client.workspace}.` : '';
         out(epicTarget
-          ? `Attached ${ts.tickets.length} ticket(s) to ${epicTarget.kind} ${made.EPIC}. No epic was created. Ids are in report/tickets.json; a rerun attaches to the same target.`
-          : `Created in the tracker: epic ${made.EPIC} with ${ts.tickets.length} ticket(s). Ids are in report/tickets.json; a rerun creates nothing twice.`);
+          ? `Attached ${ts.tickets.length} ticket(s) to ${epicTarget.kind} ${epicInfo && (epicInfo.key || epicInfo.project) || made.EPIC}. No epic was created. Ids are in report/tickets.json; a rerun attaches to the same target.${where}`
+          : `Created in the tracker: epic ${made.EPIC} with ${ts.tickets.length} ticket(s). Ids are in report/tickets.json; a rerun creates nothing twice.${where}`);
         return 0;
       }
 

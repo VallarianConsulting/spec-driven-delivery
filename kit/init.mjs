@@ -5,6 +5,8 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, lstatSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { jsonSchema } from '../src/config/definition.mjs';
+import { settingsDoc } from '../src/config/doc.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), 'templates');
 
@@ -20,6 +22,10 @@ const MAP = {
   'trace.yml': '.github/workflows/trace.yml',
 };
 
+// Spec 009 FR-901: the settings schema and its document are generated from the one definition, never copied by hand,
+// so a new install always carries the version that matches the tool it installed.
+const GENERATED = { 'spec.config.schema.json': jsonSchema, 'docs/SETTINGS.md': settingsDoc };
+
 const isLink = (p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
 // true when the nearest existing ancestor of dir resolves outside cwd (a symlinked directory)
 function escapes(cwd, dir) {
@@ -33,12 +39,13 @@ function escapes(cwd, dir) {
 export function init({ cwd = process.cwd(), force = false } = {}) {
   const written = [];
   const skipped = [];
-  for (const [src, dest] of Object.entries(MAP)) {
+  const sources = [...Object.entries(MAP).map(([src, dest]) => [dest, () => readFileSync(join(TEMPLATES, src))]), ...Object.entries(GENERATED).map(([dest, make]) => [dest, make])];
+  for (const [dest, content] of sources) {
     const target = resolve(cwd, dest);
     if (isLink(target) || (existsSync(target) && !force) || escapes(cwd, dirname(target))) { skipped.push(dest); continue; }
     mkdirSync(dirname(target), { recursive: true });
     if (escapes(cwd, dirname(target))) { skipped.push(dest); continue; }
-    writeFileSync(target, readFileSync(join(TEMPLATES, src)));
+    writeFileSync(target, content());
     written.push(dest);
   }
   return { written, skipped };

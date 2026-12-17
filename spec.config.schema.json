@@ -1,0 +1,643 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spec.config.json",
+  "type": "object",
+  "description": "The settings file of the spec tool.",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Points an editor at spec.config.schema.json so it can check and complete this file."
+    },
+    "answer_mode": {
+      "type": "string",
+      "description": "Who answers the questions of a spec: a person, an agent, an agent that must cite evidence, or a lead agent.",
+      "enum": [
+        "human",
+        "agent",
+        "evidence",
+        "lead"
+      ],
+      "default": "human"
+    },
+    "human_name": {
+      "type": "string",
+      "description": "The name recorded when a person answers without saying who they are."
+    },
+    "max_model_calls": {
+      "type": "integer",
+      "description": "The most model calls one spec may make, counted across every role.",
+      "minimum": 1,
+      "default": 200
+    },
+    "max_cost_usd": {
+      "type": "number",
+      "description": "The most a spec may spend on model calls, in US dollars, counted across every role.",
+      "minimum": 0,
+      "default": 2
+    },
+    "price_in_per_mtok": {
+      "type": "number",
+      "description": "The price per million input tokens, in US dollars, for any model that has no price of its own.",
+      "minimum": 0,
+      "default": 3
+    },
+    "price_out_per_mtok": {
+      "type": "number",
+      "description": "The price per million output tokens, in US dollars, for any model that has no price of its own.",
+      "minimum": 0,
+      "default": 15
+    },
+    "max_stack_rounds": {
+      "type": "integer",
+      "description": "How many rounds the stack challenge may run before a person takes over.",
+      "minimum": 1,
+      "default": 2
+    },
+    "stack_concurrency": {
+      "type": "integer",
+      "description": "How many stack challenges may run side by side.",
+      "minimum": 1,
+      "default": 3
+    },
+    "evidence_roots": {
+      "type": "array",
+      "description": "Folders inside the repo whose files an agent may cite as evidence.",
+      "default": [],
+      "items": {
+        "type": "string",
+        "description": "A folder path inside the repo."
+      }
+    },
+    "evidence_repos": {
+      "type": "array",
+      "description": "GitHub repos an agent may cite as evidence, as owner/name, or owner/name@ref to allow only that ref (read only, needs the GitHub connection).",
+      "default": [],
+      "items": {
+        "type": "string",
+        "description": "A repo as owner/name, with an optional @ref.",
+        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[^\\s:@]+)?$"
+      }
+    },
+    "notify": {
+      "type": "array",
+      "description": "Where the tool tells people what happened (each entry has a type and the fields of that type).",
+      "default": [],
+      "items": {
+        "type": "object",
+        "description": "One notification plug-in.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Which plug-in this entry is.",
+            "enum": [
+              "stdout",
+              "webhook",
+              "slack",
+              "email"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "The address a webhook or slack plug-in posts to."
+          },
+          "to": {
+            "type": "string",
+            "description": "The address an email plug-in sends to."
+          },
+          "from": {
+            "type": "string",
+            "description": "The address an email plug-in sends from."
+          },
+          "hostEnv": {
+            "type": "string",
+            "description": "The NAME of the environment variable holding the SMTP host.",
+            "pattern": "^SPEC_[A-Z0-9_]+$"
+          },
+          "portEnv": {
+            "type": "string",
+            "description": "The NAME of the environment variable holding the SMTP port.",
+            "pattern": "^SPEC_[A-Z0-9_]+$"
+          },
+          "userEnv": {
+            "type": "string",
+            "description": "The NAME of the environment variable holding the SMTP user.",
+            "pattern": "^SPEC_[A-Z0-9_]+$"
+          },
+          "passEnv": {
+            "type": "string",
+            "description": "The NAME of the environment variable holding the SMTP password.",
+            "pattern": "^SPEC_[A-Z0-9_]+$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "tracker": {
+      "type": "object",
+      "description": "Where the tickets of a spec are created: a GitHub repo or a Linear team.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Which tracker holds the tickets.",
+          "enum": [
+            "github",
+            "linear"
+          ]
+        },
+        "repo": {
+          "type": "string",
+          "description": "The repo as owner/name: where a GitHub tracker puts tickets, and the repo spec tickets --link reads pull requests from.",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+        },
+        "team": {
+          "type": "string",
+          "description": "For a Linear tracker: the team id."
+        },
+        "project": {
+          "type": "string",
+          "description": "For a Linear tracker: the id of a Linear Project of that team (used when epic_kind is project)."
+        },
+        "epic": {
+          "type": "string",
+          "description": "For a Linear tracker: the id or key of an existing epic ticket to create every ticket under."
+        },
+        "epic_kind": {
+          "type": "string",
+          "description": "Whether an epic is a parent ticket (issue) or a Linear Project (project).",
+          "enum": [
+            "issue",
+            "project"
+          ],
+          "default": "issue"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dashboard": {
+      "type": "object",
+      "description": "The local dashboard.",
+      "properties": {
+        "port": {
+          "type": "integer",
+          "description": "The port the dashboard listens on; 0 picks a free one.",
+          "minimum": 0,
+          "default": 0
+        },
+        "idle_minutes": {
+          "type": "number",
+          "description": "Close the dashboard after this many minutes with nobody connected (a fraction is allowed); 0 never closes it.",
+          "minimum": 0,
+          "default": 0
+        },
+        "persist_token": {
+          "type": "boolean",
+          "description": "Keep the dashboard link token across restarts so a bookmark keeps working.",
+          "default": false
+        },
+        "public_origin": {
+          "type": "string",
+          "description": "The https address the dashboard is reached at when it sits behind a proxy."
+        },
+        "status_timeout_ms": {
+          "type": "integer",
+          "description": "How long the dashboard waits for the tracker before it shows \"status unknown\", in milliseconds.",
+          "minimum": 1,
+          "default": 4000
+        },
+        "spec_roots": {
+          "type": "array",
+          "description": "More folders whose specs the dashboard library lists.",
+          "default": [],
+          "items": {
+            "type": "string",
+            "description": "A folder path."
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "description": "The one model every task uses unless a role below says otherwise.",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Which kind of model server to call.",
+          "enum": [
+            "anthropic",
+            "openai-compatible"
+          ]
+        },
+        "base_url": {
+          "type": "string",
+          "description": "Where an openai-compatible server answers; a key is only ever sent over https or to this machine."
+        },
+        "name": {
+          "type": "string",
+          "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
+        },
+        "api_key_env": {
+          "type": "string",
+          "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
+          "pattern": "^SPEC_[A-Z0-9_]+$"
+        },
+        "timeout_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "description": "One timeout for every task.",
+              "minimum": 1
+            },
+            {
+              "type": "object",
+              "description": "A timeout per task name.",
+              "additionalProperties": {
+                "type": "integer",
+                "description": "A timeout in milliseconds.",
+                "minimum": 1
+              }
+            }
+          ],
+          "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
+        },
+        "max_tokens": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "A reply limit per task name.",
+              "additionalProperties": {
+                "type": "integer",
+                "description": "A reply limit in tokens.",
+                "minimum": 1
+              }
+            }
+          ],
+          "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
+        },
+        "extra_body": {
+          "type": "object",
+          "description": "Extra fields sent with every request to an openai-compatible server (it may not set model, messages or max_tokens).",
+          "additionalProperties": true
+        },
+        "reasoning_param": {
+          "type": "string",
+          "description": "How reasoning effort is sent; only \"openrouter\" is known.",
+          "enum": [
+            "openrouter"
+          ]
+        },
+        "reasoning": {
+          "type": "object",
+          "description": "The reasoning effort per task name: low, medium or high.",
+          "additionalProperties": {
+            "type": "string",
+            "description": "One effort level.",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        },
+        "price_in_per_mtok": {
+          "type": "number",
+          "description": "What this model charges per million input tokens, in US dollars, used to count cost.",
+          "minimum": 0
+        },
+        "price_out_per_mtok": {
+          "type": "number",
+          "description": "What this model charges per million output tokens, in US dollars, used to count cost.",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "roles": {
+      "type": "object",
+      "description": "A model per role: interviewer, writer and reviewer; a role key that is not set inherits from model.",
+      "properties": {
+        "interviewer": {
+          "type": "object",
+          "description": "The interviewer role's model; any key of model.",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "description": "Which kind of model server to call.",
+              "enum": [
+                "anthropic",
+                "openai-compatible"
+              ]
+            },
+            "base_url": {
+              "type": "string",
+              "description": "Where an openai-compatible server answers; a key is only ever sent over https or to this machine."
+            },
+            "name": {
+              "type": "string",
+              "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
+            },
+            "api_key_env": {
+              "type": "string",
+              "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
+              "pattern": "^SPEC_[A-Z0-9_]+$"
+            },
+            "timeout_ms": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "description": "One timeout for every task.",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "description": "A timeout per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A timeout in milliseconds.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
+            },
+            "max_tokens": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "A reply limit per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A reply limit in tokens.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
+            },
+            "extra_body": {
+              "type": "object",
+              "description": "Extra fields sent with every request to an openai-compatible server (it may not set model, messages or max_tokens).",
+              "additionalProperties": true
+            },
+            "reasoning_param": {
+              "type": "string",
+              "description": "How reasoning effort is sent; only \"openrouter\" is known.",
+              "enum": [
+                "openrouter"
+              ]
+            },
+            "reasoning": {
+              "type": "object",
+              "description": "The reasoning effort per task name: low, medium or high.",
+              "additionalProperties": {
+                "type": "string",
+                "description": "One effort level.",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              }
+            },
+            "price_in_per_mtok": {
+              "type": "number",
+              "description": "What this model charges per million input tokens, in US dollars, used to count cost.",
+              "minimum": 0
+            },
+            "price_out_per_mtok": {
+              "type": "number",
+              "description": "What this model charges per million output tokens, in US dollars, used to count cost.",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "writer": {
+          "type": "object",
+          "description": "The writer role's model; any key of model.",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "description": "Which kind of model server to call.",
+              "enum": [
+                "anthropic",
+                "openai-compatible"
+              ]
+            },
+            "base_url": {
+              "type": "string",
+              "description": "Where an openai-compatible server answers; a key is only ever sent over https or to this machine."
+            },
+            "name": {
+              "type": "string",
+              "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
+            },
+            "api_key_env": {
+              "type": "string",
+              "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
+              "pattern": "^SPEC_[A-Z0-9_]+$"
+            },
+            "timeout_ms": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "description": "One timeout for every task.",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "description": "A timeout per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A timeout in milliseconds.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
+            },
+            "max_tokens": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "A reply limit per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A reply limit in tokens.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
+            },
+            "extra_body": {
+              "type": "object",
+              "description": "Extra fields sent with every request to an openai-compatible server (it may not set model, messages or max_tokens).",
+              "additionalProperties": true
+            },
+            "reasoning_param": {
+              "type": "string",
+              "description": "How reasoning effort is sent; only \"openrouter\" is known.",
+              "enum": [
+                "openrouter"
+              ]
+            },
+            "reasoning": {
+              "type": "object",
+              "description": "The reasoning effort per task name: low, medium or high.",
+              "additionalProperties": {
+                "type": "string",
+                "description": "One effort level.",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              }
+            },
+            "price_in_per_mtok": {
+              "type": "number",
+              "description": "What this model charges per million input tokens, in US dollars, used to count cost.",
+              "minimum": 0
+            },
+            "price_out_per_mtok": {
+              "type": "number",
+              "description": "What this model charges per million output tokens, in US dollars, used to count cost.",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "reviewer": {
+          "type": "object",
+          "description": "The reviewer role's model; any key of model.",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "description": "Which kind of model server to call.",
+              "enum": [
+                "anthropic",
+                "openai-compatible"
+              ]
+            },
+            "base_url": {
+              "type": "string",
+              "description": "Where an openai-compatible server answers; a key is only ever sent over https or to this machine."
+            },
+            "name": {
+              "type": "string",
+              "description": "The model name the server knows; with the anthropic provider and no name, the default is Fable (claude-fable-5-2)."
+            },
+            "api_key_env": {
+              "type": "string",
+              "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
+              "pattern": "^SPEC_[A-Z0-9_]+$"
+            },
+            "timeout_ms": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "description": "One timeout for every task.",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "description": "A timeout per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A timeout in milliseconds.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number."
+            },
+            "max_tokens": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "A reply limit per task name.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "description": "A reply limit in tokens.",
+                    "minimum": 1
+                  }
+                }
+              ],
+              "description": "The reply limit in tokens: an object of task name to number (a task not named keeps its own generous limit)."
+            },
+            "extra_body": {
+              "type": "object",
+              "description": "Extra fields sent with every request to an openai-compatible server (it may not set model, messages or max_tokens).",
+              "additionalProperties": true
+            },
+            "reasoning_param": {
+              "type": "string",
+              "description": "How reasoning effort is sent; only \"openrouter\" is known.",
+              "enum": [
+                "openrouter"
+              ]
+            },
+            "reasoning": {
+              "type": "object",
+              "description": "The reasoning effort per task name: low, medium or high.",
+              "additionalProperties": {
+                "type": "string",
+                "description": "One effort level.",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              }
+            },
+            "price_in_per_mtok": {
+              "type": "number",
+              "description": "What this model charges per million input tokens, in US dollars, used to count cost.",
+              "minimum": 0
+            },
+            "price_out_per_mtok": {
+              "type": "number",
+              "description": "What this model charges per million output tokens, in US dollars, used to count cost.",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "connectors": {
+      "type": "object",
+      "description": "The connections to Linear and GitHub.",
+      "properties": {
+        "linear": {
+          "type": "object",
+          "description": "The Linear connection.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "description": "The public client id of the Linear OAuth app to connect through; the one Vallarian publishes is used when this is not set.",
+              "pattern": "^[A-Za-z0-9_.-]{4,200}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "github": {
+          "type": "object",
+          "description": "The GitHub connection.",
+          "properties": {
+            "client_id": {
+              "type": "string",
+              "description": "The public client id of the GitHub App to connect through; the one Vallarian publishes is used when this is not set.",
+              "pattern": "^[A-Za-z0-9_.-]{4,200}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

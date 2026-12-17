@@ -17,9 +17,14 @@ import { LockedError } from '../discover/lock.mjs';
 import { closeOutView } from './closeout.mjs';
 import { createStatusCache, createdIds, localTickets, summarize } from '../discover/ticket-status.mjs';
 import { trackerClient } from '../discover/tickets.mjs';
+import { loadConfigOrThrow, ConfigError } from '../config/load.mjs';
+import { ConnectionStore } from '../connectors/store.mjs';
+import { connectionStatuses } from '../connectors/status.mjs';
+import { githubClientFor, makeRemoteVerifier } from '../connectors/github.mjs';
+import { validateConfig, formatProblems } from '../config/validate.mjs';
 import { planIsFinal } from '../discover/stack.mjs';
 import { writePlanFiles } from '../discover/plan-store.mjs';
-import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, approve, RefusalError, DEFAULT_BUDGET } from '../discover/v2.mjs';
+import { applyAnswer, autoAnswer, ensureOptions, checkEvidenceRoots, skipQuestion, nextItem, approvalBlockers, approve, RefusalError, budgetOf } from '../discover/v2.mjs';
 import { draftArch, archView, stackRows } from './arch.mjs';
 import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
@@ -52,14 +57,6 @@ const MAX_BODY = 64 * 1024;
 const same = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 const inside = (root, p) => p === root || p.startsWith(root + sep);
 
-function budgetOf(config) {
-  return {
-    maxCalls: config.max_model_calls ?? DEFAULT_BUDGET.maxCalls,
-    maxCostUsd: config.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd,
-    pricing: { in: config.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: config.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out },
-  };
-}
-
 // A download is read with O_NOFOLLOW and must be a regular file: a symlink planted in a spec folder can never
 // turn a report download into a read of some other file on the box.
 function readRegular(file) {
@@ -70,7 +67,13 @@ function readRegular(file) {
   } finally { closeSync(fd); }
 }
 
-export async function startDashboard({ root, specDir, as = null, config = {}, env = process.env, model = null, port = (config.dashboard && Number(config.dashboard.port)) || 0, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, rotateToken = false } = {}) {
+export async function startDashboard({ root, specDir, as = null, config: configIn, env = process.env, model = null, port: portIn, notifyTransports = {}, notifier = null, notifyWaitMs = 3000, onIdle = null, trackerStates = null, trackerOptions = {}, rotateToken = false } = {}) {
+  // Spec 009 FR-902: the dashboard checks its settings the same way the CLI does: the file is read by the one loader
+  // when none is passed, and a passed object is validated, so a wrong key stops it before it binds anything.
+  let config;
+  if (configIn === undefined) config = loadConfigOrThrow(root, { env });
+  else { const problems = validateConfig(configIn); if (problems.length) throw new ConfigError(formatProblems(problems), problems); config = configIn; }
+  const port = portIn !== undefined ? portIn : (config.dashboard && Number(config.dashboard.port)) || 0;
   const realRoot = realpathSync(root);
   const dir0 = realpathSync(specDir);
   if (!inside(realRoot, dir0)) throw new Error(`the spec folder must be inside the repo (${realRoot})`);
@@ -140,7 +143,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       const ids = pairs.map((x) => x[1]);
       let m;
       if (trackerStates) m = await trackerStates(t, ids);
-      else { const c = trackerClient(t, { env }); if (!c.states) throw new Error('this tracker cannot report states'); m = await c.states(ids); }
+      else { const c = trackerClient(t, { env, store: new ConnectionStore({ root: realRoot, env }), ...trackerOptions }); if (!c.states) throw new Error('this tracker cannot report states'); m = await c.states(ids); }
       return new Map(pairs.filter(([, tid]) => m.has(tid)).map(([id, tid]) => [id, m.get(tid)]));
     };
   }
@@ -202,7 +205,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
   // After a human answer (or at start): let the evidence mode answer what it can prove.
   async function advance(state, dir) {
     if (state.answerMode !== 'human' && model) {
-      const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots, save: (st) => saveState(dir, st) });
+      const r = await autoAnswer(state, model, budgetOf(config), { root: realRoot, evidenceRoots, save: (st) => saveState(dir, st), remoteVerifier: makeRemoteVerifier({ clientFor: async () => githubClientFor(new ConnectionStore({ root: realRoot, env }), config, trackerOptions.github || {}) }) });
       state = r.state;
     }
     if (model) {
@@ -392,7 +395,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       const p = url.pathname;
 
       // Public, token-free: only the page script and the self-hosted fonts.
-      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
+      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
       const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
       if (method === 'GET' && f) {
         const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
@@ -409,7 +412,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       //    it requires Secure, which plain-http loopback cannot use.
       const cookieName = `spec_token_${boundPort}`;
       const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
-      const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
+      const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
       const okCookie = cookie !== undefined && same(cookie, token);
       const okQuery = viaQuery !== null && same(viaQuery, token);
@@ -425,6 +428,11 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
       }
       // `/library?t=<token>` opens the All specs page from a fresh browser (the token is swapped for the cookie, like `/?t=`).
       if (method === 'GET' && p === '/library') return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
+      // Spec 009 FR-925: the Connections view. READ ONLY by design (FR-924): it shows each connection's state and nothing secret,
+      // and it points at the terminal command for connecting, revoking and resetting. The page and its status are the only two
+      // routes; no route here returns, exports, connects, revokes or resets a credential.
+      if (method === 'GET' && p === '/connections') return send(res, 200, readFileSync(join(PUBLIC, 'connections.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
+      if (method === 'GET' && p === '/api/connections') return send(res, 200, { connections: connectionStatuses(new ConnectionStore({ root: realRoot, env })) });
       const sp = /^\/s\/([^/]+)$/.exec(p);
       if (method === 'GET' && sp) {
         let sid = null; try { sid = decodeURIComponent(sp[1]); } catch { /* malformed: no such spec */ }

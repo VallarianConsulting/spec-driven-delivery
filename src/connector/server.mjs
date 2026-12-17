@@ -6,7 +6,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { realpathSync, lstatSync, readFileSync } from 'node:fs';
+import { realpathSync, lstatSync } from 'node:fs';
+import { loadConfigOrThrow } from '../config/load.mjs';
 import { resolve, dirname, sep, join } from 'node:path';
 import { main } from '../discover/spec-cli.mjs';
 
@@ -98,7 +99,8 @@ export function createServer({ cwd = process.cwd(), env = process.env, notifyTra
   // The mode an agent works under is the SERVER's, read once, here, from the working directory's
   // config. The agent cannot point at another config (no root input) or edit this one mid-run.
   let serverAnswerMode = 'human';
-  try { serverAnswerMode = JSON.parse(readFileSync(join(cwd, 'spec.config.json'), 'utf8')).answer_mode || 'human'; } catch { /* no config: human */ }
+  // Spec 009 FR-902: a wrong settings file stops the connector at start (ConfigError, exit 2), with every problem named.
+  serverAnswerMode = loadConfigOrThrow(cwd, { env }).answer_mode || 'human';
   // stdout is the protocol stream: a notify plug-in must never write there.
   const transports = { stdout: process.stderr, ...notifyTransports };
   for (const [tool, [description, shape, toArgv]] of Object.entries(TOOLS)) {

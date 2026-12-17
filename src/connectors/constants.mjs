@@ -1,0 +1,31 @@
+// Spec 009: the public facts the tool ships. A client_id is public by design (PKCE, device flow): there is no secret here and
+// there must never be one. These are PLACEHOLDERS until Vallarian registers the two shared apps (T-941, out of this build's
+// reach); a team can point connectors.linear.client_id / connectors.github.client_id at its own app (FR-930, FR-950).
+export const LINEAR_CLIENT_ID = 'PLACEHOLDER-vallarian-linear-client-id';
+export const GITHUB_CLIENT_ID = 'PLACEHOLDER-vallarian-github-app-client-id';
+
+// The loopback port is registered once, in the shared Linear app's redirect address, for every team: fixed here, not a team setting.
+export const LINEAR_LOOPBACK_PORT = 47231;
+export const LINEAR_CALLBACK_PATH = '/oauth/linear/callback';
+
+export const LINEAR_ENDPOINTS = Object.freeze({
+  authorize: 'https://linear.app/oauth/authorize',
+  token: 'https://api.linear.app/oauth/token',
+  revoke: 'https://api.linear.app/oauth/revoke',
+  graphql: 'https://api.linear.app/graphql',
+});
+export const GITHUB_ENDPOINTS = Object.freeze({
+  device: 'https://github.com/login/device/code',
+  token: 'https://github.com/login/oauth/access_token',
+  api: 'https://api.github.com',
+});
+
+// FR-932: exactly these two Linear scopes, no others (no write, no admin). A test fails if this list changes.
+export const LINEAR_SCOPES = Object.freeze(['read', 'issues:create']);
+
+// Lifetimes the services document (FR-937, FR-954).
+export const LINEAR_REFRESH_TOKEN_DAYS = 30; // Linear: each refresh token lasts 30 days from issuance
+export const GITHUB_ACCESS_HOURS = 8; // GitHub App user tokens
+export const GITHUB_REFRESH_MONTHS = 6;
+
+export const STATE_TTL_MS = 10 * 60 * 1000; // FR-931: a state expires in ten minutes

@@ -3,12 +3,14 @@
 // spec's own record (requirements, cards, bindings). Always written as files; created in a tracker only when the
 // project configures one, and never twice (created ids are recorded).
 import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { safeWrite } from './safe-write.mjs';
 import { reportDir } from './report.mjs';
 import { deriveRequirements } from './engine.mjs';
 import { squash, isSentence } from './plain.mjs';
 import { shapeTickets } from './shapes.mjs';
+import { connectionClient, connectionTracker, QUERIES } from '../connectors/linear.mjs';
+import { withMark, findMarked } from '../connectors/marker.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 
@@ -78,8 +80,9 @@ export function writeTicketFiles(set, dir) {
 // idempotent; recording a freshly-created epic instead would recreate the bug on the
 // second run.
 export function epicTargetFrom(flags = {}) {
-  const parent = flags['epic-parent'];
-  const project = flags['epic-project'];
+  // Spec 009 FR-935, FR-942: `--epic <id or key>` is the short way to say --epic-parent, `--project <id>` the short way to say --epic-project.
+  const parent = flags['epic-parent'] !== undefined ? flags['epic-parent'] : flags.epic;
+  const project = flags['epic-project'] !== undefined ? flags['epic-project'] : flags.project;
   // "present but empty" is DIFFERENT from "absent". `--epic-parent ""` was an
   // explicit target that happens to be blank; treating it as no target would run
   // the push and create an epic anyway, which is the bug this fixes.
@@ -98,39 +101,57 @@ export function epicTargetFrom(flags = {}) {
   return { kind: 'project', id: String(project).trim() };
 }
 
-export async function pushTickets(set, dir, client, { epicTarget = null } = {}) {
+export async function pushTickets(set, dir, client, { epicTarget = null, epicInfo = null, onCreated = null } = {}) {
   const rd = reportDir(dir);
   const f = join(rd, 'tickets.json');
   const rec = (existsSync(f) && readJson(f)) || { created: {} };
   rec.created = rec.created || {};
+  const save = () => safeWrite(rd, 'tickets.json', JSON.stringify(rec, null, 2) + '\n');
+  const folder = basename(dir);
 
   // FR-1100: with a target, createEpic is never called.
   if (!rec.created.EPIC) {
     rec.created.EPIC = epicTarget ? epicTarget.id : await client.createEpic(set.epic);
+    // FR-936: recorded straight after it is created, so a failure on the next call loses nothing.
+    if (epicInfo || epicTarget) rec.epic = { ...(rec.epic || {}), id: rec.created.EPIC, existing: !!epicTarget, kind: epicTarget ? epicTarget.kind : 'issue', ...(epicInfo || {}) };
+    save();
+  }
+
+  // FR-936: the tickets of this spec that already sit under the epic (found by their hidden marker) are recorded, not created again.
+  const ctx = { kind: epicTarget ? epicTarget.kind : 'issue', folder, targetId: rec.created.EPIC };
+  const todo = set.tickets.filter((t) => !rec.created[t.id]);
+  if (todo.length && client.listExisting) {
+    const found = await client.listExisting(rec.created.EPIC, ctx, todo.map((t) => t.id));
+    for (const [tid, id] of found) { rec.created[tid] = id; }
+    if (found.size) save();
   }
 
   for (const t of set.tickets) {
     if (rec.created[t.id]) continue;
-    const id = await client.createChild(t, rec.created.EPIC);
+    // A Linear Project is not a parent (FR-1103): a ticket made for a project gets NO parent. (Before this, the project's id was
+    // passed as the parent, which Linear rejects or leaves unattached.) The project itself travels in ctx.targetId.
+    const id = await client.createChild(t, ctx.kind === 'project' ? null : rec.created.EPIC, ctx);
     // FR-1103: a project is NOT a parent. The children are created first, then
     // attached to the project. Passing one where the other belongs is accepted
     // silently by the tracker, which is why the two are separate kinds.
-    if (epicTarget && epicTarget.kind === 'project') {
+    // (A client that creates in the project at once, createsInProject, needs no second call.)
+    if (epicTarget && epicTarget.kind === 'project' && !client.createsInProject) {
       if (typeof client.attachToProject !== 'function') {
         throw new Error('an --epic-project target needs a tracker client with attachToProject(); a github tracker has no projects, so use --epic-parent');
       }
       await client.attachToProject(id, epicTarget.id);
     }
     rec.created[t.id] = id;
-    safeWrite(rd, 'tickets.json', JSON.stringify(rec, null, 2) + '\n');
+    save();
+    if (onCreated) onCreated(t.id, id);
   }
-  safeWrite(rd, 'tickets.json', JSON.stringify(rec, null, 2) + '\n');
+  save();
   return rec.created;
 }
 
 // The real trackers. GitHub: the gh CLI (epic issue + child issues, each child listed in the epic as a task line).
 // Linear: GraphQL with LINEAR_API_KEY, children created with parentId.
-export function trackerClient(tracker, { env = process.env, run, fetch: fetchImpl = globalThis.fetch } = {}) {
+export function trackerClient(tracker, { env = process.env, run, fetch: fetchImpl = globalThis.fetch, store = null, useApiKey = false, endpoints, folder = null, makeBase = null, sessionOpts = {} } = {}) {
   if (!tracker || !tracker.kind) return null;
   if (tracker.kind === 'github') {
     if (!/^[\w.-]+\/[\w.-]+$/.test(String(tracker.repo || ''))) throw new Error('tracker.repo must be owner/name');
@@ -141,9 +162,15 @@ export function trackerClient(tracker, { env = process.env, run, fetch: fetchImp
     };
   }
   if (tracker.kind === 'linear') {
-    const key = env.LINEAR_API_KEY;
-    if (!key) throw new Error('tracker linear needs LINEAR_API_KEY in the environment');
     if (!tracker.team) throw new Error('tracker.team (Linear team id) is required');
+    // Spec 009 FR-941: with a connection the call is `Authorization: Bearer <token>`; LINEAR_API_KEY stays as the way in when
+    // there is no connection, or when --use-api-key is given. A connection that cannot be read says so (and how to reset it).
+    if (store && !useApiKey) {
+      const rec = store.read('linear');
+      if (rec) return connectionTracker(makeBase ? makeBase() : connectionClient(store, { fetch: fetchImpl, endpoints, ...sessionOpts }), tracker, { folder: folder || 'spec' });
+    }
+    const key = env.LINEAR_API_KEY;
+    if (!key) throw new Error(store && !useApiKey ? 'tracker linear needs a connection (run `spec connect linear`) or LINEAR_API_KEY in the environment' : 'tracker linear needs LINEAR_API_KEY in the environment');
     const q = async (query, variables) => {
       const r = await fetchImpl('https://api.linear.app/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: key }, body: JSON.stringify({ query, variables }) });
       const j = await r.json(); if (j.errors) throw new Error(`linear: ${j.errors[0].message}`); return j.data;
@@ -156,11 +183,24 @@ export function trackerClient(tracker, { env = process.env, run, fetch: fetchImp
     };
     // FR-1103: attaching to a project is a DIFFERENT call from parenting, so it is
     // a different method rather than a flag on createChild.
+    const mark = folder || 'spec';
     return {
-      createEpic: (e) => create(`Epic: ${e.title}`, e.body),
-      createChild: (t, epic) => create(`${t.id}: ${t.title}`, t.body, epic),
+      marks: true,
+      createEpic: (e) => create(`Epic: ${e.title}`, withMark(e.body, mark, 'EPIC')),
+      createChild: (t, epic) => create(`${t.id}: ${t.title}`, withMark(t.body, mark, t.id), epic),
       attachToProject: (id, projectId) => q('mutation($i: IssueUpdateInput!){ issueUpdate(input:$i){ issue { id } } }', { i: { id, projectId } }),
       states,
+      // FR-936: the tickets of this spec already under the epic (or in the project), found by their marker.
+      async listExisting(epic, ctx, ids) {
+        const nodes = []; let after = null;
+        for (let i = 0; i < 200; i++) {
+          const d = ctx.kind === 'project' ? (await q(QUERIES.ProjectIssues, { id: ctx.targetId, after })).project.issues : (await q(QUERIES.Children, { id: epic, after })).issue.children;
+          nodes.push(...d.nodes);
+          if (!d.pageInfo.hasNextPage) break;
+          after = d.pageInfo.endCursor;
+        }
+        return findMarked(nodes, mark, ids);
+      },
     };
   }
   throw new Error(`unknown tracker kind "${tracker.kind}": github or linear`);

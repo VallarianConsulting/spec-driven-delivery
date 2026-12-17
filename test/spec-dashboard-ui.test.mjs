@@ -233,11 +233,11 @@ describe('contract cards on the graph (FR-738)', () => {
   });
 });
 
-// T-952 (FR-950..FR-955): the calm desktop layout. Proven by reading the DOM at 1440x900, never a screenshot. Red first.
+// T-952 (FR-1010..FR-1015): the calm desktop layout. Proven by reading the DOM at 1440x900, never a screenshot. Red first.
 describe('calm desktop layout (spec 010)', () => {
   const vis = (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }); });
   const gone = async (sel) => !(await vis(sel));
-  // R: FR-950
+  // R: FR-1010
   it('shows the answer, the written spec and the shape graph together on one page at 1440x900', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const l of ['Questions', 'Written spec', 'Shape graph']) expect(await vis(`section[aria-label="${l}"]`)).toBe(true);
@@ -246,7 +246,7 @@ describe('calm desktop layout (spec 010)', () => {
     expect(await page.$('nav.tabs')).toBeNull(); // the phone tab bar is not built
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
-  // R: FR-956
+  // R: FR-1016
   it('anchors the chat top left and the question right under it, both bigger than the spec and the graph', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const b = await page.evaluate(() => { const r = (sel) => { const e = document.querySelector(sel).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }; return { chat: r('details[data-role="chat-dropdown"]'), card: r('[data-role="question-card"]'), spec: r('section[aria-label="Written spec"]'), graph: r('section[aria-label="Shape graph"]'), header: r('header'), pane: r('section[aria-label="Questions"]') }; });
@@ -258,13 +258,13 @@ describe('calm desktop layout (spec 010)', () => {
     expect(b.chat.w).toBeGreaterThan(b.spec.w);
     expect(b.chat.w).toBeGreaterThan(b.graph.w);
   });
-  // R: FR-951
+  // R: FR-1011
   it('splits the header into name and status on the left and progress and cost meters on the right', async () => {
     expect(await page.$eval('header [data-role="meter-progress"]', (e) => e.textContent)).toMatch(/\d+ of \d+ answered/);
     expect(await page.$eval('header [data-role="meter-cost"]', (e) => e.textContent)).toMatch(/Model spend \$\d+\.\d\d of \$\d+\.\d\d/);
     expect(await page.$eval('header h1', (e) => e.textContent.length)).toBeGreaterThan(0);
   });
-  // R: FR-952
+  // R: FR-1012
   it('folds the reviews into one Ask for a review menu that opens and closes', async () => {
     expect(await page.$$('header [data-role="review-dropdown"]')).toHaveLength(1);
     expect(await gone('[data-role="reviews"]')).toBe(true);
@@ -273,7 +273,7 @@ describe('calm desktop layout (spec 010)', () => {
     await page.click('[data-role="review-summary"]');
     expect(await gone('[data-role="reviews"]')).toBe(true);
   });
-  // R: FR-953
+  // R: FR-1013
   it('folds the session chat and each written-spec section into drop-downs that collapse and expand', async () => {
     const chat = page.locator('details[data-role="chat-dropdown"]');
     expect(await chat.evaluate((d) => d.open)).toBe(true);
@@ -291,7 +291,7 @@ describe('calm desktop layout (spec 010)', () => {
     await first.locator('summary').click();
     expect(await first.evaluate((d) => d.open)).toBe(was);
   });
-  // R: FR-954
+  // R: FR-1014
   it('keeps the tabs for the rest only: Log and Stack switch, and the three panes come back on Interview', async () => {
     await page.click('[data-testid="dtab-stack"]');
     expect(await vis('[data-role="stack-table"]')).toBe(true);
@@ -303,7 +303,7 @@ describe('calm desktop layout (spec 010)', () => {
     await page.click('[data-testid="dtab-interview"]');
     for (const l of ['Questions', 'Written spec', 'Shape graph']) expect(await vis(`section[aria-label="${l}"]`)).toBe(true);
   });
-  // R: FR-955
+  // R: FR-1015
   it('under 1024px the page is the old layout again (no tabs, no drop-downs) and comes back at 1440', async () => {
     await page.setViewportSize({ width: 900, height: 900 });
     await page.waitForSelector('section[aria-label="Architecture and stack"]');
