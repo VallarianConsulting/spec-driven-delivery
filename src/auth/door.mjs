@@ -52,7 +52,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
       if (!jsonOnly()) return { handled: true };
       await readBody(req);
       const r = await signin.start();
-      send(res, r.http, r.body);
+      send(res, r.http, r.body, 'application/json; charset=utf-8', r.retryAfter ? { 'retry-after': String(r.retryAfter) } : {});
       return { handled: true };
     }
     if (method === 'POST' && p === '/api/signin/poll') {

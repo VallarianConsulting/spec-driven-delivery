@@ -12,20 +12,30 @@ const UNREACHABLE = 'GitHub could not be reached just now, so you were not signe
 export function createGithubSignin({ access, sessions, log, config = {}, now = () => Date.now(), fetch: fetchFn = globalThis.fetch, endpoints = GITHUB_ENDPOINTS, operator = null }) {
   // The public client id of the one GitHub App spec 009 ships, or the team's own. No secret exists to hold.
   const clientId = (config.connectors && config.connectors.github && config.connectors.github.client_id) || GITHUB_CLIENT_ID;
-  const pending = new Map(); // signinId -> { device }  (the device code stays here, on the server: the browser never sees it)
+  const pending = new Map(); // signinId -> { device, expiresAt, interval, nextPollAt }  (the device code stays here, on the server: the browser never sees it)
+  // FR-1274: at most five new codes a minute for the WHOLE dashboard, counted over a sliding minute.
+  const starts = [];
+  const MAX_STARTS = 5; const WINDOW_MS = 60 * 1000; const MAX_PENDING = 200;
+  const prune = () => { const t = now(); for (const [id, p] of pending) if (t > p.expiresAt) pending.delete(id); while (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value); };
+  const wait = (ms) => Math.max(1, Math.ceil(ms / 1000));
 
   const unreachable = (e) => !!(e && (e.transient || e.code === 'unreachable' || e instanceof TypeError || /^http_5/.test(String(e.code))));
 
   /** Ask GitHub for a code. The browser gets the code to show, the address, and an id of its own to poll with; never the device code. */
   async function start() {
+    prune();
+    const t = now();
+    while (starts.length && t - starts[0] >= WINDOW_MS) starts.shift();
+    if (starts.length >= MAX_STARTS) { const retryAfter = wait(WINDOW_MS - (t - starts[0])); return { http: 429, retryAfter, body: { status: 'wait', retryAfter, message: `Several people are signing in at once. Wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} and try again.` } }; }
     if (access.isEmpty()) return { http: 409, body: { status: 'nobody', message: 'Nobody has been set up to sign in yet. The person who runs this dashboard has to add people first.' } };
+    starts.push(t);
     let device;
     try { device = await startDevice({ clientId, fetch: fetchFn, endpoints }); } catch (e) {
       if (unreachable(e)) return { http: 502, body: { status: 'unreachable', message: UNREACHABLE } };
       return { http: 502, body: { status: 'error', message: 'Sign-in with GitHub is not set up correctly on this dashboard. Tell the person who runs it.' } };
     }
     const signinId = randomBytes(24).toString('base64url');
-    pending.set(signinId, { device });
+    pending.set(signinId, { device, expiresAt: t + device.expiresIn * 1000, interval: device.interval, nextPollAt: t + device.interval * 1000 });
     return { http: 200, body: { status: 'code', signinId, userCode: device.userCode, verificationUri: device.verificationUri, expiresIn: device.expiresIn, interval: device.interval } };
   }
 
@@ -33,6 +43,11 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
   async function poll(signinId) {
     const p = typeof signinId === 'string' ? pending.get(signinId) : null;
     if (!p) return { http: 404, body: { status: 'unknown', message: 'This sign-in is not open any more. Start again.' } };
+    const t = now();
+    // A code is usable for the time GitHub gives and no longer; a poll sooner than GitHub's interval is told to wait and never reaches GitHub.
+    if (t > p.expiresAt) { pending.delete(signinId); return { http: 200, body: { status: 'expired', message: 'The code ran out before it was entered. Start again.' } }; }
+    if (t < p.nextPollAt) return { http: 200, body: { status: 'wait', retryAfter: wait(p.nextPollAt - t) } };
+    p.nextPollAt = t + p.interval * 1000;
     let j;
     try { j = await githubForm(fetchFn, endpoints.token, { client_id: clientId, device_code: p.device.deviceCode, grant_type: DEVICE_GRANT }, 'waiting for the GitHub sign-in'); } catch (e) {
       return { http: 502, body: { status: 'unreachable', message: UNREACHABLE } }; // the sign-in stays open for a second try
@@ -40,7 +55,7 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
     if (j.error) {
       const e = typeof j.error === 'string' && /^[a-z_]{1,40}$/.test(j.error) ? j.error : 'error';
       if (e === 'authorization_pending') return { http: 200, body: { status: 'pending' } };
-      if (e === 'slow_down') return { http: 200, body: { status: 'pending' } };
+      if (e === 'slow_down') { p.interval = Number(j.interval) > p.interval ? Number(j.interval) : p.interval + 5; p.nextPollAt = t + p.interval * 1000; return { http: 200, body: { status: 'pending' } }; }
       pending.delete(signinId);
       if (e === 'access_denied') return { http: 200, body: { status: 'denied', message: 'The sign-in was refused on github.com.' } };
       if (e === 'expired_token') return { http: 200, body: { status: 'expired', message: 'The code ran out before it was entered. Start again.' } };

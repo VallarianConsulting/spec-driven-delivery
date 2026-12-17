@@ -47,7 +47,8 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
     start: async () => (await api.pub('/api/signin/start', { method: 'POST', body: {} })),
     /** The person at github.com types the code of the newest device flow: this approves it for `user`. */
     approve: (user) => { const codes = [...G.devices.keys()]; const dc = codes[codes.length - 1]; G.devices.get(dc).user = user; G.devices.get(dc).approved = true; return dc; },
-    poll: (signinId) => api.pub('/api/signin/poll', { method: 'POST', body: { signinId } }),
+    /** A poll, a person-sized moment after the last one (GitHub's interval is five seconds); `advance: 0` polls at once. */
+    poll: (signinId, { advance = 5100 } = {}) => { api.clock.t += advance; return api.pub('/api/signin/poll', { method: 'POST', body: { signinId } }); },
     /** The whole sign-in for a person who is allowed: start, approve at GitHub, poll. Returns the poll response and the session value. */
     signIn: async (user) => { const s = (await api.start()).json(); api.approve(user); const r = await api.poll(s.signinId); return { start: s, res: r, session: api.sessionValue(r) }; },
     sessionValue: (res) => { const c = cookieOf(res); return c ? c.split(';')[0].slice('__Host-spec_session='.length) : null; },
