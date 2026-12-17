@@ -272,6 +272,7 @@ export async function startDashboard({ root, specDir, as = null, config = {}, en
 
       // Public, token-free: only the page script and the self-hosted fonts.
       if (method === 'GET' && p === '/app.js') return send(res, 200, readFileSync(join(PUBLIC, 'app.js')), 'text/javascript; charset=utf-8');
+      if (method === 'GET' && p === '/mobile.js') return send(res, 200, readFileSync(join(PUBLIC, 'mobile.js')), 'text/javascript; charset=utf-8');
       const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
       if (method === 'GET' && f) {
         const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
