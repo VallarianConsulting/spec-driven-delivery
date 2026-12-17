@@ -42,6 +42,7 @@
   "files": [
     "src",
     "kit",
-    "scripts/trace"
+    "scripts/trace",
+    "docs/SIGN-IN.md"
   ]
 }

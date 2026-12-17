@@ -14,9 +14,9 @@ import { runChecks, formatCheck, defaultExec, npmFailure, npmCommand, OWN_PACKAG
 export const USAGE = 'usage: spec-driven-delivery [install] [--dry-run] [--force] [--skip-checks]';
 // Fixed in code (FR-1207): the one network call is npm's, for this source. Switched to the package name when it is published.
 // FR-1211: the guide the team reads is the guide of the version they installed, copied from THIS package's docs/GUIDE.md: one source, no second copy.
-// The two connect pages are carried with it because the guide sends the reader to them, and a page that is not in the repo is a dead pointer.
+// The connect pages and the sign-in page are carried with it because the guide sends the reader to them, and a page that is not in the repo is a dead pointer.
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const CARRIED = ['docs/GUIDE.md', 'docs/CONNECT-LINEAR.md', 'docs/CONNECT-GITHUB.md'];
+export const CARRIED = ['docs/GUIDE.md', 'docs/CONNECT-LINEAR.md', 'docs/CONNECT-GITHUB.md', 'docs/SIGN-IN.md'];
 /** Every file the install writes, relative to the repo, and the record of them: what the link check and doctor look at. */
 export const kitFiles = () => [...plannedFiles(carried()), MANIFEST];
 export const kitExtra = () => carried();
