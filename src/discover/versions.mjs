@@ -5,6 +5,7 @@
 import { readFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeWrite } from './safe-write.mjs';
+import { assertOpen } from './lock.mjs';
 
 const VDIR = 'versions';
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
@@ -43,6 +44,7 @@ export function recordVersion(dir, { by = null, trigger }) {
 // Restore version `to` (default: the one before the latest). `save` writes the state the
 // normal way (spec.md and the log are rewritten from it). Returns the new version, or throws.
 export function undo(dir, { to = null, by = null, save }) {
+  assertOpen(readJson(join(dir, 'state.json')), 'be undone'); // FR-781: undo can never open a closed spec
   const all = listVersions(dir);
   const cur = all.at(-1);
   if (!cur) throw new Error('no versions saved yet');

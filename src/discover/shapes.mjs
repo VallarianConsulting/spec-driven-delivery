@@ -2,6 +2,7 @@
 // Pure functions over the spec state; the checklists themselves are data in shapes.json.
 // The graph's boxes are mirrored into state.shapes (by draftArch) so every gate here stays pure.
 import { readFileSync } from 'node:fs';
+import { assertOpen } from './lock.mjs';
 
 export const SHAPES = JSON.parse(readFileSync(new URL('./shapes.json', import.meta.url), 'utf8')).kinds;
 export const KINDS = Object.keys(SHAPES).filter((k) => k !== 'unknown');
@@ -180,6 +181,7 @@ function reopen(state, id, from, to, by) {
 
 // A person (or a script) sets a box's kind. Changing it re-opens that box's checklist.
 export function setKind(state, id, kind, by = 'human') {
+  assertOpen(state, 'change what kind of box a part is');
   if (!state.shapes?.boxes?.[id]) throw new Error(`no box "${id}" in the graph`);
   if (!isKind(kind)) throw new Error(`kind must be one of: ${KINDS.join(', ')}`);
   const from = boxKind(state, id);

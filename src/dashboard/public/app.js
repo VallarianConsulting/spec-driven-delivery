@@ -4,7 +4,10 @@
 (() => {
   'use strict';
   // The token travels in an HttpOnly cookie; the page never holds it. Drop it from the address bar.
-  if (location.search) history.replaceState(null, '', location.pathname);
+  // Spec 008: the page names its spec on every call (?s=<id>), and its address carries the id so a bookmark opens it.
+  const specId = (document.querySelector('meta[name="spec-id"]') || {}).content || null;
+  const withSpec = (path) => (specId ? `${path}${path.includes('?') ? '&' : '?'}s=${encodeURIComponent(specId)}` : path);
+  if (location.search || (specId && location.pathname === '/')) history.replaceState(null, '', specId ? `/s/${specId}` : location.pathname);
   const MONO = "'JetBrains Mono', monospace";
   const root = document.getElementById('root');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -30,7 +33,7 @@
 
   // ---- data ----
   async function api(path, body) {
-    const r = await fetch(path, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(withSpec(path), { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
     return j;
@@ -42,6 +45,7 @@
 
   // ---- header ----
   function renderHeader(v) {
+    if (v.closed) return; // the close-out screen has its own header
     const h = v.header;
     const old = document.querySelector('header');
     const hd = el('header', `display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #262D37; background: #0B0E12; font-family: ${MONO}; font-size: 13px`, { 'data-role': 'status' },
@@ -192,7 +196,8 @@
         el('div', 'padding: 4px 0 2px 14px; color: #E6EAF0; white-space: normal', null, `${l.qid} → ${l.choice}`,
           l.because ? el('div', 'color: #8B95A3', null, `because ${l.because}`) : null))),
       el('div', '', { 'data-role': 'report' }, el('span', 'color: #8B95A3', null, 'report '),
-        ...[['architecture.svg', 'graph'], ['stack.md', 'stack'], ['build-prompt.md', 'build prompt']].flatMap(([f, t], i) => [i ? ' · ' : '', el('a', 'color: #6FD3AE', { href: `/api/report/${f}`, download: f }, t)])),
+        ...[['architecture.svg', 'graph'], ['stack.md', 'stack'], ['build-prompt.md', 'build prompt']].flatMap(([f, t], i) => [i ? ' · ' : '', el('a', 'color: #6FD3AE', { href: withSpec(`/api/report/${f}`), download: f }, t)])),
+      v.approved && v.tickets ? el('button', `font-family: ${MONO}; font-size: 13px; padding: 11px 16px; border-radius: 8px; border: 1px solid #262D37; background: transparent; color: #E6EAF0; cursor: pointer; min-height: 44px; align-self: flex-start`, { 'data-testid': 'close-spec', title: 'Lock its answers; reopen it later as a new version' }, 'Close this spec') : null,
       v.open.length ? el('div', '', null, el('span', 'color: #E3A73B', null, 'open'), ` ${v.open.slice(0, 8).join(', ')}${v.open.length > 8 ? ` +${v.open.length - 8}` : ''}`) : null));
     const old = root.querySelector('section[aria-label="Questions"]');
     const focusedId = document.activeElement && ['custom', 'chat'].includes(document.activeElement.id) ? document.activeElement.id : null;
@@ -410,6 +415,8 @@
   const textsOf = (v) => new Set([v.spec.intro, ...v.spec.sections.map((s) => s.body)].join('\n').split('\n').map((l) => plain(l.trim())).filter(Boolean));
 
   function apply(v) {
+    // Spec 008: a closed spec shows the close-out screen (closed.js) instead of the working page.
+    if (window.__closed && window.__closed(v)) { ui.view = v; return; }
     const prev = ui.view;
     const body = (x) => JSON.stringify({ ...x, version: 0 });
     if (prev && body(prev) === body(v)) return; // a push for a change this page already shows
@@ -428,12 +435,12 @@
 
   // ---- live: server-sent events, with the page re-fetching on each push ----
   function connect() {
-    const es = new EventSource('/api/events');
+    const es = new EventSource(withSpec('/api/events'));
     es.addEventListener('hello', () => { ui.live = true; if (ui.view) renderHeader(ui.view); if (window.__specDash.hook) window.__specDash.hook(); });
     es.addEventListener('update', () => { refresh().catch(() => {}); });
     es.onerror = () => { ui.live = false; if (ui.view) renderHeader(ui.view); if (window.__specDash.hook) window.__specDash.hook(); };
   }
 
-  window.__specDash = { ui, api, apply, hook: null, buildDiagram };
+  window.__specDash = { ui, api, apply, hook: null, withSpec, specId, buildDiagram };
   refresh().then(connect).catch((e) => { root.append(el('div', `padding: 20px; font-family: ${MONO}; color: #E3A73B`, null, `cannot load: ${e.message}`)); });
 })();

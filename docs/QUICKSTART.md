@@ -239,6 +239,25 @@ cookie), and an `Origin` header, when present, must be this server — state cha
 carry it. An agent may not open the dashboard: only a person at the CLI, answering as
 the human named by `--as` (or `human_name` in `spec.config.json`).
 
+### All specs, and closing a finished spec
+
+`/library?t=<token>` (printed by `spec dashboard` as "All specs") opens the **All specs** home: every
+spec under the dashboard's own `specs/*`, plus every root listed in `spec.config.json` under
+`dashboard.spec_roots` (an array of paths, each a folder that holds a `specs/` folder; roots come from the
+config only, never from a request). Rows run Needs you, Interview running, Approved, then Closed, with the
+filters Live, Closed and Archived and a "+ New spec" button (it starts the spec the way `spec start` does, as
+the person named by `--as`). A spec opens at `/s/<id>`, so a bookmark carries it; `/?t=` still opens the
+single spec the dashboard was started for.
+
+When a spec is approved and its tickets exist, `spec close --as "<name>"` (or "Close this spec" on the
+Wrap-up tab) closes it: it records who and when, and every answer, chat, kind, stakes and cut change is
+refused until `spec reopen` makes a new version (`<name>-v2`) that copies it, unlocked; the closed one stays
+as the record. `spec archive` hides a spec from the Live and Closed lists (`spec unarchive` brings it back).
+The agent may close or reopen only where `answer_mode` is `agent`; the connector tools are `spec_close`,
+`spec_reopen` and `spec_archive`. The close-out screen reads each ticket's state from Linear when
+`tracker` is `{"kind":"linear","team":"<id>"}` (cached five minutes, never blocking the page) and shows
+"Status unknown" otherwise.
+
 ## 8. What comes next
 
 - **Plan the build**: `node scripts/spec.mjs plan` turns the approved spec into

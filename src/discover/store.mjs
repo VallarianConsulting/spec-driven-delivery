@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeWrite, sweepStaleTmp } from './safe-write.mjs';
-import { renderV2, applyAnswer } from './v2.mjs';
+import { renderV2, applyAnswer, startSpec } from './v2.mjs';
 import { withCards } from './cards.mjs';
 
 const slugOf = (idea) => String(idea).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 6).join('-') || 'spec';
@@ -54,6 +54,17 @@ export function saveState(dir, state) {
   safeWrite(dir, 'spec.md', withCards(renderV2(state), state, dir) + '\n');
   safeWrite(dir, 'question-log.md', renderLog(state));
   return state;
+}
+
+// The one start path (`spec start` and the dashboard's "+ New spec"): make the folder, build the state, answer the
+// stakes question up front when a level is given, record who started it, save. Returns { dir, name, state }.
+export function beginSpec(root, { idea, answerMode = 'human', packText = null, paths = null, stakes = null, rationale = null, by = 'human', name = null } = {}) {
+  const { dir, name: folder } = createSpecDir(root, idea);
+  let st = startSpec({ idea, answerMode, packText, paths, askStakes: true });
+  if (stakes) st = applyAnswer(st, 'f-stakes', { internal: 'A', customer: 'B', sensitive: 'C' }[stakes], { by, rationale }); // who set it is recorded
+  st = { ...st, log: [...st.log, { ev: 'started', by, ...(name ? { name } : {}) }] };
+  saveState(dir, st);
+  return { dir, name: folder, state: st };
 }
 
 export function recordAnswer(dir, qid, input, opts) {

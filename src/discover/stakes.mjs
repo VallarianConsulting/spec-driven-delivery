@@ -3,6 +3,8 @@
 // review rounds may propose. The never-lock-out rule holds at every level and is enforced here in code,
 // not only in a prompt: a proposal that could lock an operator out is refused unless the person asked for it.
 
+import { assertOpen } from './lock.mjs';
+
 export const STAKES = ['internal', 'customer', 'sensitive'];
 export const STAKES_LABEL = { internal: 'internal', customer: 'customer-facing', sensitive: 'money, health or personal data' };
 
@@ -96,6 +98,7 @@ export function recordCut(state, { source, what, why, kind = 'refused' }) {
 
 // Change the level. A change withdraws approval and re-runs the review rounds (the kinds run so far are queued).
 export function setStakes(state, level, by = 'human') {
+  assertOpen(state, 'change its stakes');
   if (!STAKES.includes(level)) throw new Error(`stakes must be one of ${STAKES.join(', ')} (got "${level}")`);
   const prev = stakesOf(state);
   if (prev === level) return state;

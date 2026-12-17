@@ -4,6 +4,8 @@
 //  - a proportionality pass offers cuts the person accepts or rejects
 //  - the spec ends with "What we cut and why"
 
+import { assertOpen } from './lock.mjs';
+
 export const VERBATIM_WORDS = 12;
 const words = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}'\s-]+/gu, ' ').split(/\s+/).filter(Boolean);
 
@@ -62,6 +64,7 @@ const cutList = (state) => (state.proportionality && state.proportionality.cuts)
 export const openCuts = (state) => cutList(state).filter((c) => !c.decision);
 
 export function decideCut(state, id, decision, by = 'human') {
+  assertOpen(state, 'decide a cut');
   if (!['accept', 'reject'].includes(decision)) throw new Error('a cut is decided with accept or reject');
   const c = cutList(state).find((x) => x.id === id);
   if (!c) throw new Error(`no cut "${id}" is on offer`);

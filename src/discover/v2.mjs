@@ -18,6 +18,7 @@ import {
 import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { parseAnswer } from './answer-format.mjs';
+import { assertOpen, isClosed, LockedError } from './lock.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { STAKES_QUESTION, STAKES_LABEL, stakesFromAnswer, setStakes, stakesOf } from './stakes.mjs';
 import { cutBlockers, cutsSection, verbatimRun } from './plain.mjs';
@@ -332,6 +333,7 @@ export function nextItem(state) {
 // ---------------------------------------------------------------------------
 // Skip (stage 3): the question goes behind the others, recorded in state and the log with who did it.
 export function skipQuestion(state, qid, by = 'human', name = null) {
+  assertOpen(state, 'skip a question');
   if (!findQuestion(state, qid)) throw new Error(`unknown question: ${qid}`);
   if (qid in state.answers) throw new Error('that question is already answered');
   return { ...state, skipped: [...(state.skipped || []).filter((x) => x !== qid), qid], log: [...state.log, { ev: 'skipped', qid, by, ...(name ? { name } : {}) }] };
@@ -464,6 +466,7 @@ export function isCitation(e, opts = {}) {
 }
 
 export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null, extend = false } = {}) {
+  assertOpen(state, 'take an answer');
   const q = findQuestion(state, qid);
   if (!q) throw new Error(`unknown question: ${qid}`);
   if (by === 'agent') {
@@ -759,6 +762,7 @@ export function effectiveTier(state) {
 }
 
 export function setTier(state, tier, reason = null, by = 'human') {
+  assertOpen(state, 'change its size tier');
   if (!TIERS.includes(tier)) throw new Error(`unknown tier "${tier}": use ${TIERS.join(', ')}`);
   const has = reason && String(reason).trim();
   return { ...state, tier, tierReason: has ? String(reason).trim() : null, tierReasonFloor: has ? estimateFloor(state).tier : null, log: [...state.log, { ev: 'tier', tier, reason: reason || '', by }] };
@@ -799,6 +803,7 @@ export async function runAmbition(state, model, budget) {
 // Additions APPEND: an existing record (a model pass, with or without decisions) is never
 // replaced and a decided item is never touched. Each item records its real author.
 export function addAmbition(state, text, by = 'human') {
+  assertOpen(state, 'take an ambition item');
   const cur = state.ambition?.status === 'recorded' ? state.ambition : { status: 'recorded', source: 'human', items: [] };
   return { ...state, ambition: { ...cur, items: [...cur.items, { text: String(text), decision: null, why: null, by }] }, log: [...state.log, { ev: 'ambition-added', by }] };
 }
@@ -837,6 +842,7 @@ export async function runCompare(state, model, budget) {
 }
 
 export function decideItem(state, step, n, decision, why, by = 'human') {
+  assertOpen(state, 'decide an item');
   const rec = state[step];
   const item = rec?.items?.[n - 1];
   if (!item) throw new Error(`no such ${STEP_LABEL[step] || step} #${n}`);
@@ -928,6 +934,7 @@ export function thinFindings(state) {
 const TICKET = /^(?:[A-Z][A-Z0-9]*-\d+|#\d+|https?:\/\/\S+)$/;
 
 export function allowThin(state, term, reason, ticket, qid = null, by = 'human') {
+  assertOpen(state, 'allow a thin word');
   const t = String(term).toLowerCase();
   if (!THIN_TERMS.includes(t)) throw new Error(`not a thin-spec word: ${term}`);
   if (!String(reason || '').trim()) throw new Error('allowing a thin word needs a written reason');
@@ -986,6 +993,7 @@ export function approvalBlockers(state) {
 // B8 + FR-103/FR-107: approval is a named human's act, allowed only when no
 // blocker remains. A refused approval changes nothing.
 export function approve(state, by, { date = new Date().toISOString().slice(0, 10) } = {}) {
+  if (isClosed(state)) return { approved: false, blockers: [new LockedError(state, 'be approved again').message], state };
   const blockers = approvalBlockers(state);
   const who = String(by || '').trim();
   if (!who) blockers.unshift('approval needs the name of the human approving it');

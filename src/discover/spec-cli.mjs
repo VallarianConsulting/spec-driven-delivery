@@ -30,7 +30,7 @@ import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
-  startSpec, nextItem, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
+  nextItem, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
   RefusalError, DEFAULT_BUDGET, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
@@ -40,7 +40,9 @@ import { runStack, stackStatus, planIsFinal, resolveStackBlocker, DEFAULT_MAX_ST
 import { writePlanFiles } from './plan-store.mjs';
 import { makeNotifier, emit } from './events.mjs';
 import { agentRefusal, logRefusal } from './identity.mjs';
-import { createSpecDir, latestSpecDir, loadState, saveState as saveStateFile } from './store.mjs';
+import { beginSpec, latestSpecDir, loadState, saveState as saveStateFile } from './store.mjs';
+import { assertOpen } from './lock.mjs';
+import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
 // FINAL while the plan is not final (an answer withdrew the approval, say).
@@ -164,8 +166,60 @@ export async function main(argv, opts = {}) {
     return planIsFinal(st) ? 0 : 5;
   };
 
-  try {
+  // Spec 008 FR-781: a closed spec is locked. Every verb that changes it, or runs a step that would, is refused with one message.
+  const changing = () => {
+    const sub = rest[0];
     switch (verb) {
+      case 'answer': return 'take an answer';
+      case 'chat': return 'take a chat message';
+      case 'tier': return 'change its size tier';
+      case 'allow-thin': return 'allow a thin word';
+      case 'approve': case 'done': return 'be approved again';
+      case 'plan': return 'be planned again';
+      case 'undo': return 'be undone';
+      case 'next': return 'ask the next question';
+      case 'cards': return flags.show ? null : 'draft cards';
+      case 'bind': return 'bind a piece';
+      case 'review': return 'run a review';
+      case 'stakes': return sub ? 'change its stakes' : null;
+      case 'cuts': return sub ? 'decide a cut' : null;
+      case 'ambition': case 'compare': return sub ? 'run that step' : null;
+      case 'stack': return sub === 'run' || sub === 'resolve' ? 'run the stack challenge' : null;
+      default: return null;
+    }
+  };
+  const nameForAct = () => (actor === 'agent' ? null : (flags.as || (flags.by && !['human', 'agent'].includes(flags.by) ? flags.by : null) || config().human_name || null));
+  try {
+    const what = verb ? changing() : null;
+    if (what) {
+      const st = loadState(dirOf());
+      if (st.closed) { assertOpen(st, what); }
+    }
+    switch (verb) {
+      case 'close': case 'reopen': case 'archive': case 'unarchive': {
+        const dir = dirOf();
+        const st = loadState(dir);
+        const who = { by: actor, name: nameForAct() };
+        const at = new Date().toISOString();
+        try {
+          if (verb === 'close') {
+            saveState(dir, closeSpec(st, dir, { ...who, at }));
+            recordVersion(dir, { by: who.name || 'agent', trigger: 'closed' });
+            out(`Closed by ${who.name || 'the agent'} on ${at.slice(0, 10)}. Its answers are locked; reopen it as a new version with spec reopen.`);
+          } else if (verb === 'reopen') {
+            const r = reopenSpec(dir, { ...who, at });
+            out(`Reopened as specs/${r.name} (version ${r.state.version}). ${basename(dir)} stays closed as the record.`);
+          } else if (verb === 'archive') {
+            saveState(dir, archiveSpec(st, { ...who, at }));
+            out(`Archived by ${who.name || 'the agent'}: it is hidden from the Live and Closed lists. spec unarchive brings it back.`);
+          } else {
+            saveState(dir, unarchiveSpec(st, { ...who, at }));
+            out('Unarchived: it is back in its list.');
+          }
+        } catch (e) { err(`Refused: ${e.message}`); return 1; }
+        return 0;
+      }
+
       case 'mcp': {
         // stdio MCP connector exposing every verb as a tool (FR-643)
         const start = startMcp || (async (o) => (await import('../connector/server.mjs')).startStdio(o));
@@ -179,16 +233,13 @@ export async function main(argv, opts = {}) {
         const answerMode = forcedBy ? (configMode() || 'human') : (flags.mode || env.SPEC_ANSWER_MODE || configMode() || 'human');
         if (!['human', 'evidence', 'agent', 'lead'].includes(answerMode)) { err(`unknown answer_mode "${answerMode}": human, evidence, agent or lead`); return 2; }
         const packText = !forcedBy && flags.pack ? readFileSync(resolve(cwd, flags.pack), 'utf8') : null;
-        const { dir, name } = createSpecDir(root, idea);
-        let st0 = startSpec({ idea, answerMode, packText, paths: flags.paths || null, askStakes: true });
         if (flags.stakes !== undefined) { // answers the first question ("What is at stake?") up front
           // an agent gives it only where its answer_mode lets it decide (same rule as `spec stakes`)
           if (forcedBy && !['agent', 'lead'].includes(answerMode)) { err(`the agent may not set stakes unless answer_mode is agent or lead (it is ${answerMode}): a human decides`); return 2; }
-          const k = { internal: 'A', customer: 'B', sensitive: 'C' }[String(flags.stakes)];
-          if (!k) { err(`unknown --stakes "${flags.stakes}": internal, customer or sensitive`); return 2; }
-          st0 = applyAnswer(st0, 'f-stakes', k, { by: actor, rationale: flags.reason || null }); // who set it is recorded; an agent must give its reason
+          if (!['internal', 'customer', 'sensitive'].includes(String(flags.stakes))) { err(`unknown --stakes "${flags.stakes}": internal, customer or sensitive`); return 2; }
         }
-        saveState(dir, st0);
+        // the same start path the dashboard's "+ New spec" uses; who set the stakes is recorded, an agent must give its reason
+        const { dir, name } = beginSpec(root, { idea, answerMode, packText, paths: flags.paths || null, stakes: flags.stakes !== undefined ? String(flags.stakes) : null, rationale: flags.reason || null, by: actor, name: actor === 'human' ? (flags.as || config().human_name || null) : null });
         await redraw(dir, 'start'); // FR-713: the graph exists from the first message
         await askNext(dir); // FR-723
         await suggest(dir); // FR-726
@@ -277,7 +328,7 @@ export async function main(argv, opts = {}) {
         const done = qs.filter((q) => q.id in state.answers).length;
         const f = estimateFloor(state);
         out(`idea: ${state.idea}`);
-        out(`answer_mode: ${state.answerMode}   status: ${state.approved ? `APPROVED by ${state.approvedBy}` : 'DRAFT'}`);
+        out(`answer_mode: ${state.answerMode}   status: ${state.closed ? `CLOSED by ${state.closed.by === 'agent' ? 'the agent' : state.closed.name} on ${String(state.closed.at).slice(0, 10)}${state.archived ? ' (archived)' : ''}` : state.approved ? `APPROVED by ${state.approvedBy}` : 'DRAFT'}`);
         out(`required questions answered: ${done}/${qs.length}`);
         out(`size: floor ${f.tier} (${f.reasons.join('; ') || 'nothing raises it'}); chosen ${effectiveTier(state)}`);
         const blockers = approvalBlockers(state);
@@ -601,6 +652,7 @@ export async function main(argv, opts = {}) {
         if (onServer) onServer(d);
         if (argv.includes('--rotate-token')) out('Dashboard token rotated: every old link and bookmark stops working.');
         out(`Live dashboard for ${dir.split(/[\\/]/).pop()} at ${d.url}`);
+        out(`All specs: ${d.url.replace('/?t=', '/library?t=')}`);
         out(`Bound to 127.0.0.1 only; the token in the URL is required. Answering as ${flags.as || config().human_name || '(nobody: pass --as <name> or set human_name to answer)'}. Ctrl+C stops it.`);
         if (!pos.includes('--no-open') && !argv.includes('--no-open')) {
           const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
@@ -610,7 +662,7 @@ export async function main(argv, opts = {}) {
       }
 
       default:
-        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|versions|undo [--to N]|stakes [level]|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
+        err('usage: spec start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp');
         return 2;
     }
   } catch (e) {
