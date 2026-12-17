@@ -36,7 +36,9 @@ describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {
       return out.join('\n');
     };
     const operatorIsIn = async (when) => { const r = await a.local('/api/view'); say(`operator, on this machine, ${when}: GET /api/view with the token -> ${r.status}`); expect(r.status).toBe(200); };
-    const person = async (name) => { const ctx = await browser.newContext({ ignoreHTTPSErrors: true }); const page = await ctx.newPage(); return { ctx, page, name }; };
+    let machine = 0;
+    // each person is on a machine of their own: a front (tailscale serve, a reverse proxy) tells the dashboard so with X-Forwarded-For
+    const person = async (name) => { const ctx = await browser.newContext({ ignoreHTTPSErrors: true, extraHTTPHeaders: { 'x-forwarded-for': `203.0.113.${++machine}` } }); const page = await ctx.newPage(); return { ctx, page, name }; };
     const cookie = async (p) => (await p.ctx.cookies()).find((c) => c.name === '__Host-spec_session');
     const say2 = (p, s) => say(`${p.name}, in a browser on another machine: ${s}`);
     const ctxs = [];

@@ -26,6 +26,8 @@ Signing in uses the GitHub App you connected for `spec connect github` (it must 
 
 They open your public address and choose **Sign in with GitHub**. The page shows a short code and the address `github.com/login/device`. They type the code there and the page carries on by itself. The dashboard keeps no GitHub secret, and the person is sent nowhere.
 
+The sign-in is tied to the browser that started it. When a person presses the button, the dashboard also sets a short-lived cookie in that browser (a binding cookie, good for 15 minutes), and only that browser can finish the sign-in. So a code that was sent to someone else cannot be used by whoever sent it: they would have to be in the same browser. The page says so in one line, and you should tell people the same: only enter a code you started here yourself, and never one that someone sent you.
+
 An unsigned person sees one of three things:
 
 - **The sign-in page**, when they have no session. That is the normal first sight.

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { stateDir, readChecked, createPrivate } from '../auth/statefile.mjs';
 import { createDoor } from '../auth/door.mjs';
+import { cookieValue } from '../auth/sessions.mjs';
 import { loadState, saveState as saveStateFile, beginSpec } from '../discover/store.mjs';
 import { listLibrary, resolveSpecId } from '../discover/library.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from '../discover/lifecycle.mjs';
@@ -423,6 +424,9 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     return true;
   }
 
+  // Audit M3: with a public origin set, the token path is for a request that really came over the loopback socket with no sign of a proxy in front of it.
+  // A request a proxy forwarded (it keeps the original Host, or adds X-Forwarded-*) goes to the door even if its Host looks local.
+  const genuineLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'forwarded', 'x-real-ip'].some((h) => req.headers[h] !== undefined);
   const server = http.createServer((req, res) => actors.run({ person: null }, async () => {
     try {
       const url = new URL(req.url, 'http://x');
@@ -438,7 +442,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       // Spec 013 FR-1250: the fork. A request with the public origin's Host goes to the door and never reads the token; a local request
       // goes on, below, exactly as it always did.
       let person = null;
-      if (door && String(req.headers.host || '').toLowerCase() === pub.host) {
+      if (door && (String(req.headers.host || '').toLowerCase() === pub.host || !genuineLocal(req))) {
         res.isPublic = true;
         const g = await door.gate({ req, res, url, method, send, fail, readBody, serveFont });
         if (g.handled) return undefined;
@@ -520,7 +524,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         specFor(); // an unknown id is a 404 before the stream opens
         res.writeHead(200, baseHeaders('text/event-stream; charset=utf-8', { connection: 'keep-alive' }));
         res.write(`retry: 2000\n\nevent: hello\ndata: ${version}\n\n`);
-        const rec = { res, dir: specFor() };
+        const rec = { res, dir: specFor(), cookie: person ? cookieValue(req.headers.cookie) : null };
         ensureWatch(rec.dir);
         clients.add(rec);
         req.on('close', () => clients.delete(rec));
@@ -637,12 +641,21 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (Date.now() - lastSeen >= idleMs) { api.close().then(() => { if (onIdle) onIdle(); }); }
     }, Math.max(10, Math.min(5000, idleMs / 4)));
   }
+  // Audit L3: an event stream that a session opened is closed when that session ends: a sign-out, the operator's revoke or remove or reset, expiry.
+  let sseTimer = null;
+  if (door) {
+    const sweep = () => { for (const c of [...clients]) if (c.cookie && !door.stillValid(c.cookie)) { c.res.end(); clients.delete(c); } };
+    door.hooks.onEnd = (cookie) => { for (const c of [...clients]) if (c.cookie === cookie) { c.res.end(); clients.delete(c); } };
+    sseTimer = setInterval(sweep, Number(authOpts.sseCheckMs) || 2000);
+    sseTimer.unref?.();
+  }
   const api = {
     server, port: boundPort, token, url, dir: dir0, statusCache,
     async close() {
       if (closed) return;
       closed = true;
       clearInterval(idleTimer);
+      clearInterval(sseTimer);
       for (const w of watchers.values()) { clearTimeout(w.timer); w.w.close(); }
       for (const c of clients) c.res.end();
       server.closeAllConnections?.();

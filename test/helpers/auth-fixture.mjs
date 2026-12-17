@@ -35,6 +35,7 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
   if (proxy) proxy.target(d0.port);
   const dir = stateDir(repo.root, fullEnv);
   if (G) { G.users.ada = { id: 10, login: 'ada', name: 'Ada Lovelace' }; G.users.bob = { id: 11, login: 'bob', name: null }; G.users.mallory = { id: 12, login: 'mallory', name: 'Mal' }; }
+  const binds = { n: 0, map: new Map() };
   const responses = []; // every response the test has seen, for the no-secrets search
   const note = (via, path, method) => (r) => { responses.push({ via, path, method, status: r.status, headers: r.headers, text: r.text }); return r; };
   const cookieOf = (res) => { const raw = res.headers['set-cookie']; const c = Array.isArray(raw) ? raw : raw ? [raw] : []; return c.find((x) => x.startsWith('__Host-spec_session=')) || null; };
@@ -52,11 +53,19 @@ export async function startAuth({ config = {}, env = {}, as = 'Operator', github
     }),
     cookieOf,
     /** Start a GitHub sign-in as the browser would; returns the body. */
-    start: async () => (await api.pub('/api/signin/start', { method: 'POST', body: {} })),
+    // Each call comes from a client of its own (a forwarded address), as separate people would; `client` names one. The binding cookie the server
+    // sets is kept, per sign-in id, and sent with the polls of that id, as the browser that started it would.
+    start: async ({ client } = {}) => {
+      binds.n += 1;
+      const r = await api.pub('/api/signin/start', { method: 'POST', body: {}, headers: { 'x-forwarded-for': client || `10.1.${binds.n >> 8}.${binds.n & 255}` } });
+      const c = [].concat(r.headers['set-cookie'] || []).find((x) => x.startsWith('__Host-spec_signin='));
+      if (r.status === 200 && c) binds.map.set(r.json().signinId, c.split(';')[0].slice('__Host-spec_signin='.length));
+      return r;
+    },
     /** The person at github.com types the code of the newest device flow: this approves it for `user`. */
     approve: (user) => { const codes = [...G.devices.keys()]; const dc = codes[codes.length - 1]; G.devices.get(dc).user = user; G.devices.get(dc).approved = true; return dc; },
     /** A poll, a person-sized moment after the last one (GitHub's interval is five seconds); `advance: 0` polls at once. */
-    poll: (signinId, { advance = 5100 } = {}) => { api.clock.t += advance; return api.pub('/api/signin/poll', { method: 'POST', body: { signinId } }); },
+    poll: (signinId, { advance = 5100, bind } = {}) => { api.clock.t += advance; const b = bind === undefined ? binds.map.get(signinId) : bind; return api.pub('/api/signin/poll', { method: 'POST', body: { signinId }, headers: b ? { cookie: `__Host-spec_signin=${b}` } : {} }); },
     /** The whole sign-in for a person who is allowed: start, approve at GitHub, poll. Returns the poll response and the session value. */
     signIn: async (user) => { const s = (await api.start()).json(); api.approve(user); const r = await api.poll(s.signinId); return { start: s, res: r, session: api.sessionValue(r) }; },
     sessionValue: (res) => { const c = cookieOf(res); return c ? c.split(';')[0].slice('__Host-spec_session='.length) : null; },

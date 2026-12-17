@@ -7,6 +7,8 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Is a process with this id alive? A permission error means it is. */
+const pidAlive = (pid) => { if (!Number.isInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const myUid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
 
 /** Where the dashboard keeps its state, outside the repo: $XDG_STATE_HOME/spec-dashboard/<first 16 hex of sha256(repo root)>/ (~/.local/state if unset). */
@@ -56,6 +58,17 @@ export function ensureDir(dir, { uid = myUid() } = {}) {
   const st = lstatSync(dir);
   if (st.isSymbolicLink() || !st.isDirectory()) throw new StateFileError(dir, `the state folder ${dir} is not a plain folder`);
   if (uid !== null && st.uid !== uid) throw new StateFileError(dir, `the state folder ${dir} belongs to another account: only that account can change who may sign in`);
+  // Audit L5: an existing folder must be exactly 0700 too, or another account could read the sign-in files or plant one. It is never repaired.
+  if ((st.mode & 0o777) !== 0o700) throw new StateFileError(dir, `the state folder ${dir} has mode ${(st.mode & 0o777).toString(8)}, must be exactly 0700; fix or delete it`);
+}
+
+/** The same checks as ensureDir for a folder that may not exist yet: nothing is made. Returns null when it is fine or absent, else the StateFileError. */
+export function dirProblem(dir, { uid = myUid() } = {}) {
+  let st; try { st = lstatSync(dir); } catch { return null; }
+  if (st.isSymbolicLink() || !st.isDirectory()) return new StateFileError(dir, `the state folder ${dir} is not a plain folder`);
+  if (uid !== null && st.uid !== uid) return new StateFileError(dir, `the state folder ${dir} belongs to another account`);
+  if ((st.mode & 0o777) !== 0o700) return new StateFileError(dir, `the state folder ${dir} has mode ${(st.mode & 0o777).toString(8)}, must be exactly 0700; fix or delete it`);
+  return null;
 }
 
 /** Write `text` to `file` atomically: a private temp file in the same folder, flushed, then renamed over it. */
@@ -89,7 +102,8 @@ export class JsonStateFile {
     for (;;) {
       try { createPrivate(lock, String(process.pid)); return lock; } catch (e) {
         if (e.code !== 'EEXIST') throw e;
-        try { if (Date.now() - statSync(lock).mtimeMs > this.staleMs) { unlinkSync(lock); continue; } } catch { continue; }
+        // Audit L5: a lock is taken over only when it is old AND the process that made it is dead.
+        try { if (Date.now() - statSync(lock).mtimeMs > this.staleMs && !pidAlive(Number(readFileSync(lock, 'utf8').trim()))) { unlinkSync(lock); continue; } } catch { continue; }
         if (Date.now() > until) throw new StateFileError(this.file, `the sign-in file ${this.file} is busy (another process is changing it)`);
         await sleep(5);
       }

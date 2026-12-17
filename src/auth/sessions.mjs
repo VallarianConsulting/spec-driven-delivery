@@ -60,6 +60,15 @@ export class Sessions {
     return { person: personOf(rec) };
   }
 
+  /** Is this cookie still a live session? Reads only: it does not count as use, so an open event stream never keeps a session alive. */
+  check(value) {
+    if (!value) return null;
+    const h = hashOf(value); const rec = this.all().find((x) => x.hash === h);
+    if (!rec) return null;
+    const at = this.now();
+    return at - rec.lastSeen > this.idleMs || at - rec.createdAt > this.maxMs ? null : personOf(rec);
+  }
+
   async endHash(hash) { let n = 0; await this.file.update((s) => { const b = (s.sessions || []).length; s.sessions = (s.sessions || []).filter((x) => x.hash !== hash); n = b - s.sessions.length; return s; }); return n; }
   async end(value) { return value ? this.endHash(hashOf(value)) : 0; }
   /** End every session of a person (a GitHub login, or the name a link was made for). */

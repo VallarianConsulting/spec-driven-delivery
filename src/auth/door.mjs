@@ -3,11 +3,11 @@
 // A local request never reaches this file (src/dashboard/server.mjs forks on the host before calling it), so the local code is untouched.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { stateDir, JsonStateFile, StateFileError } from './statefile.mjs';
+import { stateDir, JsonStateFile, StateFileError, dirProblem } from './statefile.mjs';
 import { Sessions, cookieValue } from './sessions.mjs';
 import { AccessList } from './access.mjs';
 import { AuthLog } from './log.mjs';
-import { createGithubSignin } from './signin-github.mjs';
+import { createGithubSignin, bindCookie, clearedBind, bindValue } from './signin-github.mjs';
 import { sessionCookie, clearedCookie } from './sessions.mjs';
 import { Links } from './link.mjs';
 
@@ -26,7 +26,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
   const js = () => readFileSync(join(publicDir, 'signin.js'));
 
   // FR-1272: every sign-in file is checked on every public request; one that fails the rules closes the whole public side.
-  const stateProblem = () => { try { access.file.read(); sessions.file.read(); links.all(); return null; } catch (e) { if (e instanceof StateFileError) return e; throw e; } };
+  const stateProblem = () => { try { const dp = dirProblem(dir); if (dp) return dp; access.file.read(); sessions.file.read(); links.all(); return null; } catch (e) { if (e instanceof StateFileError) return e; throw e; } };
 
   /**
    * @returns {Promise<{handled: true} | {handled: false, person: object}>}
@@ -61,8 +61,9 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     if (method === 'POST' && p === '/api/signin/start') {
       if (!jsonOnly()) return { handled: true };
       await readBody(req);
-      const r = await signin.start();
-      send(res, r.http, r.body, 'application/json; charset=utf-8', r.retryAfter ? { 'retry-after': String(r.retryAfter) } : {});
+      const client = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+      const r = await signin.start(client);
+      send(res, r.http, r.body, 'application/json; charset=utf-8', { ...(r.retryAfter ? { 'retry-after': String(r.retryAfter) } : {}), ...(r.bind ? { 'set-cookie': bindCookie(r.bind) } : {}) });
       return { handled: true };
     }
     if (method === 'POST' && p === '/api/signin/link') {
@@ -78,8 +79,8 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     if (method === 'POST' && p === '/api/signin/poll') {
       if (!jsonOnly()) return { handled: true };
       const body = await readBody(req);
-      const r = await signin.poll(body.signinId);
-      send(res, r.http, r.body, 'application/json; charset=utf-8', r.session ? { 'set-cookie': sessionCookie(r.session) } : {});
+      const r = await signin.poll(body.signinId, bindValue(req.headers.cookie));
+      send(res, r.http, r.body, 'application/json; charset=utf-8', r.session ? { 'set-cookie': [sessionCookie(r.session), clearedBind()] } : {});
       return { handled: true };
     }
 
@@ -92,6 +93,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
         await readBody(req);
         await sessions.end(cookie);
         log.append('sign-out', auth.person.login);
+        if (hooks.onEnd) hooks.onEnd(cookie);
         send(res, 200, { status: 'signed out' }, 'application/json; charset=utf-8', { 'set-cookie': clearedCookie() });
         return { handled: true };
       }
@@ -110,5 +112,14 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     send(res, 200, html(), 'text/html; charset=utf-8');
     return { handled: true };
   }
-  return { gate, dir, sessions, access, links, log, now, stateProblem };
+  // Audit L3: is this session cookie still good, for the event streams that stay open? Read only.
+  const stillValid = (cookie) => {
+    try {
+      if (stateProblem()) return false;
+      const person = sessions.check(cookie);
+      return !!person && (person.kind !== 'github' || !!access.find(person.login));
+    } catch { return false; }
+  };
+  const hooks = { onEnd: null };
+  return { gate, stillValid, hooks, dir, sessions, access, links, log, now, stateProblem };
 }
