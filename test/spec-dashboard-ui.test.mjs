@@ -248,11 +248,13 @@ describe('calm desktop layout (spec 010)', () => {
   });
   // R: FR-956
   it('anchors the chat top left and the question right under it, both bigger than the spec and the graph', async () => {
-    const b = await page.evaluate(() => { const r = (sel) => { const e = document.querySelector(sel).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }; return { chat: r('details[data-role="chat-dropdown"]'), card: r('[data-role="question-card"]'), spec: r('section[aria-label="Written spec"]'), graph: r('section[aria-label="Shape graph"]'), header: r('header') }; });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const b = await page.evaluate(() => { const r = (sel) => { const e = document.querySelector(sel).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }; return { chat: r('details[data-role="chat-dropdown"]'), card: r('[data-role="question-card"]'), spec: r('section[aria-label="Written spec"]'), graph: r('section[aria-label="Shape graph"]'), header: r('header'), pane: r('section[aria-label="Questions"]') }; });
     expect(b.chat.y).toBeLessThan(b.card.y);
     expect(Math.abs(b.chat.x - b.card.x)).toBeLessThan(2);
     expect(b.chat.y - (b.header.y + b.header.h)).toBeLessThan(120);
-    expect(b.chat.h).toBeGreaterThanOrEqual(300);
+    expect(b.chat.h).toBeGreaterThanOrEqual(200);
+    expect(b.card.y + b.card.h).toBeLessThanOrEqual(b.pane.y + b.pane.h + 1); // the question card is never cut off
     expect(b.chat.w).toBeGreaterThan(b.spec.w);
     expect(b.chat.w).toBeGreaterThan(b.graph.w);
   });

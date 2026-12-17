@@ -77,9 +77,9 @@
 #root.calm .calm-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(460px,1.9fr) minmax(0,1fr) minmax(0,1.05fr);gap:24px;padding:24px 32px;box-sizing:border-box}
 #root.calm .calm-grid>section{min-width:0;min-height:0;overflow-y:auto;scrollbar-width:thin}
 #root.calm section[aria-label="Questions"]{order:1}
-#root.calm details[data-role="chat-dropdown"][open]{flex:1 0 300px;display:flex;flex-direction:column}
+#root.calm details[data-role="chat-dropdown"][open]{flex:1 1 200px;min-height:200px;display:flex;flex-direction:column}
 #root.calm details[data-role="chat-dropdown"][open]>[data-role="chat"]{flex:1;min-height:0}
-#root.calm details[data-role="chat-dropdown"] [data-role="chat-log"]{flex:1;max-height:none!important;min-height:200px}
+#root.calm details[data-role="chat-dropdown"] [data-role="chat-log"]{flex:1;max-height:none!important;min-height:80px}
 #root.calm section[aria-label="Written spec"]{order:2}
 #root.calm section[aria-label="Shape graph"]{order:3}
 #root.calm .calm-view{flex:1;min-height:0;overflow:auto;padding:24px 32px;box-sizing:border-box}
@@ -288,12 +288,12 @@
     const q = v.question;
     const sec = el('section', 'display: flex; flex-direction: column; gap: 20px; padding-right: 4px', { 'aria-label': 'Questions' });
     const key = 'chat';
-    const dd = el('details', 'background: #11161C; border: 1px solid #262D37; border-radius: 12px; padding: 10px 16px 12px; min-height: 0', { class: 'dd', 'data-role': 'chat-dropdown', open: ui.open.has(key) ? true : null },
+    const dd = el('details', 'background: #11161C; border: 1px solid #262D37; border-radius: 12px; padding: 10px 16px 12px', { class: 'dd', 'data-role': 'chat-dropdown', open: ui.open.has(key) ? true : null },
       el('summary', 'font-size: 15px; color: #E6EAF0', null, 'Chat with the spec model', v.chat && v.chat.length ? el('span', 'color: #8B95A3; font-weight: 400', null, `${v.chat.length} message${v.chat.length === 1 ? '' : 's'}`) : null),
       chatBlock(v, true));
     dd.addEventListener('toggle', () => { ui.open[dd.open ? 'add' : 'delete'](key); });
     sec.append(dd);
-    const card = el('div', 'background: #151A21; border: 1px solid #262D37; border-radius: 12px; padding: 24px; flex: none; display: flex; flex-direction: column; gap: 16px', { 'data-role': 'question-card' });
+    const card = el('div', 'background: #151A21; border: 1px solid #262D37; border-radius: 12px; padding: 20px 24px; flex: none; display: flex; flex-direction: column; gap: 16px', { 'data-role': 'question-card' });
     const bar = (label, text, color) => el('div', 'display: flex; align-items: center; gap: 10px; font-size: 13px', null, el('span', `width: 8px; height: 8px; border-radius: 50%; background: ${color}`), el('span', `font-weight: 600; color: ${color}`, null, label), text ? el('span', 'color: #8B95A3', null, text) : null);
     if (q) {
       if (ui.selected == null || ui.qid !== q.id) { ui.selected = q.recommended; ui.qid = q.id; }
@@ -301,7 +301,7 @@
         el('div', 'color: #E3A73B', { 'data-needs-you': true }, bar('Needs you', `${q.id} · question ${q.index} of ${q.total}`, '#E3A73B')),
         el('h2', 'margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600', null, q.prompt),
         ...(q.generic ? [el('div', 'font-size: 12px; color: #8B95A3', { 'data-generic': true }, v.hasModel === false ? '(generic options: no model configured)' : '(generic options)')] : []),
-        el('div', 'display: flex; flex-direction: column; gap: 10px', null, ...q.options.map((o) => optionButton(q, o))));
+        el('div', 'display: flex; flex-direction: column; gap: 10px; flex: 1 1 0; min-height: 130px; overflow-y: auto; padding: 2px', { 'data-role': 'options' }, ...q.options.map((o) => optionButton(q, o))));
       const input = el('input', 'font-family: inherit; font-size: 14px; padding: 11px 12px; border-radius: 8px; border: 1px dashed #2F3743; background: #0B0E12; color: #E6EAF0; min-height: 44px; box-sizing: border-box', { id: 'custom', type: 'text', placeholder: 'Something else…', autocomplete: 'off', 'aria-label': 'custom answer (free text, or A+C)' });
       input.value = ui.custom;
       input.addEventListener('input', () => { ui.custom = input.value; });
