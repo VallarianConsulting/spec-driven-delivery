@@ -52,7 +52,7 @@ import { connectLinear } from '../connectors/linear-oauth.mjs';
 import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
 import { pickLinearTarget } from '../connectors/pick.mjs';
 import { connectGitHub } from '../connectors/github-device.mjs';
-import { githubClientFor, makeRemoteVerifier } from '../connectors/github.mjs';
+import { githubClientFor, makeRemoteVerifier, revokeGitHub } from '../connectors/github.mjs';
 import { closeSpec, reopenSpec, archiveSpec, unarchiveSpec } from './lifecycle.mjs';
 
 // Every save also settles the plan's status and rewrites its files, so plan.md and plan.json never read
@@ -276,7 +276,17 @@ export async function main(argv, opts = {}) {
           if (rest[1] === 'linear') {
             try { const r = await revokeLinear(store, { fetch: co.fetch, endpoints: co.endpoints }); out(r.message); return 0; } catch (e) { err(`spec connect revoke: ${e.message}`); return e.exit || 1; }
           }
+          if (rest[1] === 'github') { out(revokeGitHub(store).message); return 0; }
           err('usage: spec connect revoke <linear|github>'); return 2;
+        }
+        if (sub === 'reset') {
+          // Spec 009 FR-960: deletes the stored connection and its key. Local only: no network, no valid spec.config.json needed.
+          const what = rest[1];
+          if (what === 'all') store.removeAll();
+          else if (what === 'linear' || what === 'github') store.remove(what);
+          else { err('usage: spec connect reset <linear|github|all>'); return 2; }
+          out(what === 'all' ? 'Deleted every stored connection and the connection key on this machine.' : `Deleted the stored ${what} connection on this machine.`);
+          return 0;
         }
         err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
         return 2;
