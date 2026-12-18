@@ -13,6 +13,9 @@ import { createHash, createCipheriv, createDecipheriv, randomBytes, hkdfSync } f
 const { constants: C } = nodeFs;
 const MAGIC = Buffer.from('SPC1');
 export const SERVICES = ['linear', 'github'];
+// Spec 014: the model key is one more encrypted record under the same key, but it is not a connection to a workspace, so it is not in SERVICES
+// (SERVICES drives `connect status`, the Connections rows and the reset commands' wording).
+export const RECORDS = [...SERVICES, 'model'];
 
 export class StoreError extends Error {
   constructor(message, code) { super(message); this.name = 'StoreError'; this.code = code; this.exit = 2; }
@@ -122,7 +125,7 @@ export class ConnectionStore {
 
   /** Encrypt one connection's record (a plain object) with AES-256-GCM and write it atomically. */
   write(service, record) {
-    if (!SERVICES.includes(service)) throw new Error(`unknown connection "${service}"`);
+    if (!RECORDS.includes(service)) throw new Error(`unknown connection "${service}"`);
     const key = this.key({ create: true });
     const iv = randomBytes(12);
     const c = createCipheriv('aes-256-gcm', key, iv);
@@ -155,7 +158,7 @@ export class ConnectionStore {
   /** Delete one stored connection (and the key file, when no connection is left and the key came from the file). */
   remove(service) {
     for (const f of [`${service}.enc`]) { try { this.io.unlinkSync(this.file(f)); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
-    if (!SERVICES.some((s) => this.exists(s))) { try { this.io.unlinkSync(this.file('key')); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+    if (!RECORDS.some((s) => this.exists(s))) { try { this.io.unlinkSync(this.file('key')); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
   }
 
   /**
@@ -184,7 +187,7 @@ export class ConnectionStore {
 
   /** Delete every stored connection and the key file. */
   removeAll() {
-    for (const s of SERVICES) { try { this.io.unlinkSync(this.file(`${s}.enc`)); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+    for (const s of RECORDS) { try { this.io.unlinkSync(this.file(`${s}.enc`)); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
     try { this.io.unlinkSync(this.file('key')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
 

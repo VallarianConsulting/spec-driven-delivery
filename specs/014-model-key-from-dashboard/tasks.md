@@ -6,7 +6,7 @@
 
 ## Lane A: the store
 
-- [ ] T-1301 (FR-1302, FR-1307) the model record in the encrypted connections store: provider, key and name, the last four, a key too short refused, remove, and `connect reset all`; `connect status` unchanged: src/connectors/store.mjs, src/connectors/model-key.mjs; test/model-key-store.test.mjs, red first.
+- [x] T-1301 (FR-1302, FR-1307) the model record in the encrypted connections store: provider, key and name, the last four, a key too short refused, remove, and `connect reset all`; `connect status` unchanged: src/connectors/store.mjs, src/connectors/model-key.mjs; test/model-key-store.test.mjs, red first.
 
 ## Lane B: using the key
 
