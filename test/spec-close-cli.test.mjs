@@ -60,7 +60,7 @@ describe('spec close (FR-780, FR-781)', () => {
     for (const args of [['answer', 'goal', 'new goal'], ['chat', 'hello'], ['stakes', 'customer'], ['tier', 'full'], ['cuts', 'cut-1', 'accept'], ['approve', '--by', 'Eric'], ['done'], ['undo'], ['next']]) {
       const r = await cli(args);
       expect(r.code, args.join(' ')).toBe(1);
-      expect(r.text, args.join(' ')).toMatch(/closed by Eric on 2026-12-17.*reopen/is);
+      expect(r.text, args.join(' ')).toMatch(new RegExp(`closed by Eric on ${new Date().toISOString().slice(0, 10)}.*reopen`, 'is')); // the day it was closed is today: the test must not hard-code a date
     }
     expect(treeHash(dir)).toBe(before);
     expect((await cli(['status'])).text).toMatch(/CLOSED by Eric/);

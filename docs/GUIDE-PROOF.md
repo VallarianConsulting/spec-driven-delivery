@@ -60,16 +60,7 @@ Next steps (the same order as docs/GUIDE.md):
   3. Connect Linear:  node scripts/spec.mjs connect linear
   4. Connect GitHub:  node scripts/spec.mjs connect github
   5. Describe one piece of work:  node scripts/spec.mjs start "<your idea>"
-  6. Open the dashboard and answer its questions:  node scripts/spec.mjs dashboard --as "<your name>"
-  7. Push the tickets into an epic you already have:  node scripts/spec.mjs tickets --push --epic-parent <the epic's id or key>
-Optional, separate and later (this install does not run it): the trace dashboard workflow, from a copy of the tool's repository: node scripts/dashboard/install.mjs --repo <your repo>
-
-Next steps (the same order as docs/GUIDE.md):
-  1. Open docs/GUIDE.md. It takes about 30 minutes from here to your first tickets.
-  2. Sign in: on your own computer there is nothing to do. For people on other computers: node scripts/spec.mjs auth allow <their GitHub name>   (docs/SIGN-IN.md)
-  3. Connect Linear:  node scripts/spec.mjs connect linear
-  4. Connect GitHub:  node scripts/spec.mjs connect github
-  5. Describe one piece of work:  node scripts/spec.mjs start "<your idea>"
+  (Your own model key, OpenRouter or Anthropic: docs/GUIDE.md, section 4.)
   6. Open the dashboard and answer its questions:  node scripts/spec.mjs dashboard --as "<your name>"
   7. Push the tickets into an epic you already have:  node scripts/spec.mjs tickets --push --epic-parent <the epic's id or key>
 Optional, separate and later (this install does not run it): the trace dashboard workflow, from a copy of the tool's repository: node scripts/dashboard/install.mjs --repo <your repo>
@@ -98,6 +89,8 @@ ok   file scripts/spec.mjs: present and unchanged
 ok   file spec.config.json: present and unchanged
 ok   file spec.config.schema.json: present and unchanged
 Everything checked is in order. Doctor changed nothing.
+model key: none (a model step is skipped; save one in the dashboard, or see docs/GUIDE.md, section 4)
+To use your own model key (OpenRouter or Anthropic): docs/GUIDE.md, section 4.
 [exit 0]
 $ spec auth allow ada
 Added ada to the list. They sign in with their GitHub account.

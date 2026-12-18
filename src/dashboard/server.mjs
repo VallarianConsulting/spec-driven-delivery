@@ -12,6 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { stateDir, readChecked, createPrivate } from '../auth/statefile.mjs';
 import { createDoor } from '../auth/door.mjs';
+import { resolveModel } from '../discover/model.mjs';
+import { saveModelKey, removeModelKey, modelKeyStatus, readModelKey, ModelKeyError } from '../connectors/model-key.mjs';
+import { StoreError } from '../connectors/store.mjs';
 import { cookieValue } from '../auth/sessions.mjs';
 import { loadState, saveState as saveStateFile, beginSpec } from '../discover/store.mjs';
 import { listLibrary, resolveSpecId } from '../discover/library.mjs';
@@ -121,6 +124,8 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // Audit M3: with a public origin there are TWO listeners. The public-facing one (the configured port, or the socket systemd hands over) is where a
   // proxy points; it NEVER takes the token, whatever the Host, the peer or the headers (the operator's weaker mode aside). The token-bearing local
   // path is served on a listener of its own, a random port on 127.0.0.1 only. With no public origin there is one listener, as there always was.
+  // Spec 014 FR-1306: a key saved or removed from the page takes effect in the running dashboard at once, by the one rule resolveModel has.
+  const rebuildModel = () => { try { model = resolveModel({ env, config, stored: readModelKey(new ConnectionStore({ root: realRoot, env })), fetch: authOpts.modelFetch }).model; } catch { /* the model stays as it was; doctor and the page say what is wrong */ } };
   const hostsOk = (p, kind) => [`127.0.0.1:${p}`, `localhost:${p}`, ...(pub && kind === 'public' ? [pub.host] : [])];
   let boundPort = 0; // the public-facing listener when there is a public origin; the only one otherwise
   let localPort = 0; // the loopback-only token listener when there is a public origin
@@ -399,6 +404,8 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   });
   // Spec 013 FR-1263: a page served on the public address carries the small Sign out bar; a local page is served as it always was.
   const forPublic = (res, body, type) => {
+    // Spec 014: the local Connections page gets the model-key field (a separate script that the public listener never serves)
+    if (!res.isPublic && /^text\/html/.test(type)) { const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body); return t.includes('src="/connections.js"') ? t.replace('</body>', '<script src="/modelkey.js" defer></script>\n</body>') : body; }
     if (!res.isPublic || !/^text\/html/.test(type)) return body;
     const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body);
     return t.includes('/signin.js') ? body : t.replace('</body>', '<script src="/signout.js" defer></script>\n</body>');
@@ -433,6 +440,9 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     try {
       const url = new URL(req.url, 'http://x');
       const method = req.method;
+      // Spec 014 FR-1300: the model-key field exists on the local dashboard only. The public listener answers 404 to every request for it, in every mode,
+      // before the door, the token or a session is looked at.
+      if (kind === 'public' && (url.pathname === '/modelkey.js' || /^\/api\/model-key(\/|$)/.test(url.pathname))) return fail(res, 404, 'not found');
       // 1. Host: blocks DNS rebinding.
       if (!hostsOk(portHere, kind).includes(String(req.headers.host || '').toLowerCase())) return fail(res, 403, 'bad Host');
       // 2. Origin: if present it must be this server; a state change must carry it.
@@ -453,6 +463,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       }
 
       // Public, token-free: only the page script and the self-hosted fonts.
+      if (method === 'GET' && p === '/modelkey.js') return send(res, 200, readFileSync(join(PUBLIC, 'modelkey.js')), 'text/javascript; charset=utf-8');
       for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
       const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
       if (method === 'GET' && f) {
@@ -491,6 +502,26 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       // routes; no route here returns, exports, connects, revokes or resets a credential.
       if (method === 'GET' && p === '/connections') return send(res, 200, readFileSync(join(PUBLIC, 'connections.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       if (method === 'GET' && p === '/api/connections') return send(res, 200, { connections: connectionStatuses(new ConnectionStore({ root: realRoot, env })) });
+      // Spec 014 FR-1301, FR-1303: the model key, on the local dashboard only. Status (never the key), set, remove: POST with JSON, the token and the local Origin
+      // (the checks above and the token check already ran). Nothing here returns the key, and nothing logs it.
+      if (p === '/api/model-key' || p === '/api/model-key/remove') {
+        const store = new ConnectionStore({ root: realRoot, env });
+        if (method === 'GET' && p === '/api/model-key') return send(res, 200, modelKeyStatus(store));
+        if (method === 'POST') {
+          if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+          const body = await readBody(req);
+          try {
+            if (p === '/api/model-key') { saveModelKey(store, body); } else removeModelKey(store);
+          } catch (e) {
+            if (e instanceof ModelKeyError) return fail(res, 400, e.message);
+            if (e instanceof StoreError) return fail(res, 409, e.message);
+            throw e;
+          }
+          rebuildModel();
+          return send(res, 200, modelKeyStatus(store));
+        }
+        return fail(res, 405, 'method not allowed');
+      }
       const sp = /^\/s\/([^/]+)$/.exec(p);
       if (method === 'GET' && sp) {
         let sid = null; try { sid = decodeURIComponent(sp[1]); } catch { /* malformed: no such spec */ }

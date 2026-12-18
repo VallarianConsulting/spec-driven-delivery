@@ -51,6 +51,14 @@ If a page does not open, copy the address the command printed into your browser.
 
 ## 4. Run one spec
 
+**Use your own model key (OpenRouter or Anthropic).** The tool works with no model, but a model writes the questions and the diagram for you. The easy way: open the dashboard's Connections page on your own computer, choose the provider, paste the key and press Save (it is kept encrypted on this machine and never shown again). Or from your shell, for OpenRouter, put this in `spec.config.json` (use the model's name as OpenRouter lists it), then set the key and the one host it may go to in your shell:
+
+    {"model":{"provider":"openai-compatible","base_url":"https://openrouter.ai/api/v1","name":"<model>","api_key_env":"SPEC_OPENROUTER_KEY","reasoning_param":"openrouter"}}
+    export SPEC_OPENROUTER_KEY=your-key
+    export SPEC_KEY_HOSTS=openrouter.ai
+
+The key variable's name must start with `SPEC_`, and the key only goes to a host you list yourself. For Anthropic, leave `model` out and run `export ANTHROPIC_API_KEY=your-key`. Keys never go in `spec.config.json`.
+
     node scripts/spec.mjs start "a short description of what you want built"
     node scripts/spec.mjs dashboard --as "Your Name"
 

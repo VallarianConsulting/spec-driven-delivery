@@ -35,6 +35,13 @@ async function aDayOfUse(a) {
   await a.pub('/api/view', { session: seen.linkSession });
   await a.pub('/api/signin/link', { method: 'POST', body: { code: seen.linkCode } });
   await a.pub(`/signin/link/${seen.linkCode}`);
+  // spec 014: the model key is saved, replaced, refused (too short) and asked for on the public address, on the same day
+  seen.modelKeys = [['mk', 'day', 'key', 'ten', 'e55a'].join('-'), ['mk', 'day', 'key', 'eleven', 'f66b'].join('-')];
+  await a.local('/api/model-key', { method: 'POST', body: { provider: 'openrouter', key: seen.modelKeys[0], name: 'vendor/some-model' } });
+  await a.local('/api/model-key', { method: 'POST', body: { provider: 'openrouter', key: seen.modelKeys[1], name: 'vendor/some-model' } });
+  await a.local('/api/model-key', { method: 'POST', body: { provider: 'openrouter', key: 'short' } });
+  await a.local('/api/model-key'); await a.local('/connections');
+  await a.pub('/api/model-key'); await a.pub('/api/model-key', { method: 'POST', body: { provider: 'anthropic', key: seen.modelKeys[1] }, session: seen.linkSession });
   // the operator looks around and ends things
   seen.cli += `\n${await cli(['list'])}\n${await cli(['sessions'])}\n${await cli(['status'])}\n${await cli(['revoke', 'ada'])}\n${await cli(['remove', 'bob'])}`;
   // bad requests of every kind
@@ -44,6 +51,7 @@ async function aDayOfUse(a) {
   await a.pub(`/?t=${a.d.token}&s=${seen.linkSession}`, { headers: { 'x-spec-token': a.d.token } });
   await a.local('/api/view'); await a.local(`/?t=${a.d.token}`, { token: false });
   seen.cli += `\n${await cli(['reset'])}`;
+  { const out = []; await main(['--root', a.repo.root, 'doctor'], { cwd: a.repo.root, env: a.env, out: (x) => out.push(String(x)), err: (x) => out.push(String(x)), checkExec: async () => ({ code: 0, stdout: 'true\n', stderr: '' }) }); seen.cli += `\n${out.join('\n')}`; }
   return seen;
 }
 
@@ -54,7 +62,7 @@ describe('no token, code, session or link is left anywhere (spec 013 FR-1255, FR
     const seen = await aDayOfUse(a);
     const gh = [...a.G.tokens.keys(), ...a.G.refreshes.keys(), ...a.G.devices.keys()];
     expect(gh.length).toBeGreaterThanOrEqual(4);
-    const secrets = { 'GitHub token': gh, 'session value': [seen.session, seen.linkSession], 'sign-in id': [seen.signinId], 'link code': [seen.linkCode], 'dashboard token': [a.d.token] };
+    const secrets = { 'model key': seen.modelKeys, 'GitHub token': gh, 'session value': [seen.session, seen.linkSession], 'sign-in id': [seen.signinId], 'link code': [seen.linkCode], 'dashboard token': [a.d.token] };
     // the files: the repo and the state folder (the dashboard token is not in a file unless persist_token is set)
     for (const [what, list] of Object.entries(secrets)) expect(findSecrets([a.repo.root, a.state], list), `${what} found in a file`).toEqual([]);
     // the log, by name
