@@ -15,7 +15,7 @@
 
 ## Lane C: the dashboard
 
-- [ ] T-1304 (FR-1300, FR-1301, FR-1303, FR-1309) the routes on the local listener only: status, set, remove; POST with JSON, the token and the local Origin; 404 on the public listener in every mode; no route returns the key: src/dashboard/server.mjs; test/model-key-routes.test.mjs, red first.
+- [x] T-1304 (FR-1300, FR-1301, FR-1303, FR-1309) the routes on the local listener only: status, set, remove; POST with JSON, the token and the local Origin; 404 on the public listener in every mode; no route returns the key: src/dashboard/server.mjs; test/model-key-routes.test.mjs, red first.
 - [ ] T-1305 (FR-1306) the running dashboard rebuilds its model after a save or a remove: round trip into a stand-in OpenRouter server, then the environment key wins, then remove: src/dashboard/server.mjs; test/model-key-roundtrip.test.mjs, red first.
 
 ## Lane D: the page
