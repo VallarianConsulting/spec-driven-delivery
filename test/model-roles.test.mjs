@@ -17,11 +17,11 @@ const THREE = { model: { provider: 'openai-compatible', base_url: 'http://localh
 describe('the task to role table (FR-905)', () => {
   it('gives every model task exactly one role, and the three roles own the tasks the spec lists', () => {
     const tasks = Object.keys(SYSTEM_PROMPTS);
-    expect(tasks).toHaveLength(16);
+    expect(tasks).toHaveLength(17);
     for (const t of tasks) expect(ROLES, t).toContain(ROLE_OF[t]);
     expect(Object.keys(ROLE_OF).sort()).toEqual([...tasks].sort()); // nothing extra, nothing missing
     const by = (r) => Object.entries(ROLE_OF).filter(([, v]) => v === r).map(([k]) => k).sort();
-    expect(by('interviewer')).toEqual(['chat-turn', 'evidence-answer', 'judgment-answer', 'kind-classify', 'next-question', 'options']);
+    expect(by('interviewer')).toEqual(['chat-turn', 'evidence-answer', 'judgment-answer', 'kind-classify', 'level-suggest', 'next-question', 'options']);
     expect(by('writer')).toEqual(['arch-draft', 'card-draft', 'plan', 'requirement-sentence']);
     expect(by('reviewer')).toEqual(['ambition', 'compare', 'proportionality', 'review', 'review-suggest', 'stack-challenge']);
     expect(roleOf('no-such-task')).toBeNull();
@@ -29,12 +29,12 @@ describe('the task to role table (FR-905)', () => {
 });
 
 describe('roles route each task to its own model (FR-905, FR-906)', () => {
-  it('a file with three roles sends each of the sixteen tasks to the right role', async () => {
+  it('a file with three roles sends each of the seventeen tasks to the right role', async () => {
     const s = standIn();
     const { model } = resolveModel({ env: {}, config: THREE, fetch: s.fetch });
     expect(model).toBeInstanceOf(RoleRouter);
     for (const task of Object.keys(SYSTEM_PROMPTS)) await model.run(task, { task });
-    expect(s.seen).toHaveLength(16);
+    expect(s.seen).toHaveLength(17);
     const want = { interviewer: 'ivr-model', writer: 'wrt-model', reviewer: 'rev-model' };
     for (const x of s.seen) expect(x.model, x.task).toBe(want[ROLE_OF[x.task]]);
   });

@@ -25,6 +25,10 @@ Rules for keys:
 - A key goes only to a host you chose in your environment, not one named in the repo file: set `SPEC_BASE_URL` to the endpoint, or list trusted hosts in `SPEC_KEY_HOSTS` (comma separated).
 - `SPEC_MODEL` overrides the model name.
 
+## Screens
+
+The spec model is told to lean towards a richer front end: it proposes a React app, never plain HTML, for a new screen, it suggests one of three levels for each (Clean, Graphical or Immersive; Graphical is the usual choice), says why, and names the level in the spec in its own words. The person picks the level, and the pick fixes the front-end stack in the plan and in every ticket of that screen.
+
 ## Notifications
 
 `"notify": [{"type": "stdout"}, {"type": "webhook", "url": "..."}, {"type": "slack", "url": "..."}]` tells a human when a question needs them, a spec is approved, or approval is refused. None are required.

@@ -64,6 +64,8 @@ The key variable's name must start with `SPEC_`, and the key only goes to a host
 
 You should see a line saying the spec started, and your browser should open the dashboard. If no browser opens, use the address the second command printed. Answer the questions one at a time. The written spec grows as you answer. When it reads right, press Done. The tool drafts the plan. Nothing is built from a spec until a person has approved it.
 
+If the idea has a new screen, you are asked how rich it should be: Clean, Graphical (the usual choice) or Immersive. Your pick sets the front end in the plan and in every ticket of that screen.
+
 If it says a model step was skipped because no model is configured, that is fine: you can still answer every question by hand. Every setting is explained in docs/SETTINGS.md.
 
 ## 5. Push tickets into an epic you already have

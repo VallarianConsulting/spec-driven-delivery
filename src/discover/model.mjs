@@ -47,7 +47,8 @@ SYSTEM.plan = [
   '"assumptions":["each cost assumption, stated: volumes, plan tiers, price date"],',
   '"buildOrder":["every component id exactly once, in the order to build them"],',
   '"tasks":[{"id":"T-001","title":"...","fr":["FR-001"],"component":"component id","summary":"ONE plain sentence in the form \\"When X, the system does Y, so that Z.\\" saying what this task does and why","test":"the test this task must carry, concrete and runnable"}]}',
-  'Rules: every component has a tool, a reason, at least one alternative and a numeric monthlyCostUsd (0 if free) with its costBasis. Costs are monthly running cost in USD; do not add a total, the engine computes it. State the assumptions behind the costs. Connections only name component ids you defined; a plan of several components must say how they connect. buildOrder lists every component id once. Cover every requirement: every FR id in the input appears in at least one task, a task names only FR ids from the input, and every task carries a test. Prefer adopting an existing tool over building one, and say so in the reason.',
+  'Rules: every component has a tool, a reason, at least one alternative and a numeric monthlyCostUsd (0 if free) with its costBasis. Costs are monthly running cost in USD; do not add a total, the engine computes it. State the assumptions behind the costs. Connections only name component ids you defined; a plan of several components must say how they connect. buildOrder lists every component id once. Cover every requirement: every FR id in the input appears in at least one task, a task names only FR ids from the input, and every task carries a test. Prefer adopting an existing tool over building one, and say so in the reason. If the input has "screens", each one has a level a person already chose with its front-end stack: the component for that screen uses that stack and says the level in its reason.',
+  'Lean towards a richer front end: when the idea has a screen, plan it as a React app (Vite), never as plain HTML, server templates or hand-written WebGL, because a richer screen costs little more with an agent building it. Name the level for every screen in your own words: Clean (a tidy React app), Graphical (the app feels alive: motion, charts, illustrated states; the usual choice) or Immersive (3D through React Three Fiber, particles, physics).',
 ].join('\n');
 
 SYSTEM['stack-challenge'] = [
@@ -60,6 +61,7 @@ SYSTEM['stack-challenge'] = [
   '- "change": add "replacement": the full replacement component {"id" (the SAME id),"name","tool","reason","alternatives":[...],"monthlyCostUsd","costBasis"}.',
   '- "add-question": add "question": a new question the owner must answer in the spec, because this answer opened ground the spec does not cover.',
   '- "grow-final-form": add "growth": the more ambitious final form this component unlocks, in one sentence.',
+  'If the input for a component has "decided", its front end is fixed by a person: you may challenge a library inside it, but never propose dropping React, or three.js through React Three Fiber for an Immersive screen.',
   'Be honest: answer "accept" only when you found nothing new. "onRecord" in the input lists the questions and growth already raised for this component: do not raise them again, reworded or not; a repeat adds nothing, so answer "accept" for that question instead.',
 ].join('\n');
 
@@ -73,6 +75,7 @@ SYSTEM['arch-draft'] = [
   'A box is a component someone builds, runs or calls (a service, a store, a worker, an outside API, a host role). A check, rule, guard, policy or cap is NOT a box: it lives in the contract card of the box that enforces it. Keep the graph to the components a builder must stand up, about 15 at most; merge pieces that are one deployable thing.',
   'Machines are ROLES (FR-739): a box for where something runs is named by its role ("compute host", "headed browser host", "secrets store"), never a specific machine, box or hostname named in the answers ("beelink", "basement-backend-server", an IP). The spec must work on any setup; which real machine fills a role is recorded separately as a binding, never in a label.',
   'Rules: never add a piece neither the idea nor the answers imply; keep the ids of the previous diagram stable; set "external":true only on an outside service the system calls but does not build (a voice API, a copy bot), and leave it out otherwise; set "new":true only on a component the latest answer added; edges only join ids you listed, pointing the way data or control flows; order the components from entry point to delivery.',
+  'Lean towards a richer front end: when the idea has a screen, plan it as a React app (Vite), never as plain HTML, server templates or hand-written WebGL, because a richer screen costs little more with an agent building it. Name the level for every screen in your own words: Clean (a tidy React app), Graphical (the app feels alive: motion, charts, illustrated states; the usual choice) or Immersive (3D through React Three Fiber, particles, physics).',
 ].join('\n');
 
 // T-769: one-shot kind classification for a graph drawn before spec 007.
@@ -102,6 +105,7 @@ SYSTEM['next-question'] = [
   'Write ONE plain question tied to that piece or topic. Give exactly three options, each a concrete version of the outcome: one keeps what is assumed, one swaps to the alternative, one reshapes it. Recommend the option that best fits what was already said, and make the reason point at that earlier answer or at the idea.',
   'In "covers" list the checklist ids your question settles (only ids from the checklist input; [] if none).',
   'Reply with ONE JSON object and nothing else: {"question":"...","why":"one line: the gap","piece":"component id or null","covers":["id"],"options":[{"text":"..."},{"text":"..."},{"text":"..."}],"recommended":"A","reason":"..."}.',
+  'Lean towards a richer front end: when the idea has a screen, plan it as a React app (Vite), never as plain HTML, server templates or hand-written WebGL, because a richer screen costs little more with an agent building it. Name the level for every screen in your own words: Clean (a tidy React app), Graphical (the app feels alive: motion, charts, illustrated states; the usual choice) or Immersive (3D through React Three Fiber, particles, physics).',
 ].join('\n');
 
 SYSTEM['review-suggest'] = [
@@ -137,6 +141,14 @@ SYSTEM.options = [
   'You write the answer choices for ONE scoping question about a specific software idea. The input holds the idea, the question and the answers given so far.',
   'Reply with ONE JSON object and nothing else: {"options":["...","...","..."],"recommended":"A|B|C","reason":"one line"}.',
   'Rules: exactly three options (A, B, C in order), each a concrete answer to THIS question for THIS idea, naming real things from the idea, never generic filler such as "as written", "narrower" or "broader"; the three must differ in substance, not wording; each plain text, aim for under 300 characters; "recommended" is the one letter you would pick; "reason" is one line, under 300 characters, saying why that one fits this idea.',
+  'Lean towards a richer front end: when the idea has a screen, plan it as a React app (Vite), never as plain HTML, server templates or hand-written WebGL, because a richer screen costs little more with an agent building it. Name the level for every screen in your own words: Clean (a tidy React app), Graphical (the app feels alive: motion, charts, illustrated states; the usual choice) or Immersive (3D through React Three Fiber, particles, physics).',
+].join('\n');
+
+// Spec 015 FR-1401: how rich a new screen should be.
+SYSTEM['level-suggest'] = [
+  'You suggest how rich ONE new screen should be. The input holds the idea, the screen (id, label, why) and the three levels with their stacks.',
+  'Pick the level from what the screen is for: a staff table or back-office page suggests Clean; a customer-facing page suggests Graphical; anything the idea calls 3D, a scene, a game, particles or a physics feel suggests Immersive. Never suggest plain HTML: every level is a React app, never plain HTML. The person decides; you only suggest.',
+  'Reply with ONE JSON object and nothing else: {"level":"Clean|Graphical|Immersive","reason":"one plain line saying why, pointing at what the screen is for"}.',
 ].join('\n');
 
 // Agent mode (FR-698): the agent answers every question; what evidence cannot prove is a judgment call.
@@ -148,7 +160,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'kind-classify': 4000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, 'requirement-sentence': 3000, proportionality: 4000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'kind-classify': 4000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, 'requirement-sentence': 3000, proportionality: 4000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000, 'level-suggest': 2000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);

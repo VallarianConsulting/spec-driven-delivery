@@ -10,6 +10,7 @@ import { metered, BudgetError } from '../discover/v2.mjs';
 import { NO_MODEL_MESSAGE } from '../discover/model.mjs';
 import { validShort, shortOf } from '../discover/short.mjs';
 import { KINDS, isKind, syncShapes, runnerBoxes } from '../discover/shapes.mjs';
+import { ensureLevelSuggestions } from '../discover/level.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -72,7 +73,10 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const components = ok.components.map((c) => {
     const isNew = prevIds.size ? !prevIds.has(c.id) : c.new;
     if (!prevIds.has(c.id)) added[c.id] = qid;
-    return { id: c.id, label: c.label, kind: c.kind || 'unknown', short: shortOf(c), new: isNew, external: c.external === true, assumed: c.assumed === true, why: c.why, alternative: c.alternative, addedBy: added[c.id] || null };
+    // Spec 015: `new` only marks what the latest drawing added; whether a box is something we build (so its checklist asks the new-box items) is decided once, when it is first drawn.
+    const before = (prev?.components || []).find((p) => p.id === c.id);
+    const isNewBuild = before ? (before.isNewBuild ?? before.new) === true : c.new;
+    return { id: c.id, label: c.label, kind: c.kind || 'unknown', short: shortOf(c), new: isNew, isNewBuild, external: c.external === true, assumed: c.assumed === true, why: c.why, alternative: c.alternative, addedBy: added[c.id] || null };
   });
   // B5: "who runs it" answered agent, schedule or person puts that box on the graph.
   const edges = [...ok.edges];
@@ -84,7 +88,8 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   }
   const arch = { components, edges, addedBy: added, updatedBy: qid, updatedAt: new Date().toISOString() };
   try { safeWrite(dir, 'arch.json', JSON.stringify(arch, null, 2) + '\n'); } catch (e) { return { state: next, note: `diagram not redrawn: ${e.message}` }; }
-  return { state: syncShapes(next, components), note: null };
+  // Spec 015 FR-1401: each new screen gets the spec model's suggestion for how rich it should be.
+  return { state: (await ensureLevelSuggestions(syncShapes(next, components), model, budget)).state, note: null };
 }
 
 // What the page draws: { source, status, components, edges, note, newIds }.

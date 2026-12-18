@@ -3,6 +3,7 @@
 // The graph's boxes are mirrored into state.shapes (by draftArch) so every gate here stays pure.
 import { readFileSync } from 'node:fs';
 import { assertOpen } from './lock.mjs';
+import { suggestionFor } from './level.mjs';
 
 export const SHAPES = JSON.parse(readFileSync(new URL('./shapes.json', import.meta.url), 'utf8')).kinds;
 export const KINDS = Object.keys(SHAPES).filter((k) => k !== 'unknown');
@@ -80,6 +81,21 @@ const itemShown = (state, id, kind, item) => {
 
 const hasPath = (raw) => /[\w.~-]+\/[\w./~-]*/.test(raw) || /\b[\w-]+\.[a-z]{1,5}\b/i.test(raw);
 
+// Spec 015: how rich a new screen is. The three levels and their stacks are data on the `level` item of the screen checklist.
+export const LEVELS = SHAPES.screen.items.find((i) => i.id === 'level').levels;
+const REACT_STACK = /\b(react|next\.?js|remix|gatsby|r3f)\b/i;
+const NOT_A_SCREEN = /\b(plain|static|vanilla|raw|simple)\s+html\b|\bjust\s+html\b|\bhtml\s+(only|pages?|templates?|and\s+css)\b|\bserver[- ]?(side|rendered)?[- ]?templat|\b(jinja2?|handlebars|mustache|ejs|pug|erb|blade|thymeleaf|twig|liquid|jsp)\b|\bhand[- ]?(written|rolled|coded)\s+(web)?gl\b|\b(raw|direct)\s+webgl\b/i;
+const levelRefusal = (item) => `a new screen is built on a React-based stack, never plain HTML, server templates without a component framework or hand-written WebGL: pick ${item.levels.map((l, i) => `${'ABC'[i]}, ${l.label} (${l.stack})`).join('; ')}; or name a React-based stack of your own`;
+function levelCheck(item) {
+  return (parsed, raw) => {
+    if (parsed.kind === 'combo') return levelRefusal(item);
+    const said = parsed.kind === 'custom' ? parsed.text : String(raw).replace(/^[\s(]*[A-C][\s).:]*/i, '');
+    if (NOT_A_SCREEN.test(said)) return levelRefusal(item);
+    if (parsed.kind === 'custom' && !REACT_STACK.test(said)) return levelRefusal(item);
+    return null;
+  };
+}
+
 function itemQuestion(state, id, kind, item) {
   const b = state.shapes.boxes[id];
   const base = {
@@ -90,6 +106,12 @@ function itemQuestion(state, id, kind, item) {
   };
   if (kind === 'agent' && item.id === 'source') {
     base.check = (parsed, raw) => (parsed.keys.includes('B') && !hasPath(String(raw).replace(/^[\s(]*B[\s).:]*/i, '')) ? 'an agent that already exists needs its path: answer for example "B: agents/triage/"' : null);
+  }
+  if (kind === 'screen' && item.id === 'level') {
+    base.check = levelCheck(item);
+    // FR-1401: what the spec model (or, failing that, the rule) suggests is shown as the recommended option.
+    const sg = suggestionFor(state, id);
+    if (sg) { base.recommended = 'ABC'[item.levels.findIndex((l) => l.id === sg.level)]; base.reason = sg.reason; }
   }
   return base;
 }
@@ -192,7 +214,7 @@ export function setKind(state, id, kind, by = 'human') {
 // Mirrors the drawn graph's boxes into the state. A box whose kind changed has its checklist re-opened.
 export function syncShapes(state, components) {
   const boxes = {};
-  for (const c of components) boxes[c.id] = { label: c.label, kind: isKind(c.kind) ? c.kind : null, new: c.new === true, external: c.external === true };
+  for (const c of components) boxes[c.id] = { label: c.label, why: c.why || null, kind: isKind(c.kind) ? c.kind : null, new: (c.isNewBuild ?? c.new) === true, external: c.external === true };
   let cur = { ...state, shapes: { boxes } };
   for (const id of Object.keys(boxes)) {
     const before = state.shapes?.boxes?.[id] ? boxKind(state, id) : null;
@@ -221,10 +243,39 @@ export function shapeTickets(state) {
     if (keys.length && keys.every((k) => item.options['ABC'.indexOf(k)]?.noWork)) continue;
     const b = state.shapes.boxes[q.box];
     const work = item.work.replace('{box}', b.label);
+    const fe = frontEndOf(state, q.box);
     out.push({
       id: `S-${q.box}-${item.id}`, title: trim(`Build ${work}`, 120), component: q.box, box: q.box, dependsOn: [],
-      body: [`${b.label} needs ${work}: this ticket builds it.`, '', `Box: ${b.label} (${humanKind(q.boxKind)})`, `Question: ${item.ask}`, `Answer: ${trim(state.answers[q.id], 300)}`, '', `Done when (prove it, red first): a test shows ${work} behaving as the answer says, and a second check shows what happens when it is missing.`].join('\n'),
+      body: [`${b.label} needs ${work}: this ticket builds it.`, '', `Box: ${b.label} (${humanKind(q.boxKind)})`, ...(fe ? [frontEndLine(fe)] : []), `Question: ${item.ask}`, `Answer: ${trim(state.answers[q.id], 300)}`, '', `Done when (prove it, red first): a test shows ${work} behaving as the answer says, and a second check shows what happens when it is missing.`].join('\n'),
     });
+  }
+  return out;
+}
+
+// Spec 015 FR-1403..1405: the front end of one screen box. null for a box that is not a screen or whose level is still open,
+// { keep: true } for a screen that already exists, otherwise { id, label, stack } from the answered level (a custom React answer is its own stack).
+export function frontEndOf(state, id) {
+  if (boxKind(state, id) !== 'screen') return null;
+  if (!state.shapes.boxes[id]?.new) return { keep: true };
+  const qid = qid_(id);
+  if (!(qid in state.answers)) return null;
+  const keys = state.meta?.[qid]?.keys || [];
+  const l = keys.length === 1 ? LEVELS['ABC'.indexOf(keys[0])] : null;
+  if (l) return { id: l.id, label: l.label, stack: l.stack };
+  return { id: 'custom', label: 'Custom', stack: trim(state.answers[qid], 200) };
+}
+const qid_ = (id) => qid(id, 'screen', 'level');
+export const frontEndLine = (fe) => (fe.keep ? 'Front end: keep the existing look' : `Front end: ${fe.label} (${fe.stack})`);
+// What a replacement for a screen's component must still name: React, and React Three Fiber for an Immersive screen.
+export const frontEndNeeds = (fe) => (fe?.id === 'immersive' ? /react[- ]three[- ]fiber|\br3f\b/i : REACT_STACK);
+
+// Every screen of the spec with its front end, for the plan: [{ box, label, keep } | { box, label, level, levelLabel, stack }].
+export function frontEnds(state) {
+  const out = [];
+  for (const [id, b] of Object.entries(state.shapes?.boxes || {})) {
+    const fe = frontEndOf(state, id);
+    if (!fe) continue;
+    out.push(fe.keep ? { box: id, label: b.label, keep: true } : { box: id, label: b.label, level: fe.id, levelLabel: fe.label, stack: fe.stack });
   }
   return out;
 }
