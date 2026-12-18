@@ -50,4 +50,5 @@ Every dashboard page runs as a React app with the same behaviour as today, then 
 ## Not in this spec
 
 - New dashboard features. Anything that changes what a page does is its own spec.
-- Renaming the product to Speckter: its own spec once Eric confirms the name and the domain.
+- Renaming the product to Speckter (Eric 2026-12-18; no own domain, it lives under Vallarian): its own spec.
+- The colour scheme: black and gray (Eric 2026-12-18); the exact palette comes from the one he picks for Laureline, and the phase 1 reference uses it.
