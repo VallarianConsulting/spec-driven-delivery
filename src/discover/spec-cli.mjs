@@ -35,7 +35,7 @@ import {
   RefusalError, DEFAULT_BUDGET, budgetOf, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
-import { resolveModel, NO_MODEL_MESSAGE } from './model.mjs';
+import { resolveModel, keySource, NO_MODEL_MESSAGE } from './model.mjs';
 import { draftPlan, PlanRefusal } from './plan.mjs';
 import { runStack, stackStatus, planIsFinal, resolveStackBlocker, DEFAULT_MAX_STACK_ROUNDS } from './stack.mjs';
 import { writePlanFiles } from './plan-store.mjs';
@@ -47,6 +47,7 @@ import { loadConfig } from '../config/load.mjs';
 import { configCheckText } from '../config/check.mjs';
 import { writeGenerated } from '../config/generate.mjs';
 import { ConnectionStore } from '../connectors/store.mjs';
+import { readModelKey, modelKeyStatus } from '../connectors/model-key.mjs';
 import { connectionStatuses, statusText } from '../connectors/status.mjs';
 import { connectLinear } from '../connectors/linear-oauth.mjs';
 import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
@@ -137,7 +138,9 @@ export async function main(argv, opts = {}) {
     err(`Refused: ${reason}`);
     return 1;
   };
-  const model = () => (injected ? { model: injected, note: null } : resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8') }));
+  // Spec 014: the key saved from the dashboard, read when no environment key is set (an environment key wins)
+  const storedModelKey = () => { try { return readModelKey(new ConnectionStore({ root, env, uid: (opts.connect || {}).uid })); } catch { return null; } };
+  const model = () => (injected ? { model: injected, note: null } : resolveModel({ env, config: config(), readFile: (p) => readFileSync(resolve(cwd, p), 'utf8'), stored: storedModelKey() }));
   const maxRounds = () => config().max_stack_rounds ?? DEFAULT_MAX_STACK_ROUNDS;
   // FR-713/714: the spec model (re)draws the graph; a model problem never blocks the spec.
   const redraw = async (dir, qid) => {
@@ -305,6 +308,10 @@ export async function main(argv, opts = {}) {
         for (const r of results) out(formatCheck(r));
         const bad = results.filter((r) => !r.ok).length;
         out(bad ? `${bad} problem${bad === 1 ? '' : 's'} found. Doctor changed nothing.` : 'Everything checked is in order. Doctor changed nothing.');
+        // Spec 014 FR-1305: which key a model step uses, never the key.
+        const ks = keySource({ env, config: config(), stored: storedModelKey() });
+        const stat = (() => { try { return modelKeyStatus(new ConnectionStore({ root, env })); } catch { return { saved: false }; } })();
+        out(ks.source === 'env' ? `model key: ${ks.name} from the environment${stat.saved ? ' (it wins over the saved key)' : ''}` : ks.source === 'saved' ? `model key: the saved ${stat.label || ks.provider} key (ends ...${ks.last4})` : stat.unreadable ? 'model key: the saved key cannot be read (spec connect reset all clears it); a model step is skipped' : 'model key: none (a model step is skipped; save one in the dashboard, or see docs/GUIDE.md, section 4)');
         out('To use your own model key (OpenRouter or Anthropic): docs/GUIDE.md, section 4.');
         return bad ? 2 : 0;
       }

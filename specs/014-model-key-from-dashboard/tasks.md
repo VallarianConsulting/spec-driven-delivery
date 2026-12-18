@@ -10,8 +10,8 @@
 
 ## Lane B: using the key
 
-- [ ] T-1302 (FR-1304, FR-1305, FR-1306) `resolveModel` uses the stored key when no environment key is set, for OpenRouter (the fixed address, the reasoning parameter, only to openrouter.ai) and Anthropic, and an environment key wins: src/discover/model.mjs, src/discover/spec-cli.mjs; test/model-key-resolve.test.mjs, red first.
-- [ ] T-1303 (FR-1305) `spec doctor` says which key a model step uses without printing it: src/discover/spec-cli.mjs; test/model-key-doctor.test.mjs, red first.
+- [x] T-1302 (FR-1304, FR-1305, FR-1306) `resolveModel` uses the stored key when no environment key is set, for OpenRouter (the fixed address, the reasoning parameter, only to openrouter.ai) and Anthropic, and an environment key wins: src/discover/model.mjs, src/discover/spec-cli.mjs; test/model-key-resolve.test.mjs, red first.
+- [x] T-1303 (FR-1305) `spec doctor` says which key a model step uses without printing it: src/discover/spec-cli.mjs; test/model-key-doctor.test.mjs, red first.
 
 ## Lane C: the dashboard
 

@@ -410,10 +410,47 @@ function buildModel(mc, { env, f, name = null, baseUrlFromEnv = true, who = 'mod
 // With a `roles` object (spec 009) each role gets its own model, built with the same guards; a role that cannot be
 // built is named with its fix and the other roles keep working (FR-912). Without `roles` this is exactly the single
 // model it always was (FR-909).
-export function resolveModel({ env = process.env, config = {}, readFile = (p) => readFileSync(p, 'utf8'), fetch: f } = {}) {
+// ---- Spec 014: the key saved from the dashboard (a record of the connections store), used when no environment key is set ----
+const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
+const envKeyName = (mc, env) => (mc.provider === 'openai-compatible' ? (mc.api_key_env && env[mc.api_key_env] ? mc.api_key_env : null) : (env.ANTHROPIC_API_KEY ? 'ANTHROPIC_API_KEY' : null));
+// Does the saved key apply to this block? Never over an environment key, and never to an address the person did not choose: an OpenRouter key goes only
+// to openrouter.ai (the block's own address must be that one, or none) and never to an address the environment names; an Anthropic key only to Anthropic.
+function storedApplies(mc, env, stored, { baseUrlFromEnv = true } = {}) {
+  if (!stored || !stored.apiKey) return false;
+  if (envKeyName(mc, env)) return false;
+  if (stored.provider === 'openrouter') {
+    if (mc.provider && mc.provider !== 'openai-compatible') return false;
+    if (baseUrlFromEnv && env.SPEC_BASE_URL) return false;
+    if (mc.base_url) { let h = ''; try { h = new URL(mc.base_url).hostname.toLowerCase(); } catch { return false; } return h === 'openrouter.ai'; }
+    return true;
+  }
+  if (stored.provider === 'anthropic') return !mc.provider || mc.provider === 'anthropic';
+  return false;
+}
+function buildFromStored(mc, { stored, f, name, who = 'model' }) {
+  const timeoutMs = mc.timeout_ms ?? null;
+  if (stored.provider === 'openrouter') {
+    const modelName = name || mc.name || stored.name;
+    if (!modelName) throw new Error(`${who}: the saved OpenRouter key needs a model name: save it again with the model name, or set ${who}.name`);
+    return new OpenAICompatibleModel({ baseUrl: OPENROUTER_BASE, name: modelName, apiKey: stored.apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens, extraBody: mc.extra_body, reasoningParam: 'openrouter', reasoning: mc.reasoning });
+  }
+  return new AnthropicModel({ apiKey: stored.apiKey, model: name || mc.name || stored.name || undefined, fetch: f, timeoutMs, maxTokens: mc.max_tokens });
+}
+const build = (mc, o) => (storedApplies(mc, o.env, o.stored, o) ? buildFromStored(mc, o) : buildModel(mc, o));
+
+/** Which key a model step uses, for `spec doctor`: the environment variable by its name, the saved key by provider and last four, or none. Never a key. */
+export function keySource({ env = process.env, config = {}, stored = null } = {}) {
+  const mc = config.model || {};
+  const n = envKeyName(mc, env);
+  if (n) return { source: 'env', name: n };
+  if (storedApplies(mc, env, stored)) return { source: 'saved', provider: stored.provider, last4: String(stored.apiKey).slice(-4) };
+  return { source: 'none' };
+}
+
+export function resolveModel({ env = process.env, config = {}, readFile = (p) => readFileSync(p, 'utf8'), fetch: f, stored = null } = {}) {
   if (env.SPEC_FAKE_MODEL) return { model: new FakeModel(JSON.parse(readFile(env.SPEC_FAKE_MODEL))), note: null };
   if (!config.roles || !Object.keys(config.roles).length) {
-    const m = buildModel(config.model || {}, { env, f, name: env.SPEC_MODEL || null });
+    const m = build(config.model || {}, { env, f, stored, name: env.SPEC_MODEL || null });
     return m ? { model: m, note: null } : { model: null, note: NO_MODEL_MESSAGE };
   }
   const models = {};
@@ -423,14 +460,14 @@ export function resolveModel({ env = process.env, config = {}, readFile = (p) =>
     const block = roleBlock(config, role);
     const name = env[roleEnvName(role)] || env.SPEC_MODEL || null;
     try {
-      models[role] = buildModel(block, { env, f, name, baseUrlFromEnv: !(own[role] && own[role].base_url), who: `roles.${role}`, requireKey: true });
+      models[role] = build(block, { env, f, stored, name, baseUrlFromEnv: !(own[role] && own[role].base_url), who: `roles.${role}`, requireKey: true });
     } catch (e) {
       models[role] = null;
       failures[role] = `role ${role}: ${e.message}. The other roles keep working.`;
     }
   }
   let base = null;
-  try { base = buildModel(config.model || {}, { env, f, name: env.SPEC_MODEL || null }); } catch { base = null; }
+  try { base = build(config.model || {}, { env, f, stored, name: env.SPEC_MODEL || null }); } catch { base = null; }
   if (!Object.values(models).some(Boolean) && !Object.keys(failures).length) return { model: null, note: NO_MODEL_MESSAGE };
   return { model: new RoleRouter({ models, failures, base }), note: null, failures };
 }
