@@ -72,7 +72,10 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const components = ok.components.map((c) => {
     const isNew = prevIds.size ? !prevIds.has(c.id) : c.new;
     if (!prevIds.has(c.id)) added[c.id] = qid;
-    return { id: c.id, label: c.label, kind: c.kind || 'unknown', short: shortOf(c), new: isNew, external: c.external === true, assumed: c.assumed === true, why: c.why, alternative: c.alternative, addedBy: added[c.id] || null };
+    // Spec 015: `new` only marks what the latest drawing added; whether a box is something we build (so its checklist asks the new-box items) is decided once, when it is first drawn.
+    const before = (prev?.components || []).find((p) => p.id === c.id);
+    const isNewBuild = before ? (before.isNewBuild ?? before.new) === true : c.new;
+    return { id: c.id, label: c.label, kind: c.kind || 'unknown', short: shortOf(c), new: isNew, isNewBuild, external: c.external === true, assumed: c.assumed === true, why: c.why, alternative: c.alternative, addedBy: added[c.id] || null };
   });
   // B5: "who runs it" answered agent, schedule or person puts that box on the graph.
   const edges = [...ok.edges];

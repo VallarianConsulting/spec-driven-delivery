@@ -80,6 +80,21 @@ const itemShown = (state, id, kind, item) => {
 
 const hasPath = (raw) => /[\w.~-]+\/[\w./~-]*/.test(raw) || /\b[\w-]+\.[a-z]{1,5}\b/i.test(raw);
 
+// Spec 015: how rich a new screen is. The three levels and their stacks are data on the `level` item of the screen checklist.
+export const LEVELS = SHAPES.screen.items.find((i) => i.id === 'level').levels;
+const REACT_STACK = /\b(react|next\.?js|remix|gatsby|r3f)\b/i;
+const NOT_A_SCREEN = /\b(plain|static|vanilla|raw|simple)\s+html\b|\bjust\s+html\b|\bhtml\s+(only|pages?|templates?|and\s+css)\b|\bserver[- ]?(side|rendered)?[- ]?templat|\b(jinja2?|handlebars|mustache|ejs|pug|erb|blade|thymeleaf|twig|liquid|jsp)\b|\bhand[- ]?(written|rolled|coded)\s+(web)?gl\b|\b(raw|direct)\s+webgl\b/i;
+const levelRefusal = (item) => `a new screen is built on a React-based stack, never plain HTML, server templates without a component framework or hand-written WebGL: pick ${item.levels.map((l, i) => `${'ABC'[i]}, ${l.label} (${l.stack})`).join('; ')}; or name a React-based stack of your own`;
+function levelCheck(item) {
+  return (parsed, raw) => {
+    if (parsed.kind === 'combo') return levelRefusal(item);
+    const said = parsed.kind === 'custom' ? parsed.text : String(raw).replace(/^[\s(]*[A-C][\s).:]*/i, '');
+    if (NOT_A_SCREEN.test(said)) return levelRefusal(item);
+    if (parsed.kind === 'custom' && !REACT_STACK.test(said)) return levelRefusal(item);
+    return null;
+  };
+}
+
 function itemQuestion(state, id, kind, item) {
   const b = state.shapes.boxes[id];
   const base = {
@@ -91,6 +106,7 @@ function itemQuestion(state, id, kind, item) {
   if (kind === 'agent' && item.id === 'source') {
     base.check = (parsed, raw) => (parsed.keys.includes('B') && !hasPath(String(raw).replace(/^[\s(]*B[\s).:]*/i, '')) ? 'an agent that already exists needs its path: answer for example "B: agents/triage/"' : null);
   }
+  if (kind === 'screen' && item.id === 'level') base.check = levelCheck(item);
   return base;
 }
 
@@ -192,7 +208,7 @@ export function setKind(state, id, kind, by = 'human') {
 // Mirrors the drawn graph's boxes into the state. A box whose kind changed has its checklist re-opened.
 export function syncShapes(state, components) {
   const boxes = {};
-  for (const c of components) boxes[c.id] = { label: c.label, kind: isKind(c.kind) ? c.kind : null, new: c.new === true, external: c.external === true };
+  for (const c of components) boxes[c.id] = { label: c.label, kind: isKind(c.kind) ? c.kind : null, new: (c.isNewBuild ?? c.new) === true, external: c.external === true };
   let cur = { ...state, shapes: { boxes } };
   for (const id of Object.keys(boxes)) {
     const before = state.shapes?.boxes?.[id] ? boxKind(state, id) : null;
