@@ -148,7 +148,7 @@ SYSTEM['judgment-answer'] = [
 
 // Reply limits per task (FR-701). Real models spend part of the limit on reasoning, so these are generous;
 // `model.max_tokens` in spec.config.json (an object task -> number) overrides one task.
-const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'kind-classify': 4000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, 'requirement-sentence': 3000, proportionality: 4000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000 };
+const MAX_TOKENS = { options: 3000, 'judgment-answer': 4000, 'evidence-answer': 3000, 'arch-draft': 16000, 'kind-classify': 4000, 'card-draft': 16000, 'chat-turn': 8000, 'next-question': 12000, 'review-suggest': 8000, review: 16000, 'requirement-sentence': 3000, proportionality: 4000, ambition: 3000, compare: 3000, plan: 32000, 'stack-challenge': 6000, 'level-suggest': 2000 };
 export const DEFAULT_MAX_TOKENS = 3000;
 const limitFor = (task, overrides) => {
   const o = overrides && Number(overrides[task]);

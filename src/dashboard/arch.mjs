@@ -10,6 +10,7 @@ import { metered, BudgetError } from '../discover/v2.mjs';
 import { NO_MODEL_MESSAGE } from '../discover/model.mjs';
 import { validShort, shortOf } from '../discover/short.mjs';
 import { KINDS, isKind, syncShapes, runnerBoxes } from '../discover/shapes.mjs';
+import { ensureLevelSuggestions } from '../discover/level.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -87,7 +88,8 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   }
   const arch = { components, edges, addedBy: added, updatedBy: qid, updatedAt: new Date().toISOString() };
   try { safeWrite(dir, 'arch.json', JSON.stringify(arch, null, 2) + '\n'); } catch (e) { return { state: next, note: `diagram not redrawn: ${e.message}` }; }
-  return { state: syncShapes(next, components), note: null };
+  // Spec 015 FR-1401: each new screen gets the spec model's suggestion for how rich it should be.
+  return { state: (await ensureLevelSuggestions(syncShapes(next, components), model, budget)).state, note: null };
 }
 
 // What the page draws: { source, status, components, edges, note, newIds }.

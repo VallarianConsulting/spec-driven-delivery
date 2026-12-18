@@ -3,6 +3,7 @@
 // The graph's boxes are mirrored into state.shapes (by draftArch) so every gate here stays pure.
 import { readFileSync } from 'node:fs';
 import { assertOpen } from './lock.mjs';
+import { suggestionFor } from './level.mjs';
 
 export const SHAPES = JSON.parse(readFileSync(new URL('./shapes.json', import.meta.url), 'utf8')).kinds;
 export const KINDS = Object.keys(SHAPES).filter((k) => k !== 'unknown');
@@ -106,7 +107,12 @@ function itemQuestion(state, id, kind, item) {
   if (kind === 'agent' && item.id === 'source') {
     base.check = (parsed, raw) => (parsed.keys.includes('B') && !hasPath(String(raw).replace(/^[\s(]*B[\s).:]*/i, '')) ? 'an agent that already exists needs its path: answer for example "B: agents/triage/"' : null);
   }
-  if (kind === 'screen' && item.id === 'level') base.check = levelCheck(item);
+  if (kind === 'screen' && item.id === 'level') {
+    base.check = levelCheck(item);
+    // FR-1401: what the spec model (or, failing that, the rule) suggests is shown as the recommended option.
+    const sg = suggestionFor(state, id);
+    if (sg) { base.recommended = 'ABC'[item.levels.findIndex((l) => l.id === sg.level)]; base.reason = sg.reason; }
+  }
   return base;
 }
 
@@ -208,7 +214,7 @@ export function setKind(state, id, kind, by = 'human') {
 // Mirrors the drawn graph's boxes into the state. A box whose kind changed has its checklist re-opened.
 export function syncShapes(state, components) {
   const boxes = {};
-  for (const c of components) boxes[c.id] = { label: c.label, kind: isKind(c.kind) ? c.kind : null, new: (c.isNewBuild ?? c.new) === true, external: c.external === true };
+  for (const c of components) boxes[c.id] = { label: c.label, why: c.why || null, kind: isKind(c.kind) ? c.kind : null, new: (c.isNewBuild ?? c.new) === true, external: c.external === true };
   let cur = { ...state, shapes: { boxes } };
   for (const id of Object.keys(boxes)) {
     const before = state.shapes?.boxes?.[id] ? boxKind(state, id) : null;
