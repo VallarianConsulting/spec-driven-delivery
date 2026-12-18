@@ -21,7 +21,7 @@ export function saveModelKey(store, { provider, key, name } = {}) {
   const k = key.trim();
   if (k.length < MIN_KEY) throw new ModelKeyError(`that does not look like a key: it must be at least ${MIN_KEY} characters`);
   if (k.length > MAX_KEY) throw new ModelKeyError(`that does not look like a key: it is longer than ${MAX_KEY} characters`);
-  if (/[\s\u0000-\u001f\u007f]/.test(k)) throw new ModelKeyError('that does not look like a key: it has spaces or line breaks in it');
+  if (!/^[\x21-\x7e]+$/.test(k)) throw new ModelKeyError('that does not look like a key: a key is printable ASCII characters only, with no spaces or line breaks');
   let n = null;
   if (name !== undefined && name !== null && String(name).trim() !== '') {
     n = String(name).trim();
@@ -40,7 +40,7 @@ export function modelKeyStatus(store) {
     throw e;
   }
   if (!rec) return { saved: false };
-  return { saved: true, provider: rec.provider, label: (PROVIDERS[rec.provider] || {}).label || rec.provider, last4: String(rec.apiKey).slice(-4), name: rec.name || null, savedAt: rec.savedAt || null };
+  return { saved: true, provider: rec.provider, label: (PROVIDERS[rec.provider] || {}).label || rec.provider, last4: String(rec.apiKey).length >= 20 ? String(rec.apiKey).slice(-4) : null, name: rec.name || null, savedAt: rec.savedAt || null };
 }
 
 /** For building a model only (src/discover/model.mjs): the record, or null. A damaged record is null here and shows in the status. */

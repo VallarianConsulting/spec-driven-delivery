@@ -26,9 +26,38 @@ describe('spec doctor says which key a model step uses, and never prints one (sp
   it('says the saved key, by provider and the last four, when that is the one used', async () => {
     saveModelKey(new ConnectionStore({ root: dir, env }), { provider: 'openrouter', key: KEY, name: 'vendor/some-model' });
     const r = await doctor();
-    expect(modelLine(r)).toEqual([`model key: the saved OpenRouter key (ends ...${KEY.slice(-4)})`]);
+    expect(modelLine(r)).toEqual([`model key: the saved OpenRouter key (ends …${KEY.slice(-4)})`]);
     expect(r.text).not.toContain(KEY);
     expect(r.text).not.toContain(KEY.slice(0, -4));
+  });
+  // R: FR-1305
+  it('shows the model it resolves to and whether the settings file\'s extra_body applies: for a saved key the saved name wins and extra_body is ignored', async () => {
+    saveModelKey(new ConnectionStore({ root: dir, env }), { provider: 'openrouter', key: KEY, name: 'vendor/saved-model' });
+    writeFileSync(join(dir, 'spec.config.json'), JSON.stringify({ model: { provider: 'openai-compatible', base_url: 'https://openrouter.ai/api/v1', name: 'repo/costly-model', extra_body: { provider: { order: ['x'] } } } }));
+    const r = await doctor();
+    expect(r.lines.filter((l) => /^model:/.test(l))).toEqual(['model: vendor/saved-model; extra_body from spec.config.json: ignored for a saved key']);
+    expect(r.text).not.toContain('repo/costly-model');
+    // with an environment key the settings file's name and extra_body are the person's own and apply
+    writeFileSync(join(dir, 'spec.config.json'), JSON.stringify({ model: { provider: 'openai-compatible', base_url: 'https://openrouter.ai/api/v1', name: 'repo/costly-model', api_key_env: 'SPEC_OPENROUTER_KEY', extra_body: { top_p: 0.5 } } }));
+    const e = await doctor({ ...env, SPEC_OPENROUTER_KEY: ENVKEY });
+    expect(e.lines.filter((l) => /^model:/.test(l))).toEqual(['model: repo/costly-model; extra_body from spec.config.json: applies']);
+    expect(e.text).not.toContain(ENVKEY);
+  });
+  // R: FR-1305
+  it('a saved key shorter than twenty characters is named by its provider only, with no last four', async () => {
+    saveModelKey(new ConnectionStore({ root: dir, env }), { provider: 'anthropic', key: 'q'.repeat(15) });
+    const r = await doctor();
+    expect(modelLine(r)).toEqual(['model key: the saved Anthropic key']);
+    expect(r.text).not.toContain('qqqq');
+  });
+  // R: FR-1305
+  it('is refused to the MCP connector, as spec connect is, and prints nothing of the model key', async () => {
+    saveModelKey(new ConnectionStore({ root: dir, env }), { provider: 'anthropic', key: KEY });
+    const out = []; const err = [];
+    const code = await main(['doctor'], { cwd: dir, env, forcedBy: 'agent', out: (s) => out.push(String(s)), err: (s) => err.push(String(s)), checkExec: standIn() });
+    expect(code).toBe(1);
+    expect(err.join('\n')).toMatch(/not through the connector/);
+    expect(out).toEqual([]);
   });
   // R: FR-1305
   it('says the environment variable, by its name, when it is set, and that it wins over a saved key', async () => {

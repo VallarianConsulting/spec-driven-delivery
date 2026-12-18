@@ -39,7 +39,7 @@
   function show(s) {
     card.replaceChildren(el('div', 'name', 'Model key'));
     if (s.saved) {
-      const state = el('div', 'state connected', `Model key saved (ends ...${s.last4})`);
+      const state = el('div', 'state connected', (s.last4 ? `Model key saved (ends …${s.last4})` : 'Model key saved'));
       const rep = btn('Replace', () => { body.replaceChildren(form(s)); rep.hidden = true; });
       const rem = btn('Remove', async () => { rem.disabled = true; try { show(await call('/api/model-key/remove', {})); } catch (e) { say(e.message, true); rem.disabled = false; } });
       const body = el('div'); body.style.cssText = 'display:flex;flex-direction:column;gap:8px';

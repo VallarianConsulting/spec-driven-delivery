@@ -65,6 +65,21 @@ describe('write-only: only the last four are ever shown (spec 014 FR-1303)', () 
     expect(JSON.stringify(s)).not.toContain(KEY.slice(-5));
   });
   // R: FR-1303
+  it('shows the last four only for a key of at least twenty characters; a shorter one shows the provider only', () => {
+    saveModelKey(store, { provider: 'anthropic', key: 'a'.repeat(19) });
+    expect(modelKeyStatus(store)).toMatchObject({ saved: true, provider: 'anthropic', last4: null });
+    saveModelKey(store, { provider: 'anthropic', key: 'b'.repeat(19) + 'z' });
+    expect(modelKeyStatus(store).last4).toBe('bbbz');
+  });
+  // R: FR-1302
+  it('a key is printable ASCII only: letters from other alphabets, tabs, non-breaking spaces and zero-width characters are refused', () => {
+    for (const bad of ['ключ-ключ-ключ-ключ', 'key-with-é-accent-123', 'key\twith\ttabs-1234', 'key\u00a0nbsp-1234567', 'key\u200bzero-width-1234', 'key-with-\u007f-del-123', '\u{1F511}-emoji-key-123456']) {
+      expect(() => saveModelKey(store, { provider: 'anthropic', key: bad }), JSON.stringify(bad)).toThrow(/printable ASCII/);
+    }
+    expect(store.exists('model')).toBe(false);
+    expect(() => saveModelKey(store, { provider: 'anthropic', key: 'sk-or-v1-Abc123!#$%&*+=_~.-xyz' })).not.toThrow();
+  });
+  // R: FR-1303
   it('a key shorter than twelve characters is refused rather than shown by its last four', () => {
     for (const k of ['', 'a', 'abcd', 'a'.repeat(11)]) expect(() => saveModelKey(store, { provider: 'anthropic', key: k })).toThrow(/at least 12/);
     expect(() => saveModelKey(store, { provider: 'anthropic', key: 'a'.repeat(12) })).not.toThrow();

@@ -429,12 +429,15 @@ function storedApplies(mc, env, stored, { baseUrlFromEnv = true } = {}) {
 }
 function buildFromStored(mc, { stored, f, name, who = 'model' }) {
   const timeoutMs = mc.timeout_ms ?? null;
+  // The saved record's model name wins over spec.config.json, and the repo's extra_body and reasoning settings are NOT applied to a saved key: a pull
+  // request edits that file, and it must not be able to pick a costly model or set routing options on a key somebody saved on their own machine.
+  // (SPEC_MODEL, in the environment of the person running the tool, still names a model.)
   if (stored.provider === 'openrouter') {
-    const modelName = name || mc.name || stored.name;
-    if (!modelName) throw new Error(`${who}: the saved OpenRouter key needs a model name: save it again with the model name, or set ${who}.name`);
-    return new OpenAICompatibleModel({ baseUrl: OPENROUTER_BASE, name: modelName, apiKey: stored.apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens, extraBody: mc.extra_body, reasoningParam: 'openrouter', reasoning: mc.reasoning });
+    const modelName = name || stored.name;
+    if (!modelName) throw new Error(`${who}: the saved OpenRouter key has no model name: save it again with the model name`);
+    return new OpenAICompatibleModel({ baseUrl: OPENROUTER_BASE, name: modelName, apiKey: stored.apiKey, fetch: f, timeoutMs, maxTokens: mc.max_tokens, reasoningParam: 'openrouter' });
   }
-  return new AnthropicModel({ apiKey: stored.apiKey, model: name || mc.name || stored.name || undefined, fetch: f, timeoutMs, maxTokens: mc.max_tokens });
+  return new AnthropicModel({ apiKey: stored.apiKey, model: name || stored.name || undefined, fetch: f, timeoutMs, maxTokens: mc.max_tokens });
 }
 const build = (mc, o) => (storedApplies(mc, o.env, o.stored, o) ? buildFromStored(mc, o) : buildModel(mc, o));
 
@@ -442,10 +445,13 @@ const build = (mc, o) => (storedApplies(mc, o.env, o.stored, o) ? buildFromStore
 export function keySource({ env = process.env, config = {}, stored = null } = {}) {
   const mc = config.model || {};
   const n = envKeyName(mc, env);
-  if (n) return { source: 'env', name: n };
-  if (storedApplies(mc, env, stored)) return { source: 'saved', provider: stored.provider, last4: String(stored.apiKey).slice(-4) };
+  const extra = !!(mc.extra_body && Object.keys(mc.extra_body).length);
+  if (n) return { source: 'env', name: n, model: env.SPEC_MODEL || mc.name || (mc.provider === 'openai-compatible' ? null : 'the default (Fable)'), extraBody: extra ? 'applies' : 'none set' };
+  if (storedApplies(mc, env, stored)) return { source: 'saved', provider: stored.provider, last4: shownLast4(stored.apiKey), model: env.SPEC_MODEL || stored.name || (stored.provider === 'anthropic' ? 'the default (Fable)' : null), extraBody: extra ? 'ignored for a saved key' : 'none set' };
   return { source: 'none' };
 }
+/** The last four characters, shown only when the key is long enough (20) that they say little of it; else null. */
+export const shownLast4 = (key) => (String(key).length >= 20 ? String(key).slice(-4) : null);
 
 export function resolveModel({ env = process.env, config = {}, readFile = (p) => readFileSync(p, 'utf8'), fetch: f, stored = null } = {}) {
   if (env.SPEC_FAKE_MODEL) return { model: new FakeModel(JSON.parse(readFile(env.SPEC_FAKE_MODEL))), note: null };

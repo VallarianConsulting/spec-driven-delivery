@@ -48,7 +48,30 @@ describe('the stored model key is used when no environment key is set (spec 014 
     const same = resolveModel({ env: {}, config: { model: { provider: 'openai-compatible', base_url: 'https://openrouter.ai/api/v1', name: 'cfg/name' } }, stored: orKey, fetch: ok(calls) }).model;
     await same.run('ambition', {});
     expect(bearer(calls[2])).toBe(`Bearer ${STORED}`);
-    expect(JSON.parse(calls[2].init.body).model).toBe('cfg/name'); // the settings file's model name is the person's choice too
+    expect(JSON.parse(calls[2].init.body).model).toBe('vendor/some-model'); // the saved record's name wins: a pull request cannot pick the model for a saved key
+  });
+  // R: FR-1304
+  it('a saved key ignores the settings file for the model name and for extra_body and reasoning: a pull request cannot pick a costly model or set routing options on it', async () => {
+    const calls = [];
+    const cfg = { model: { provider: 'openai-compatible', base_url: 'https://openrouter.ai/api/v1', name: 'repo/costly-model', extra_body: { provider: { order: ['pricey'] }, top_p: 0.1 }, reasoning: { ambition: 'high' } } };
+    await resolveModel({ env: {}, config: cfg, stored: orKey, fetch: ok(calls) }).model.run('ambition', {});
+    const body = JSON.parse(calls[0].init.body);
+    expect(body.model).toBe('vendor/some-model');
+    expect(body.provider).toBeUndefined();
+    expect(body.top_p).toBeUndefined();
+    expect(body.reasoning).toBeUndefined();
+    // Anthropic: the settings file's name is not used either
+    const c2 = [];
+    await resolveModel({ env: {}, config: { model: { name: 'repo/costly-anthropic' } }, stored: anKey, fetch: ok(c2) }).model.run('ambition', {}).catch(() => {});
+    expect(JSON.parse(c2[0].init.body).model).toMatch(/fable/i);
+    // SPEC_MODEL, in the environment of the person running the tool, still names a model
+    const c3 = [];
+    await resolveModel({ env: { SPEC_MODEL: 'env/chosen' }, config: cfg, stored: orKey, fetch: ok(c3) }).model.run('ambition', {});
+    expect(JSON.parse(c3[0].init.body).model).toBe('env/chosen');
+    // an environment key keeps the settings file's name and extra_body, as ever
+    const c4 = [];
+    await resolveModel({ env: { SPEC_OR: ENVKEY, SPEC_KEY_HOSTS: 'openrouter.ai' }, config: { model: { ...cfg.model, api_key_env: 'SPEC_OR' } }, stored: orKey, fetch: ok(c4) }).model.run('ambition', {});
+    expect(JSON.parse(c4[0].init.body)).toMatchObject({ model: 'repo/costly-model', top_p: 0.1 });
   });
   // R: FR-1304
   it('a stored key for one provider is not sent to the other: an Anthropic key does not go to an OpenRouter address', async () => {
@@ -102,10 +125,11 @@ describe('an environment key wins over the stored one (spec 014 FR-1305)', () =>
   // R: FR-1305
   it('keySource says which one a model step uses, by name or by provider and last four, and never holds a key', () => {
     const cfg = { model: { provider: 'openai-compatible', base_url: 'https://openrouter.ai/api/v1', name: 'n', api_key_env: 'SPEC_OPENROUTER_KEY' } };
-    expect(keySource({ env: { SPEC_OPENROUTER_KEY: ENVKEY }, config: cfg, stored: orKey })).toEqual({ source: 'env', name: 'SPEC_OPENROUTER_KEY' });
-    expect(keySource({ env: {}, config: cfg, stored: orKey })).toEqual({ source: 'saved', provider: 'openrouter', last4: STORED.slice(-4) });
-    expect(keySource({ env: { ANTHROPIC_API_KEY: ENVKEY }, config: {}, stored: anKey })).toEqual({ source: 'env', name: 'ANTHROPIC_API_KEY' });
-    expect(keySource({ env: {}, config: {}, stored: anKey })).toEqual({ source: 'saved', provider: 'anthropic', last4: STORED.slice(-4) });
+    expect(keySource({ env: { SPEC_OPENROUTER_KEY: ENVKEY }, config: cfg, stored: orKey })).toMatchObject({ source: 'env', name: 'SPEC_OPENROUTER_KEY', model: 'n', extraBody: 'none set' });
+    expect(keySource({ env: {}, config: cfg, stored: orKey })).toMatchObject({ source: 'saved', provider: 'openrouter', last4: STORED.slice(-4), model: 'vendor/some-model' });
+    expect(keySource({ env: { ANTHROPIC_API_KEY: ENVKEY }, config: {}, stored: anKey })).toMatchObject({ source: 'env', name: 'ANTHROPIC_API_KEY' });
+    expect(keySource({ env: {}, config: {}, stored: anKey })).toMatchObject({ source: 'saved', provider: 'anthropic', last4: STORED.slice(-4) });
+    expect(keySource({ env: {}, config: {}, stored: { ...anKey, apiKey: 'q'.repeat(15) } }).last4).toBeNull();
     expect(keySource({ env: {}, config: {}, stored: null })).toEqual({ source: 'none' });
     expect(JSON.stringify([keySource({ env: { SPEC_OPENROUTER_KEY: ENVKEY }, config: cfg, stored: orKey }), keySource({ env: {}, config: cfg, stored: orKey })])).not.toMatch(new RegExp(`${ENVKEY}|${STORED.slice(0, -4)}`));
   });

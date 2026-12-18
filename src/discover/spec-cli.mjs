@@ -301,6 +301,8 @@ export async function main(argv, opts = {}) {
       }
 
       case 'doctor': {
+        // It reads the saved-key record and the environment's names: not for the MCP connector, as spec connect is not.
+        if (forcedBy) { err('spec doctor: it is run by a person at a terminal, not through the connector'); return 1; }
         // Spec 012 FR-1212: the install's checks again, plus the record of what it wrote. Read only, offline, and it runs on a broken settings file because that is one of the things it checks.
         const { runDoctor, formatCheck } = await import('../../kit/checks.mjs');
         const { kitFiles } = await import('../../kit/install.mjs');
@@ -311,7 +313,8 @@ export async function main(argv, opts = {}) {
         // Spec 014 FR-1305: which key a model step uses, never the key.
         const ks = keySource({ env, config: config(), stored: storedModelKey() });
         const stat = (() => { try { return modelKeyStatus(new ConnectionStore({ root, env })); } catch { return { saved: false }; } })();
-        out(ks.source === 'env' ? `model key: ${ks.name} from the environment${stat.saved ? ' (it wins over the saved key)' : ''}` : ks.source === 'saved' ? `model key: the saved ${stat.label || ks.provider} key (ends ...${ks.last4})` : stat.unreadable ? 'model key: the saved key cannot be read (spec connect reset all clears it); a model step is skipped' : 'model key: none (a model step is skipped; save one in the dashboard, or see docs/GUIDE.md, section 4)');
+        out(ks.source === 'env' ? `model key: ${ks.name} from the environment${stat.saved ? ' (it wins over the saved key)' : ''}` : ks.source === 'saved' ? `model key: the saved ${stat.label || ks.provider} key${ks.last4 ? ` (ends …${ks.last4})` : ''}` : stat.unreadable ? 'model key: the saved key cannot be read (spec connect reset all clears it); a model step is skipped' : 'model key: none (a model step is skipped; save one in the dashboard, or see docs/GUIDE.md, section 4)');
+        if (ks.source !== 'none') out(`model: ${ks.model || 'not named (set model.name)'}; extra_body from spec.config.json: ${ks.extraBody}`);
         out('To use your own model key (OpenRouter or Anthropic): docs/GUIDE.md, section 4.');
         return bad ? 2 : 0;
       }

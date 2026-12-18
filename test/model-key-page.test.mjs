@@ -24,7 +24,7 @@ const state_ = (page) => page.textContent('[data-model-key] .state');
 
 describe('the field on the Connections view of the local dashboard (spec 014 FR-1303)', () => {
   // R: FR-1303
-  it('starts empty, saves a key, then shows only "Model key saved (ends ...xxxx)" with Replace and Remove, and the key is nowhere in the page', async () => {
+  it('starts empty, saves a key, then shows only "Model key saved (ends …xxxx)" with Replace and Remove, and the key is nowhere in the page', async () => {
     const { ctx, page } = await open();
     expect(await state_(page)).toBe('No model key saved');
     await page.selectOption('[data-model-key] select', 'openrouter');
@@ -33,14 +33,14 @@ describe('the field on the Connections view of the local dashboard (spec 014 FR-
     await page.fill('[data-model-key] input[type=password]', KEY);
     await page.click('[data-model-key] button:has-text("Save")');
     await page.waitForFunction(() => /Model key saved/.test(document.querySelector('[data-model-key] .state').textContent));
-    expect(await state_(page)).toBe(`Model key saved (ends ...${KEY.slice(-4)})`);
+    expect(await state_(page)).toBe(`Model key saved (ends …${KEY.slice(-4)})`);
     expect(await page.isVisible('[data-model-key] button:has-text("Replace")')).toBe(true);
     expect(await page.isVisible('[data-model-key] button:has-text("Remove")')).toBe(true);
     const everything = await page.evaluate(() => `${document.documentElement.outerHTML}\n${[...document.querySelectorAll('input,select,textarea')].map((e) => e.value).join('\n')}\n${JSON.stringify([localStorage, sessionStorage])}`);
     expect(everything).not.toContain(KEY);
     expect(everything).not.toContain(KEY.slice(0, -4));
     await page.reload(); await page.waitForSelector('[data-model-key] .state');
-    expect(await state_(page)).toBe(`Model key saved (ends ...${KEY.slice(-4)})`);
+    expect(await state_(page)).toBe(`Model key saved (ends …${KEY.slice(-4)})`);
     await ctx.close();
   });
   // R: FR-1303
@@ -52,10 +52,23 @@ describe('the field on the Connections view of the local dashboard (spec 014 FR-
     await page.waitForFunction(() => /at least 12/.test(document.querySelector('[data-model-key] [role=status]').textContent));
     await page.fill('[data-model-key] input[type=password]', KEY2);
     await page.click('[data-model-key] button:has-text("Save")');
-    await page.waitForFunction((t) => document.querySelector('[data-model-key] .state').textContent.includes(t), `...${KEY2.slice(-4)}`);
+    await page.waitForFunction((t) => document.querySelector('[data-model-key] .state').textContent.includes(t), `…${KEY2.slice(-4)}`);
     await page.click('[data-model-key] button:has-text("Remove")');
     await page.waitForFunction(() => /No model key saved/.test(document.querySelector('[data-model-key] .state').textContent));
     expect(await page.content()).not.toContain(KEY2);
+    await ctx.close();
+  });
+  // R: FR-1303
+  it('a key shorter than twenty characters is saved but shows no last four: "Model key saved" and the provider only', async () => {
+    const { ctx, page } = await open();
+    await page.selectOption('[data-model-key] select', 'anthropic');
+    await page.fill('[data-model-key] input[type=password]', 'q'.repeat(15));
+    await page.click('[data-model-key] button:has-text("Save")');
+    await page.waitForFunction(() => /^Model key saved/.test(document.querySelector('[data-model-key] .state').textContent));
+    expect(await state_(page)).toBe('Model key saved');
+    expect(await page.textContent('[data-model-key] dl')).toContain('Anthropic');
+    expect(await page.content()).not.toContain('qqqqqqqqqqqqqqq');
+    await page.click('[data-model-key] button:has-text("Remove")');
     await ctx.close();
   });
   // R: FR-1304
