@@ -20,7 +20,7 @@
 
 ## Lane D: the page
 
-- [ ] T-1306 (FR-1303, FR-1308, FR-1300) the field on the Connections view of the local dashboard: provider, model name, key, Save; "Model key saved (ends ...xxxx)", Replace, Remove; the Connections styles; absent from the public page: src/dashboard/public/modelkey.js, src/dashboard/server.mjs; test/model-key-page.test.mjs, red first.
+- [x] T-1306 (FR-1303, FR-1308, FR-1300) the field on the Connections view of the local dashboard: provider, model name, key, Save; "Model key saved (ends ...xxxx)", Replace, Remove; the Connections styles; absent from the public page: src/dashboard/public/modelkey.js, src/dashboard/server.mjs; test/model-key-page.test.mjs, red first.
 
 ## Lane E: no secrets, and the documents
 
