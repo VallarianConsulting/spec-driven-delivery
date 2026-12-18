@@ -68,7 +68,6 @@ export async function main(argv, { cwd = process.cwd(), out = (s) => console.log
   // 4. The record of what was written (FR-1209).
   try { writeManifest(cwd, buildManifest({ cwd, prev: readManifest(cwd), written: r.written, version: OWN_PACKAGE.version, addedDependency: dep.added, createdDirs })); } catch (e) { err(`The files are written, but ${e.message}, so the record of them was not made.\nWithout the record, \`spec uninstall\` cannot tell your files from the installer's.\nFix: remove the link, then run this command again.`); return 1; }
   out(NEXT_STEPS);
-  out(NEXT_STEPS);
   return 0;
 }
 
@@ -81,6 +80,7 @@ Next steps (the same order as docs/GUIDE.md):
   3. Connect Linear:  node scripts/spec.mjs connect linear
   4. Connect GitHub:  node scripts/spec.mjs connect github
   5. Describe one piece of work:  node scripts/spec.mjs start "<your idea>"
+  (Your own model key, OpenRouter or Anthropic: docs/GUIDE.md, section 4.)
   6. Open the dashboard and answer its questions:  node scripts/spec.mjs dashboard --as "<your name>"
   7. Push the tickets into an epic you already have:  node scripts/spec.mjs tickets --push --epic-parent <the epic's id or key>
 Optional, separate and later (this install does not run it): the trace dashboard workflow, from a copy of the tool's repository: node scripts/dashboard/install.mjs --repo <your repo>`;

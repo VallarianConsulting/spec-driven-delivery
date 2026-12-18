@@ -305,6 +305,7 @@ export async function main(argv, opts = {}) {
         for (const r of results) out(formatCheck(r));
         const bad = results.filter((r) => !r.ok).length;
         out(bad ? `${bad} problem${bad === 1 ? '' : 's'} found. Doctor changed nothing.` : 'Everything checked is in order. Doctor changed nothing.');
+        out('To use your own model key (OpenRouter or Anthropic): docs/GUIDE.md, section 4.');
         return bad ? 2 : 0;
       }
 
