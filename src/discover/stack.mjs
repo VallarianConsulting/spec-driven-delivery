@@ -9,6 +9,7 @@ import { NO_MODEL_MESSAGE } from './model.mjs';
 import { agentRefusal } from './identity.mjs';
 import { effectiveStakes, stakesBrief, screenProposal, recordCut } from './stakes.mjs';
 import { oneLine } from './plain.mjs';
+import { frontEndNeeds } from './shapes.mjs';
 
 export const DEFAULT_MAX_STACK_ROUNDS = 2;
 export const DEFAULT_STACK_CONCURRENCY = 3;
@@ -51,6 +52,10 @@ function readReply(reply, comp) {
   return { problems, answers: out };
 }
 
+// Spec 015 FR-1403: the front end a person's level fixed for a screen's component. The round may challenge a library
+// inside it but never React, or three.js for an Immersive screen.
+const decidedFrontEnd = (state, id) => (state.plan.frontEnd || []).find((f) => f.component === id && !f.keep) || null;
+const decidedFor = (st, id) => { const f = decidedFrontEnd(st, id); return f ? { decided: `the front end of this component is decided: ${f.levelLabel} (${f.stack}). Challenge a library inside it if you must, but never propose dropping React${f.level === 'immersive' ? ' or three.js through React Three Fiber' : ''}.` } : {}; };
 const openStackQuestions = (state) => state.pendingFollowUps.filter((f) => /^stack-/.test(f.id) && !(f.id in state.answers));
 
 export function planIsFinal(state) {
@@ -168,7 +173,7 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
       i += w - width;
       // Price the base the way each metered() call will (FR-710), so the merged deltas add up.
       const start = cur.usage ? { ...cur, usage: pricedUsage(cur.usage, budget) } : cur;
-      const inputFor = (st, id) => ({ idea: st.idea, stakes: effectiveStakes(st), stakesRules: stakesBrief(st), round: n, component: st.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(st, id), plan: { components: st.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: st.plan.connections } });
+      const inputFor = (st, id) => ({ ...decidedFor(st, id), idea: st.idea, stakes: effectiveStakes(st), stakesRules: stakesBrief(st), round: n, component: st.plan.components.find((c) => c.id === id), questions: STACK_QUESTIONS, onRecord: onRecord(st, id), plan: { components: st.plan.components.map((c) => ({ id: c.id, tool: c.tool })), connections: st.plan.connections } });
       const settled = await Promise.allSettled(batch.map((id) => metered(start, model, 'stack-challenge', inputFor(start, id), budget)));
       cur = { ...cur, usage: mergeUsage(start.usage, settled.filter((x) => x.status === 'fulfilled').map((x) => x.value.state)) };
       // FR-712: a reply that comes back incomplete (malformed) is asked again once, on its own, under the same caps.
@@ -207,7 +212,9 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
         // Spec 007 B3: whatever the model proposed, a lock-out risk is refused at every level, and an internal tool
         // does not get mutual TLS or signed manifests; the answer is kept as "accept" and the cut is recorded.
         const rep = a0.decision === 'change' && a0.replacement ? [a0.replacement.tool, a0.replacement.name, a0.replacement.reason].filter((x) => typeof x === 'string').join(' ') : '';
-        const screen = a0.decision === 'accept' ? { verdict: 'ok' } : screenProposal(cur, rep, a0.question, a0.growth);
+        const fe = decidedFrontEnd(cur, id);
+        const dropsFe = a0.decision === 'change' && fe && !frontEndNeeds({ id: fe.level }).test(rep);
+        const screen = a0.decision === 'accept' ? { verdict: 'ok' } : dropsFe ? { verdict: 'refused', why: `the front end is decided (${fe.levelLabel}: ${fe.stack}); a change keeps React${fe.level === 'immersive' ? ' and three.js through React Three Fiber' : ''}` } : screenProposal(cur, rep, a0.question, a0.growth);
         let a = a0;
         if (screen.verdict !== 'ok') {
           a = { q: a0.q, answer: a0.answer, decision: 'accept' };
