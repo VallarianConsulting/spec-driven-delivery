@@ -96,6 +96,19 @@ describe('remove, reset and the status text (spec 014 FR-1307)', () => {
     expect(() => removeModelKey(store)).not.toThrow();
   });
   // R: FR-1307
+  it('the reset command an unreadable record names exists: spec connect reset model deletes only the model record', async () => {
+    saveModelKey(store, { provider: 'anthropic', key: KEY });
+    store.write('github', { service: 'github', accessToken: 'z'.repeat(30), workspace: { name: 'w' } });
+    writeFileSync(join(store.dir, 'model.enc'), Buffer.concat([Buffer.from('SPC1'), Buffer.alloc(80, 7)]), { mode: 0o600 });
+    expect(modelKeyStatus(store).note).toContain('spec connect reset model');
+    const out = []; const code = await main(['--root', root, 'connect', 'reset', 'model'], { cwd: root, env, out: (s) => out.push(String(s)), err: (s) => out.push(String(s)) });
+    expect(code).toBe(0);
+    expect(out.join('\n')).toMatch(/Deleted the saved model key/);
+    expect(store.exists('model')).toBe(false);
+    expect(store.exists('github')).toBe(true);
+    expect(modelKeyStatus(store)).toEqual({ saved: false });
+  });
+  // R: FR-1307
   it('spec connect reset all deletes it with the other connections, and spec connect status does not list it', async () => {
     saveModelKey(store, { provider: 'anthropic', key: KEY });
     const out = []; const run = (a) => main(['--root', root, ...a], { cwd: root, env, out: (s) => out.push(String(s)), err: (s) => out.push(String(s)) });

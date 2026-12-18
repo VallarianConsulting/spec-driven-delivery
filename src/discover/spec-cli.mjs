@@ -289,14 +289,14 @@ export async function main(argv, opts = {}) {
         if (sub === 'reset') {
           // Spec 009 FR-960: deletes the stored connection and its key. Local only: no network, no valid spec.config.json needed.
           const what = rest[1];
-          if (!['all', 'linear', 'github'].includes(what)) { err('usage: spec connect reset <linear|github|all>'); return 2; }
+          if (!['all', 'linear', 'github', 'model'].includes(what)) { err('usage: spec connect reset <linear|github|model|all>'); return 2; }
           try { store.assertOwned(); } catch (e) { err(`spec connect reset: ${e.message}`); return 2; }
           if (what === 'all') store.removeAll(); else store.remove(what);
           store.appendLog('reset', what);
-          out(what === 'all' ? 'Deleted every stored connection and the connection key on this machine.' : `Deleted the stored ${what} connection on this machine.`);
+          out(what === 'all' ? 'Deleted every stored connection and the connection key on this machine.' : what === 'model' ? 'Deleted the saved model key on this machine.' : `Deleted the stored ${what} connection on this machine.`);
           return 0;
         }
-        err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|all>');
+        err('usage: spec connect status | linear | github | revoke <linear|github> | reset <linear|github|model|all>');
         return 2;
       }
 
