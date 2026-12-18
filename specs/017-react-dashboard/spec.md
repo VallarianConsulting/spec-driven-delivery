@@ -51,4 +51,4 @@ Every dashboard page runs as a React app with the same behaviour as today, then 
 
 - New dashboard features. Anything that changes what a page does is its own spec.
 - Renaming the product to Speckter (Eric 2026-12-18; no own domain, it lives under Vallarian): its own spec.
-- The colour scheme: black and gray (Eric 2026-12-18); the exact palette comes from the one he picks for Laureline, and the phase 1 reference uses it.
+- The colour scheme: black and gray (Eric 2026-12-18); Eric picked Graphite (pure black, neutral grays, white, no hue; mock https://claude.ai/artifact/CLCKPLHUjS2MfmgYoJgkk9), the same palette Laureline moves to; the phase 1 reference uses it.
