@@ -921,6 +921,43 @@
           "when": {
             "isNew": true
           }
+        },
+        {
+          "id": "level",
+          "ask": "How rich should this screen be?",
+          "options": [
+            {
+              "text": "Clean: a tidy app: clear layout, good components, light transitions (React + Vite, a component kit, Motion for small transitions)"
+            },
+            {
+              "text": "Graphical: the app feels alive: smooth motion, charts, diagrams, illustrated empty and loading states (React + Vite, a component kit, Motion for small transitions and for page and list motion, a chart library, illustrated empty and loading states)"
+            },
+            {
+              "text": "Immersive: 3D, particles, physics, a scene you move through (React + Vite, a component kit, Motion for small transitions and for page and list motion, a chart library, illustrated empty and loading states, three.js through React Three Fiber (drei, postprocessing), a physics engine where things collide or spring)"
+            }
+          ],
+          "levels": [
+            {
+              "id": "clean",
+              "label": "Clean",
+              "stack": "React + Vite, a component kit, Motion for small transitions"
+            },
+            {
+              "id": "graphical",
+              "label": "Graphical",
+              "stack": "React + Vite, a component kit, Motion for small transitions and for page and list motion, a chart library, illustrated empty and loading states"
+            },
+            {
+              "id": "immersive",
+              "label": "Immersive",
+              "stack": "React + Vite, a component kit, Motion for small transitions and for page and list motion, a chart library, illustrated empty and loading states, three.js through React Three Fiber (drei, postprocessing), a physics engine where things collide or spring"
+            }
+          ],
+          "recommended": "B",
+          "reason": "a richer screen costs little more with an agent building it and reads as a finished product",
+          "when": {
+            "isNew": true
+          }
         }
       ]
     },
