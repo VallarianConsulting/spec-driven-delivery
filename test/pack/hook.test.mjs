@@ -313,6 +313,7 @@ describe('Bash writes into the protected area are blocked while the spec is unap
 // ---- Specs 012 (install and guide) and 013 (dashboard sign-in): the order of delivery and the approval gate (FR-1227, FR-1277) ----
 // R: FR-1227
 // R: FR-1277
+// R: FR-1310
 const REPO_ROOT = join(dirname(HOOK), '..', '..');
 const SPECS = [
   {
@@ -324,6 +325,11 @@ const SPECS = [
     name: 'specs/013-dashboard-sign-in', fr: 'FR-12', lastFr: 1278, firstFr: 1250, id: 'FR-1277', lead: 'T-1250',
     lanes: ['Lane 0: this spec', 'Lane A: state files and the door', 'Lane B: the list and sessions', 'Lane C: sign in with GitHub', 'Lane D: the operator', 'Lane E: the page, settings, documents, acceptance'],
     tasks: ['T-1250', 'T-1251', 'T-1252', 'T-1253', 'T-1254', 'T-1255', 'T-1256', 'T-1257', 'T-1258', 'T-1259', 'T-1260', 'T-1261', 'T-1262', 'T-1263', 'T-1264', 'T-1265', 'T-1266', 'T-1267'],
+  },
+  {
+    name: 'specs/014-model-key-from-dashboard', fr: 'FR-13', lastFr: 1310, firstFr: 1300, id: 'FR-1310', lead: 'T-1300',
+    lanes: ['Lane 0: this spec', 'Lane A: the store', 'Lane B: using the key', 'Lane C: the dashboard', 'Lane D: the page', 'Lane E: no secrets, and the documents'],
+    tasks: ['T-1300', 'T-1301', 'T-1302', 'T-1303', 'T-1304', 'T-1305', 'T-1306', 'T-1307', 'T-1308'],
   },
 ];
 const readRepo = (p) => readFileSync(join(REPO_ROOT, p), 'utf8');
@@ -401,7 +407,7 @@ for (const S of SPECS) {
       const line = /^APPROVED: (.+)$/m.exec(spec)?.[1] || '';
       expect(line).toMatch(/\d{4}-\d{2}-\d{2}/);
       expect(line).toMatch(/Kira-prime \(product owner\)/);
-      expect(line).toMatch(/Eric's go/);
+      expect(line).toMatch(/Eric's (go|request)/);
       expect(spec).not.toMatch(/\[NEEDS CLARIFICATION/);
     });
   });

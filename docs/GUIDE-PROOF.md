@@ -89,6 +89,7 @@ ok   file scripts/spec.mjs: present and unchanged
 ok   file spec.config.json: present and unchanged
 ok   file spec.config.schema.json: present and unchanged
 Everything checked is in order. Doctor changed nothing.
+model key: none (a model step is skipped; save one in the dashboard, or see docs/GUIDE.md, section 4)
 To use your own model key (OpenRouter or Anthropic): docs/GUIDE.md, section 4.
 [exit 0]
 $ spec auth allow ada

@@ -4,6 +4,8 @@ Answering by evidence, the ambition pass and compare-to-best need a model. With 
 
 **Suggested default: Fable**, through the Anthropic API. Set `ANTHROPIC_API_KEY` in your environment and set `"answer_mode": "evidence"`; leave `model` out and Fable is used.
 
+**Or paste the key in the dashboard:** on your own computer, open the dashboard's Connections page, choose OpenRouter or Anthropic and save the key. It is kept encrypted on this machine, never in `spec.config.json`, and an environment key still wins. `spec doctor` says which key is used.
+
 **Any provider** with an OpenAI-compatible endpoint works through config:
 
     {

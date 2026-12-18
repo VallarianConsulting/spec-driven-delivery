@@ -25,4 +25,4 @@
 ## Lane E: no secrets, and the documents
 
 - [x] T-1307 (FR-1302, FR-1303) the no-secrets sweep of spec 013 extended to this key: a save, a replace, a use, a remove, then a search of the repo, the state folders, the logs, every response and every message: test/auth-no-secrets.test.mjs, test/model-key-nosecrets.test.mjs, red first.
-- [ ] T-1308 (FR-1309, FR-1310) the guide and the model page say the field exists, FR-924 is amended by reference and the connector has no tool for the key, and the order of delivery and the approval gate are tested: docs/GUIDE.md, README.md, specs/014-model-key-from-dashboard/spec.md (read only); test/model-key-docs.test.mjs, test/pack/hook.test.mjs, red first.
+- [x] T-1308 (FR-1309, FR-1310) the guide and the model page say the field exists, spec 009's credential rule is amended by reference and the connector has no tool for the key, and the order of delivery and the approval gate are tested: docs/GUIDE.md, README.md, specs/014-model-key-from-dashboard/spec.md (read only); test/model-key-docs.test.mjs, test/pack/hook.test.mjs, red first.
