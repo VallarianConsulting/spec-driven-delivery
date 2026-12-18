@@ -39,7 +39,7 @@ export function validateLevelReply(r) {
 // The suggestion shown for one box: the model's when it gave one, else the rule's when the rule has a view.
 export function suggestionFor(state, id) {
   const s = state.levelSuggest?.[id];
-  if (s && LEVELS.some((l) => l.id === s.level)) return s;
+  if (s && LEVELS.some((l) => l.id === s.level)) return s.by === 'rule' && s.level === 'graphical' ? null : s;
   const b = state.shapes?.boxes?.[id];
   const r = suggestLevel({ idea: state.idea, label: b?.label, why: b?.why });
   return r.level === 'graphical' ? null : r;
