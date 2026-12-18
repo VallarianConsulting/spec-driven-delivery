@@ -8,7 +8,7 @@ import { safeWrite } from './safe-write.mjs';
 import { reportDir } from './report.mjs';
 import { deriveRequirements } from './engine.mjs';
 import { squash, isSentence } from './plain.mjs';
-import { shapeTickets } from './shapes.mjs';
+import { shapeTickets, frontEnds, frontEndLine } from './shapes.mjs';
 import { connectionClient, connectionTracker, QUERIES } from '../connectors/linear.mjs';
 import { withMark, findMarked } from '../connectors/marker.mjs';
 
@@ -34,6 +34,7 @@ export function buildTickets(state, dir) {
       `Definition of working: ${state.answers?.definitionOfWorking || state.answers?.['f-done'] || '(not recorded)'}`,
       'The full brief is report/build-prompt.md. Build the child tickets in order; a ticket is done when its test is shown running, not when it compiles.'].map((x) => squash(x, state.idea)).join('\n\n'),
   };
+  const screens = frontEnds(state).map((f) => ({ ...f, component: (plan.frontEnd || []).find((x) => x.box === f.box)?.component }));
   const tickets = plan.tasks.map((t, i) => {
     const comp = comps[t.component];
     const card = cards[t.component];
@@ -46,6 +47,9 @@ export function buildTickets(state, dir) {
     const open = isSentence(t.summary) ? t.summary.trim() : `What and why: ${title0}${comp ? ` (in the ${comp.name || t.component} piece)` : ''}, so that ${why}.`;
     L.push(open, '');
     if (comp) L.push(`Box: ${comp.name || t.component}${comp.tool ? ` (${comp.tool})` : ''}`);
+    // Spec 015 FR-1404, FR-1405: a task on a screen's component says the front end its level fixed.
+    const fe = screens.find((f) => f.box === t.component || f.component === t.component);
+    if (fe) L.push(frontEndLine(fe.keep ? { keep: true } : { label: fe.levelLabel, stack: fe.stack }));
     if (card) L.push(`Does: ${card.does}`, card.inputs.length ? `In: ${card.inputs.join('; ')}` : '', card.outputs.length ? `Out: ${card.outputs.join('; ')}` : '');
     if (binds[t.component]) L.push(`Runs on (this setup): ${binds[t.component]}`);
     const reqs = (t.fr || []).map((f) => `- ${f}: ${frs[f] || '(see spec)'}`);
