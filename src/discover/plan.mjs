@@ -5,6 +5,7 @@
 import { approvalBlockers, metered, BudgetError } from './v2.mjs';
 import { deriveRequirements } from './engine.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
+import { frontEnds, frontEndNeeds } from './shapes.mjs';
 
 export class PlanRefusal extends Error {
   // `blockers`: approval blockers (unapproved spec). `problems`: shape defects.
@@ -106,6 +107,23 @@ export function normalizePlan(plan) {
   };
 }
 
+// Spec 015 FR-1403: the front end each screen's level fixes is written by the engine, like the cost total, so a model
+// that forgets it cannot change what a person picked. The screen's component is the one with the box's id (or its name).
+export function withFrontEnd(plan, state) {
+  const list = frontEnds(state);
+  let components = plan.components;
+  const frontEnd = list.map((f) => {
+    const label = f.label.toLowerCase();
+    const comp = components.find((c) => c.id === f.box) || components.find((c) => c.name.toLowerCase() === label);
+    if (comp && !f.keep) {
+      const need = frontEndNeeds({ id: f.level });
+      if (!need.test(`${comp.tool}`)) components = components.map((c) => (c === comp ? { ...c, tool: `${c.tool}; front end: ${f.stack}` } : c));
+    }
+    return { ...f, component: comp ? comp.id : null };
+  });
+  return { ...plan, components, frontEnd };
+}
+
 export async function draftPlan(state, model, { budget } = {}) {
   if (!state.approved) {
     const blockers = approvalBlockers(state);
@@ -119,7 +137,8 @@ export async function draftPlan(state, model, { budget } = {}) {
   }
   let m;
   try {
-    m = await metered(state, model, 'plan', { idea: state.idea, answers: state.answers, requirements: deriveRequirements(state) }, budget);
+    const screens = frontEnds(state).filter((f) => !f.keep).map((f) => ({ box: f.box, label: f.label, level: f.levelLabel, stack: f.stack }));
+    m = await metered(state, model, 'plan', { idea: state.idea, answers: state.answers, requirements: deriveRequirements(state), ...(screens.length ? { screens } : {}) }, budget);
   } catch (e) {
     if (!(e instanceof BudgetError)) throw e;
     const blocker = { kind: 'budget', message: e.message };
@@ -133,7 +152,7 @@ export async function draftPlan(state, model, { budget } = {}) {
   if (problems.length) {
     throw new PlanRefusal(`the model's plan is malformed (${problems.length} defect(s)); nothing was stored`, { problems, state: { ...m.state, log: [...state.log, { ev: 'plan-refused', why: 'malformed', count: problems.length }] } });
   }
-  return { state: { ...m.state, plan: normalizePlan(m.result), stack: null, log: [...state.log, { ev: 'plan-drafted', components: m.result.components.length }] } };
+  return { state: { ...m.state, plan: withFrontEnd(normalizePlan(m.result), state), stack: null, log: [...state.log, { ev: 'plan-drafted', components: m.result.components.length }] } };
 }
 
 // ---- rendering ------------------------------------------------------------
@@ -156,6 +175,10 @@ export function renderPlanMd(state) {
   const L = [`# Plan: ${md(state.idea)}`, '', `Status: ${plan.status === 'final' ? 'FINAL' : 'DRAFT'} (the stack must be challenged to quiescence before a plan is final)`, '', '## Components'];
   for (const c of plan.components) {
     L.push('', `### ${md(c.name)} (${c.id})`, `- Tool or service: ${md(c.tool)}`, `- Why: ${md(c.reason)}`, `- Alternatives considered: ${c.alternatives.map(md).join(', ')}`, `- Monthly cost: ${usd(c.monthlyCostUsd)} (${md(c.costBasis)})`);
+  }
+  if (plan.frontEnd && plan.frontEnd.length) {
+    L.push('', '## Front end');
+    for (const f of plan.frontEnd) L.push(f.keep ? `- ${md(f.label)}: keep the existing look` : `- ${md(f.label)}: ${md(f.levelLabel)} (${md(f.stack)})${f.component ? ` \\[${f.component}\\]` : ''}`);
   }
   L.push('', '## Monthly running cost', '', '| Component | Monthly (USD) | Basis |', '|---|---|---|');
   for (const c of plan.components) L.push(`| ${md(c.name)} | ${usd(c.monthlyCostUsd)} | ${md(c.costBasis)} |`);

@@ -250,3 +250,31 @@ export function shapeTickets(state) {
   }
   return out;
 }
+
+// Spec 015 FR-1403..1405: the front end of one screen box. null for a box that is not a screen or whose level is still open,
+// { keep: true } for a screen that already exists, otherwise { id, label, stack } from the answered level (a custom React answer is its own stack).
+export function frontEndOf(state, id) {
+  if (boxKind(state, id) !== 'screen') return null;
+  if (!state.shapes.boxes[id]?.new) return { keep: true };
+  const qid = qid_(id);
+  if (!(qid in state.answers)) return null;
+  const keys = state.meta?.[qid]?.keys || [];
+  const l = keys.length === 1 ? LEVELS['ABC'.indexOf(keys[0])] : null;
+  if (l) return { id: l.id, label: l.label, stack: l.stack };
+  return { id: 'custom', label: 'Custom', stack: trim(state.answers[qid], 200) };
+}
+const qid_ = (id) => qid(id, 'screen', 'level');
+export const frontEndLine = (fe) => (fe.keep ? 'Front end: keep the existing look' : `Front end: ${fe.label} (${fe.stack})`);
+// What a replacement for a screen's component must still name: React, and React Three Fiber for an Immersive screen.
+export const frontEndNeeds = (fe) => (fe?.id === 'immersive' ? /react[- ]three[- ]fiber|\br3f\b/i : REACT_STACK);
+
+// Every screen of the spec with its front end, for the plan: [{ box, label, keep } | { box, label, level, levelLabel, stack }].
+export function frontEnds(state) {
+  const out = [];
+  for (const [id, b] of Object.entries(state.shapes?.boxes || {})) {
+    const fe = frontEndOf(state, id);
+    if (!fe) continue;
+    out.push(fe.keep ? { box: id, label: b.label, keep: true } : { box: id, label: b.label, level: fe.id, levelLabel: fe.label, stack: fe.stack });
+  }
+  return out;
+}
