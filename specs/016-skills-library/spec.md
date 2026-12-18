@@ -13,8 +13,8 @@ paths:
 ---
 # Spec: A skills library the spec names and the builder loads
 
-Status: DRAFT
-APPROVED: (waiting for Eric)
+Status: APPROVED
+APPROVED: Kira-prime (product owner) 2026-12-18, on Eric's delegation ("Answer your own questions this morning. Up to you.", 12:04Z) after he read the three calls (three levels with Graphical recommended, skills taken from upstream first, a Graphical not 3D dashboard) and named the product Speckter with the Graphite palette (10:42Z, 10:49Z).
 Stakes: internal (it ships third-party instructions into every team's repo and into their build agents)
 Ticket: child of the 1.0 epic (VAL-1456); follows spec 015 (front-end level)
 

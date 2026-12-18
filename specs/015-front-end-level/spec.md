@@ -10,8 +10,8 @@ paths:
 ---
 # Spec: How fancy should the screens be?
 
-Status: DRAFT
-APPROVED: (waiting for Eric)
+Status: APPROVED
+APPROVED: Kira-prime (product owner) 2026-12-18, on Eric's delegation ("Answer your own questions this morning. Up to you.", 12:04Z) after he read the three calls (three levels with Graphical recommended, skills taken from upstream first, a Graphical not 3D dashboard) and named the product Speckter with the Graphite palette (10:42Z, 10:49Z).
 Stakes: internal (it changes what every new screen the tool specs is built with)
 Ticket: child of the 1.0 epic (VAL-1456)
 
