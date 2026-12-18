@@ -243,9 +243,10 @@ export function shapeTickets(state) {
     if (keys.length && keys.every((k) => item.options['ABC'.indexOf(k)]?.noWork)) continue;
     const b = state.shapes.boxes[q.box];
     const work = item.work.replace('{box}', b.label);
+    const fe = frontEndOf(state, q.box);
     out.push({
       id: `S-${q.box}-${item.id}`, title: trim(`Build ${work}`, 120), component: q.box, box: q.box, dependsOn: [],
-      body: [`${b.label} needs ${work}: this ticket builds it.`, '', `Box: ${b.label} (${humanKind(q.boxKind)})`, `Question: ${item.ask}`, `Answer: ${trim(state.answers[q.id], 300)}`, '', `Done when (prove it, red first): a test shows ${work} behaving as the answer says, and a second check shows what happens when it is missing.`].join('\n'),
+      body: [`${b.label} needs ${work}: this ticket builds it.`, '', `Box: ${b.label} (${humanKind(q.boxKind)})`, ...(fe ? [frontEndLine(fe)] : []), `Question: ${item.ask}`, `Answer: ${trim(state.answers[q.id], 300)}`, '', `Done when (prove it, red first): a test shows ${work} behaving as the answer says, and a second check shows what happens when it is missing.`].join('\n'),
     });
   }
   return out;
