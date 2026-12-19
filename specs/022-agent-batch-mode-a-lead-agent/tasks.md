@@ -1,10 +1,10 @@
-# Tasks: spec 020 agent batch mode
+# Tasks: spec 022 agent batch mode
 
 Dogfood: the spec was written through Speckter itself, in lead mode, in a scratch clone (answer_mode lead).
 
 ## Lane A: the spec
 
-- [x] T-2000 (FR-2000) spec 020, interviewed in lead mode: specs/020-agent-batch-mode-a-lead-agent/spec.md and question-log.md.
+- [x] T-2000 (FR-2000) spec 022, interviewed in lead mode: specs/022-agent-batch-mode-a-lead-agent/spec.md and question-log.md.
 
 ## Lane B: batch answers
 
