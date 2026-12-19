@@ -465,6 +465,7 @@ export async function main(argv, opts = {}) {
         await rerun(dir); // spec 007 B3: a changed stakes level re-runs the review rounds
         recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
+        if (after.orphans?.[qid] && !before.orphans?.[qid]) out(`Note: ${after.orphans[qid].note}.`); // T-2040
         const reopened = after.reopened.slice(before.reopened.length);
         if (reopened.length) out(`Reopened by this answer (answer them again): ${reopened.map((r) => r.qid).join(', ')}`);
         const spawned = after.pendingFollowUps.filter((f) => !before.pendingFollowUps.some((b) => b.id === f.id));
@@ -480,6 +481,7 @@ export async function main(argv, opts = {}) {
         out(`idea: ${state.idea}`);
         out(`answer_mode: ${state.answerMode}   status: ${state.closed ? `CLOSED by ${state.closed.by === 'agent' ? 'the agent' : state.closed.name} on ${String(state.closed.at).slice(0, 10)}${state.archived ? ' (archived)' : ''}` : state.approved ? `APPROVED by ${state.approvedBy}` : 'DRAFT'}`);
         out(`required questions answered: ${done}/${qs.length}`);
+        for (const [oq, o] of Object.entries(state.orphans || {})) out(`orphan answer ${oq}: ${o.note}`); // T-2040
         out(`size: floor ${f.tier} (${f.reasons.join('; ') || 'nothing raises it'}); chosen ${effectiveTier(state)}`);
         const blockers = approvalBlockers(state);
         out(stackStatus(state));

@@ -25,7 +25,7 @@ import { assertOpen, isClosed, LockedError } from './lock.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { STAKES_QUESTION, STAKES_LABEL, stakesFromAnswer, setStakes, stakesOf } from './stakes.mjs';
 import { cutBlockers, cutsSection, verbatimRun } from './plain.mjs';
-import { shapeQuestions, shapeBlockers, RUNS_IT } from './shapes.mjs';
+import { shapeQuestions, shapeBlockers, RUNS_IT, rememberQuestions } from './shapes.mjs';
 import { answersForPrompt } from './prompt-context.mjs';
 
 // ---------------------------------------------------------------------------
@@ -473,8 +473,16 @@ export function isCitation(e, opts = {}) {
 
 export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null, extend = false, remote = null } = {}) {
   assertOpen(state, 'take an answer');
-  const q = findQuestion(state, qid);
-  if (!q) throw new Error(`unknown question: ${qid}`);
+  // T-2040: a question that was shown keeps its id. When its box (or requirement) has since left the graph, the answer is
+  // still taken and kept as an orphan answer; only an id that was never shown is refused.
+  let q = findQuestion(state, qid);
+  let orphan = null;
+  if (!q) {
+    const was = state.qreg?.[qid];
+    if (!was) throw new Error(`unknown question: ${qid}`);
+    q = { id: qid, group: was.group || 'shape', required: false, owner: was.owner || 'human', prompt: was.prompt, options: was.options || [], recommended: was.recommended, reason: was.reason, box: null };
+    orphan = { box: was.box || null, label: was.label || null, prompt: was.prompt };
+  }
   if (by === 'agent') {
     // FR-731: in lead mode the lead agent answers every question, person-owned ones included, with a reason.
     const judged = state.answerMode === 'agent' || state.answerMode === 'lead';
@@ -518,6 +526,15 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
     meta: { ...next.meta, [qid]: { by, evidence, ...(remote && remote.size ? { commits: Object.fromEntries([...remote].filter(([k]) => (evidence || []).some((e) => String(e).includes(k)))) } : {}), kind: parsed.kind, keys: parsed.keys, ...(by === 'agent' && (state.answerMode === 'agent' || state.answerMode === 'lead') && rationale && String(rationale).trim() ? { rationale: String(rationale) } : {}), ...(overruled ? { overruled: true } : {}) } },
     log: [...next.log, { ev: 'answer', qid, by }],
   };
+  if (orphan) {
+    const what = orphan.label ? `the box "${orphan.label}" is no longer in the graph` : 'the part this question was about is no longer in the graph';
+    next = {
+      ...next,
+      orphans: { ...(next.orphans || {}), [qid]: { ...orphan, answer: parsed.text, by, note: `${what}: the answer is kept as an orphan answer` } },
+      log: [...next.log, { ev: 'orphan-answer', qid, by, ...(orphan.label ? { box: orphan.label } : {}) }],
+    };
+  }
+  next = rememberQuestions(next, probeQuestions(next)); // the probes shown so far stay answerable if their requirement goes
   // B4: an answer that opens new ground spawns a follow-up question.
   for (const k of parsed.keys) {
     const o = q.options.find((x) => x.key === k);
