@@ -48,3 +48,5 @@ Every spec the tool writes requires, by default, the code an agent needs to chec
 ## Not in this spec
 
 - The visual layout check (overlap, clutter, frame stutter): it is built per product (Laureline's walker) and may become its own spec once proven.
+
+- **FR-9901**: Throwaway proof requirement with no test, to show the ratchet fails a NEW untested requirement.
