@@ -1,6 +1,6 @@
 # Speckter dashboard: look reference (spec 017, phase 1)
 
-Status: DRAFT for Eric's approval. No React is written until this is approved (FR-1603). The builder reproduces these pages and makes no design choices.
+Status: DRAFT for Eric's approval. No React is written until this is approved (spec 017, process P1). The builder reproduces these pages and makes no design choices.
 
 Open any `<page>.html` here in a browser (they need only `tokens.css` and the Inter / JetBrains Mono web fonts, with system fallbacks). Screenshots are in `shots/<page>-1440.png` (desktop) and `shots/<page>-390.png` (phone).
 
