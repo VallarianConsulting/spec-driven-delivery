@@ -49,6 +49,10 @@ export const ROLE_NAMES = ['interviewer', 'writer', 'reviewer'];
 export const DEFINITION = obj('The settings file of the spec tool.', {}, {
   $schema: str('Points an editor at spec.config.schema.json so it can check and complete this file.', './spec.config.schema.json'),
   answer_mode: str('Who answers the questions of a spec: a person, an agent, an agent that must cite evidence, or a lead agent.', 'human', { enum: ['human', 'agent', 'evidence', 'lead'], default: 'human' }),
+  approvers: arr('The agents that may approve a spec, and the human each one acts for. Only in answer_mode lead, and only through `spec approve --as <agent>` or the MCP approve tool. An agent not on the list is refused; with no list, agents cannot approve. The approval line names both the agent and the human.', [{ agent: 'build-agent', for: 'Ada Lovelace' }], obj('One agent and the human it approves for.', { agent: 'build-agent', for: 'Ada Lovelace' }, {
+    agent: str('The name of the agent that may approve.', 'build-agent', { pattern: '^\\S.*$' }),
+    for: str('The name of the human the agent approves for.', 'Ada Lovelace', { pattern: '^\\S.*$' }),
+  }), { default: [] }),
   human_name: str('The name recorded when a person answers without saying who they are.', 'Ada Lovelace'),
   max_model_calls: int('The most model calls one spec may make, counted across every role. Left out, it is 150 for a model on your own hosts and 200 for a paid API; `spec config check` shows which one applies.', 200, { min: 1, default: 200 }),
   max_cost_usd: num('The most a spec may spend on model calls, in US dollars, counted across every role.', 2, { min: 0, default: 2 }),

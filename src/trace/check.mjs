@@ -37,6 +37,13 @@ const TASK_RE = /\bT-\d+\b/;
 // discovery engine's own DRAFT line reads "handoff refused until a human writes
 // the APPROVED marker", and a loose /\bAPPROVED\b/ grep goes false-green on it.
 const APPROVED_RE = /^\s*(?:Status:\s*)?APPROVED\b/m;
+// Spec 022 FR-2110: an agent approval is a line value too, and the report must not show it as a human one.
+const AGENT_APPROVAL_RE = /^APPROVED: (.+?) for (.+) \(agent approval, lead mode\) \d{4}-\d{2}-\d{2}\s*$/m;
+const approvalLabel = (text) => {
+  if (!APPROVED_RE.test(text)) return 'UNAPPROVED';
+  const m = AGENT_APPROVAL_RE.exec(text);
+  return m ? `APPROVED by agent: ${m[1]} for ${m[2]} (lead mode)` : 'APPROVED';
+};
 const CLARIFICATION_RE = /\[NEEDS CLARIFICATION/;
 const OPEN_DECISION_RE = /status:?\s*(open|pending|blocked|unresolved)\b/i;
 // A spec may DESCRIBE the marker (`` `[NEEDS CLARIFICATION: ...]` `` in a
@@ -284,7 +291,7 @@ function buildReport(specs, commits, tagSet) {
   for (const s of specs) {
     const tasks = parseTasks(s.tasksText);
     const requirements = extractRequirements(s.specText);
-    lines.push(`${s.name} [${APPROVED_RE.test(s.specText) ? 'APPROVED' : 'UNAPPROVED'}]`);
+    lines.push(`${s.name} [${approvalLabel(s.specText)}]`);
     for (const r of requirements) {
       const tasksFor = tasks.filter((t) => t.requirements.includes(r)).map((t) => t.id);
       const commitsFor = commits.filter((c) => c.taskTrailer && tasksFor.includes(c.taskTrailer)).map((c) => c.sha);

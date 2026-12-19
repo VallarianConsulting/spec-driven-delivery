@@ -19,6 +19,28 @@
       ],
       "default": "human"
     },
+    "approvers": {
+      "type": "array",
+      "description": "The agents that may approve a spec, and the human each one acts for. Only in answer_mode lead, and only through `spec approve --as <agent>` or the MCP approve tool. An agent not on the list is refused; with no list, agents cannot approve. The approval line names both the agent and the human.",
+      "default": [],
+      "items": {
+        "type": "object",
+        "description": "One agent and the human it approves for.",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "The name of the agent that may approve.",
+            "pattern": "^\\S.*$"
+          },
+          "for": {
+            "type": "string",
+            "description": "The name of the human the agent approves for.",
+            "pattern": "^\\S.*$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "human_name": {
       "type": "string",
       "description": "The name recorded when a person answers without saying who they are."
