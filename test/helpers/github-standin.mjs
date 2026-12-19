@@ -2,7 +2,7 @@
 // (the user, their installations and repos, a repo, a commit, file contents, pull requests and their commits). It records the
 // METHOD of every API call, so a test can prove the client sent nothing but GET.
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 
 const rnd = (p) => `${p}_${randomBytes(12).toString('hex')}`;
 
@@ -18,6 +18,8 @@ export async function startGitHub(opts = {}) {
       'acme/other': { private: false, default_branch: 'main', refs: { main: 'e'.repeat(40) }, commits: { ['e'.repeat(40)]: {} }, pulls: [] },
     },
     interval: opts.interval ?? 5, // the polling interval the stand-in tells the sign-in, in seconds
+    // the WEB flow (spec 013 FR-1279): who the person at github.com is, whether they refuse, the secret the App has, and what was asked
+    web: { user: 'octo', deny: false, secret: null, authorizeCalls: [], codes: new Map(), exchanges: [] },
     devices: new Map(), tokens: new Map(), refreshes: new Map(),
     accessHours: opts.accessHours ?? 8,
     requests: [], deviceCalls: [], tokenCalls: [],
@@ -50,9 +52,25 @@ export async function startGitHub(opts = {}) {
         S.devices.set(device_code, { user_code, approved: false, denied: false, user: 'octo', polls: 0, lastPoll: 0, interval: S.interval });
         return json(res, 200, { device_code, user_code, verification_uri: `${S.url}/login/device`, expires_in: 900, interval: S.interval });
       }
+      if (url.pathname === '/login/oauth/authorize' && req.method === 'GET') {
+        const q = Object.fromEntries(url.searchParams); S.web.authorizeCalls.push(q);
+        const back = new URL(q.redirect_uri);
+        if (S.web.deny) back.searchParams.set('error', 'access_denied'); else {
+          const code = rnd('code'); S.web.codes.set(code, { user: S.web.user, challenge: q.code_challenge, method: q.code_challenge_method, redirect_uri: q.redirect_uri, used: false });
+          back.searchParams.set('code', code);
+        }
+        back.searchParams.set('state', q.state);
+        res.writeHead(302, { location: back.toString() }); return res.end();
+      }
       if (url.pathname === '/login/oauth/access_token' && req.method === 'POST') {
         const f = await readForm(req); S.tokenCalls.push({ ...f });
         if (f.client_secret) S.sawSecret = true;
+        if (f.code) {
+          const c = S.web.codes.get(f.code); S.web.exchanges.push({ ...f });
+          if (!c || c.used || f.client_id === undefined || (S.web.secret && f.client_secret !== S.web.secret) || f.redirect_uri !== c.redirect_uri) return json(res, 200, { error: 'bad_verification_code' });
+          if (c.method !== 'S256' || createHash('sha256').update(String(f.code_verifier)).digest('base64url') !== c.challenge) return json(res, 200, { error: 'bad_verification_code' });
+          c.used = true; return json(res, 200, tokenJson(issue(c.user)));
+        }
         if (f.grant_type === 'urn:ietf:params:oauth:grant-type:device_code') {
           const d = S.devices.get(f.device_code);
           if (!d) return json(res, 200, { error: 'incorrect_device_code' });
@@ -122,7 +140,7 @@ export async function startGitHub(opts = {}) {
 
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   S.url = `http://127.0.0.1:${server.address().port}`;
-  S.endpoints = { device: `${S.url}/login/device/code`, token: `${S.url}/login/oauth/access_token`, api: S.url };
+  S.endpoints = { device: `${S.url}/login/device/code`, token: `${S.url}/login/oauth/access_token`, authorize: `${S.url}/login/oauth/authorize`, api: S.url };
   S.approve = (deviceCode) => { const d = S.devices.get(deviceCode); if (d) d.approved = true; };
   S.approveAll = () => { for (const d of S.devices.values()) d.approved = true; };
   S.revokeAll = () => { for (const t of S.tokens.values()) t.revoked = true; for (const r of S.refreshes.values()) r.revoked = true; };

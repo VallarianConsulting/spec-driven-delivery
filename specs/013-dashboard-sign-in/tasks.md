@@ -35,3 +35,7 @@
 - [x] T-1265 (FR-1255, FR-1269) the no-secrets-anywhere test: a full sign-in, answer, sign-out and link use, then a search of the repo, the state directory, the log and every response for the GitHub token, device code, session value and link: src/auth/; test/auth-no-secrets.test.mjs, red first.
 - [x] T-1266 (FR-1276) docs/SIGN-IN.md for the operator and the README's "Who is acting" and password-link text: docs/SIGN-IN.md, README.md; test/auth-docs.test.mjs (every command in the page exists), red first.
 - [x] T-1267 (FR-1278) the acceptance run from a second machine over https, recorded verbatim, with a stand-in replay of the same steps: docs/LOGIN-PROOF.md; test/auth-acceptance.test.mjs, red first.
+
+## Lane F: sign in by the web redirect (amended 2026-12-19)
+
+- [x] T-1273 (FR-1279, FR-1280, FR-1281, FR-1282, FR-1283, FR-1284, FR-1285) the web-redirect sign-in for the public origin: `/auth/github` and `/auth/github/callback` with a hashed one-use state and PKCE, the session cookie as SameSite=Lax, the secret from `SPEC_GITHUB_CLIENT_SECRET` only, the sign-in button as a plain link, the device flow kept beside it: src/auth/signin-web.mjs, src/auth/door.mjs, src/auth/signin-github.mjs (`admit` shared), src/auth/sessions.mjs, src/dashboard-ui/signin/Signin.jsx, docs/SIGN-IN.md; test/auth-signin-web.test.mjs, test/auth-signin-web-browser.test.mjs, red first.

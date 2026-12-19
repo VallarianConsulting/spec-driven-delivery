@@ -61,7 +61,7 @@ describe('signing in, in a browser (spec 013 FR-1253, FR-1255, FR-1259, FR-1263)
   it('shows the code and the address, waits, and when the code has been typed at GitHub lands on the dashboard as that person', async () => {
     const a = await boot(); await allow(a, 'ada');
     const { ctx, page } = await visit(a);
-    await page.click('#go');
+    await page.click('#go-code');
     await page.waitForSelector('#step:not([hidden])');
     expect(await page.textContent('#code')).toBe('WDJB-MJHT');
     expect(await page.getAttribute('#where', 'href')).toBe(`${a.G.url}/login/device`);
@@ -75,13 +75,13 @@ describe('signing in, in a browser (spec 013 FR-1253, FR-1255, FR-1259, FR-1263)
     expect(page.url()).not.toMatch(/[?#]/); // no session, token or code in the address
   });
   // R: FR-1259
-  it('the cookie in the browser is __Host-spec_session, Secure, HttpOnly, SameSite=Strict, Path=/, with no Domain, and script cannot read it', async () => {
+  it('the cookie in the browser is __Host-spec_session, Secure, HttpOnly, SameSite=Lax, Path=/, with no Domain, and script cannot read it', async () => {
     const a = await boot(); await allow(a, 'ada');
     const { ctx, page } = await visit(a);
-    await page.click('#go'); await page.waitForSelector('#step:not([hidden])'); a.approve('ada');
+    await page.click('#go-code'); await page.waitForSelector('#step:not([hidden])'); a.approve('ada');
     await page.waitForSelector('[data-signed-in]', { timeout: 20000 });
     const c = await sessionCookie(ctx);
-    expect(c).toMatchObject({ name: '__Host-spec_session', secure: true, httpOnly: true, sameSite: 'Strict', path: '/', domain: PROXY_HOST });
+    expect(c).toMatchObject({ name: '__Host-spec_session', secure: true, httpOnly: true, sameSite: 'Lax', path: '/', domain: PROXY_HOST });
     expect(c.value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await page.evaluate(() => document.cookie)).toBe('');
     expect((await ctx.cookies()).filter((x) => /token/i.test(x.name))).toEqual([]);
@@ -90,7 +90,7 @@ describe('signing in, in a browser (spec 013 FR-1253, FR-1255, FR-1259, FR-1263)
   it('Sign out ends the session and returns to the sign-in page; the old cookie is refused', async () => {
     const a = await boot(); await allow(a, 'ada');
     const { ctx, page } = await visit(a);
-    await page.click('#go'); await page.waitForSelector('#step:not([hidden])'); a.approve('ada');
+    await page.click('#go-code'); await page.waitForSelector('#step:not([hidden])'); a.approve('ada');
     await page.waitForSelector('[data-signed-in] button', { timeout: 20000 });
     const old = (await sessionCookie(ctx)).value;
     await page.click('[data-signed-in] button');
@@ -112,10 +112,10 @@ describe('what the page says when it does not work out (spec 013 FR-1256, FR-125
   it('says in one neutral sentence that the person is not on the list, and lets them start again', async () => {
     const a = await boot({ config: { human_name: 'Erin' } }); await allow(a, 'ada');
     const { ctx, page } = await visit(a);
-    await page.click('#go'); await page.waitForSelector('#step:not([hidden])'); a.approve('mallory');
+    await page.click('#go-code'); await page.waitForSelector('#step:not([hidden])'); a.approve('mallory');
     await page.waitForFunction(() => /not on the list/.test(document.getElementById('msg').textContent), null, { timeout: 20000 });
     expect(await page.textContent('#msg')).toBe('You are not on the list of people who may sign in here. Ask Erin to add you.');
-    expect(await page.isEnabled('#go')).toBe(true);
+    expect(await page.isEnabled('#go-code')).toBe(true);
     expect(await page.isHidden('#step')).toBe(true);
     expect(await sessionCookie(ctx)).toBeUndefined();
   });
@@ -125,12 +125,12 @@ describe('what the page says when it does not work out (spec 013 FR-1256, FR-125
     const a = await boot({ authExtra: { fetch: (...x) => (net.down ? Promise.reject(new TypeError('fetch failed')) : globalThis.fetch(...x)) } });
     await allow(a, 'ada');
     const { page } = await visit(a);
-    await page.click('#go');
+    await page.click('#go-code');
     await page.waitForFunction(() => /could not be reached/.test(document.getElementById('msg').textContent));
     expect(await page.textContent('#msg')).not.toMatch(/not allowed|not on the list/i);
-    expect(await page.isEnabled('#go')).toBe(true);
+    expect(await page.isEnabled('#go-code')).toBe(true);
     net.down = false;
-    await page.click('#go');
+    await page.click('#go-code');
     await page.waitForSelector('#step:not([hidden])');
     expect(await page.textContent('#code')).toBe('WDJB-MJHT');
   });
@@ -139,9 +139,9 @@ describe('what the page says when it does not work out (spec 013 FR-1256, FR-125
     const a = await boot(); await allow(a, 'ada');
     for (let i = 0; i < 5; i++) await a.start();
     const { page } = await visit(a);
-    await page.click('#go');
+    await page.click('#go-code');
     await page.waitForFunction(() => /Wait \d+ seconds? and try again/.test(document.getElementById('msg').textContent));
-    expect(await page.isEnabled('#go')).toBe(true);
+    expect(await page.isEnabled('#go-code')).toBe(true);
   });
 });
 

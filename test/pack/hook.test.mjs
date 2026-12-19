@@ -322,9 +322,9 @@ const SPECS = [
     tasks: ['T-1200', 'T-1201', 'T-1202', 'T-1203', 'T-1210', 'T-1211', 'T-1212', 'T-1213', 'T-1214', 'T-1220', 'T-1221', 'T-1222', 'T-1230', 'T-1231', 'T-1232', 'T-1233', 'T-1240'],
   },
   {
-    name: 'specs/013-dashboard-sign-in', fr: 'FR-12', lastFr: 1278, firstFr: 1250, id: 'FR-1277', lead: 'T-1250',
-    lanes: ['Lane 0: this spec', 'Lane A: state files and the door', 'Lane B: the list and sessions', 'Lane C: sign in with GitHub', 'Lane D: the operator', 'Lane E: the page, settings, documents, acceptance'],
-    tasks: ['T-1250', 'T-1251', 'T-1252', 'T-1253', 'T-1254', 'T-1255', 'T-1256', 'T-1257', 'T-1258', 'T-1259', 'T-1260', 'T-1261', 'T-1262', 'T-1263', 'T-1264', 'T-1265', 'T-1266', 'T-1267'],
+    name: 'specs/013-dashboard-sign-in', fr: 'FR-12', lastFr: 1285, firstFr: 1250, id: 'FR-1277', lead: 'T-1250',
+    lanes: ['Lane 0: this spec', 'Lane A: state files and the door', 'Lane B: the list and sessions', 'Lane C: sign in with GitHub', 'Lane D: the operator', 'Lane E: the page, settings, documents, acceptance', 'Lane F: sign in by the web redirect (amended 2026-12-19)'],
+    tasks: ['T-1250', 'T-1251', 'T-1252', 'T-1253', 'T-1254', 'T-1255', 'T-1256', 'T-1257', 'T-1258', 'T-1259', 'T-1260', 'T-1261', 'T-1262', 'T-1263', 'T-1264', 'T-1265', 'T-1266', 'T-1267', 'T-1273'],
   },
   {
     name: 'specs/014-model-key-from-dashboard', fr: 'FR-13', lastFr: 1310, firstFr: 1300, id: 'FR-1310', lead: 'T-1300',

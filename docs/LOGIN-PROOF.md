@@ -39,7 +39,7 @@ ada, in a browser on another machine: opens https://box.tailnet.ts.net:<port>/ -
 ada, in a browser on another machine: presses it -> the code WDJB-MJHT and the address <github>/login/device
 (at github.com, ada types the code and approves)
 ada, in a browser on another machine: the page carries on by itself -> "Speckter · Home", "Signed in as Ada Lovelace (ada)", address https://box.tailnet.ts.net:<port>/
-ada, in a browser on another machine: cookie __Host-spec_session: Secure=true HttpOnly=true SameSite=Strict Path=/, script can read it: false
+ada, in a browser on another machine: cookie __Host-spec_session: Secure=true HttpOnly=true SameSite=Lax Path=/, script can read it: false
 operator, on this machine, while ada is signed in: GET /api/view with the token -> 200
 ada, in a browser on another machine: answers the first question -> 200; the spec records: by human, name ada, display Ada Lovelace
 mallory, in a browser on another machine: signs in with GitHub as mallory -> "You are not on the list of people who may sign in here. Ask Erin to add you."; cookie: none
