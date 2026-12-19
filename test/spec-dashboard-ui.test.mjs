@@ -129,12 +129,13 @@ describe('token hygiene', () => {
 });
 
 describe('layout', () => {
-  const box = (testid) => page.$eval(`[data-testid="${testid}"]`, (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width, h: r.height }; });
+  // all three read in one go, so nothing can move between the reads
+  const boxes = () => page.evaluate(() => ['card-answer', 'card-spec', 'card-graph'].map((t) => { const r = document.querySelector(`[data-testid="${t}"]`).getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width, h: r.height }; }));
 
   // R: FR-673
   it('is the reference grid at 1600px: the top bar, then the answer (5 of 12) beside the written spec (7 of 12), and the shape graph full width below', async () => {
     await page.setViewportSize({ width: 1600, height: 1100 });
-    const q = await box('card-answer'); const sp = await box('card-spec'); const g = await box('card-graph');
+    const [q, sp, g] = await boxes();
     expect(Math.abs(q.y - sp.y)).toBeLessThan(2);
     expect(q.x).toBeLessThan(sp.x);
     expect(sp.w).toBeGreaterThan(q.w); // the reference: c5 beside c7
@@ -153,7 +154,7 @@ describe('layout', () => {
     expect(await page.$('#mroot')).toBeNull();
     expect(await page.$eval('nav.tabbar', (n) => { const r = n.getBoundingClientRect(); return { pos: getComputedStyle(n).position, bottom: r.bottom, h: r.height }; })).toMatchObject({ pos: 'fixed', bottom: 900 });
     expect(await page.$eval('nav.nav', (n) => getComputedStyle(n).display)).toBe('none');
-    const q = await box('card-answer'); const sp = await box('card-spec'); const g = await box('card-graph');
+    const [q, sp, g] = await boxes();
     expect(Math.abs(q.x - sp.x)).toBeLessThan(2);
     expect(Math.abs(q.x - g.x)).toBeLessThan(2);
     expect(sp.y).toBeGreaterThanOrEqual(q.y + q.h - 1);
