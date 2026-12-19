@@ -144,6 +144,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
     done: item.kind === 'done',
     blockers: item.kind === 'done' ? approvalBlockers(state) : [],
     answerLog,
+    orphans: Object.entries(state.orphans || {}).map(([qid, o]) => ({ qid, box: o.label || null, answer: String(o.answer).slice(0, 200), note: o.note })), // T-2040: answers whose box left the graph, kept and shown
     reviews: {
       suggested: (state.reviews?.suggested || []).map((x) => ({ kind: x.kind, label: REVIEW_KINDS[x.kind]?.label || x.kind, reason: x.reason })),
       run: (state.reviews?.run || []).map((x) => ({ kind: x.kind, label: REVIEW_KINDS[x.kind]?.label || x.kind, questions: x.questions.length })),
