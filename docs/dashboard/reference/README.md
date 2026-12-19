@@ -57,6 +57,29 @@ Computed from the verbatim token hex against each surface the text sits on. Text
 
 Worst ratio for any text in use: 5.37:1 (`--dim2` on #EDEDED, light look). Dark worst: 6.07:1. Failure found and fixed: `--dim` on #EDEDED (4.36). Borders and diagram lines (`--rule*`) are non-text and are not held to 4.5.
 
+### Home page: every text element (computed in the browser, dark look)
+
+Foreground (token) on its real background, including SVG text. Worst ratio: **6.20:1**. Light look worst: 5.37:1 (`--dim2` on #EDEDED); its inverse tooltip and avatar text is #EDEDED on #222222 = 13.59:1.
+
+| Kind | Colour on background | Ratio | Count | Example |
+|---|---|---|---|---|
+| html | #929292 on #0E0E0E | 6.20 | 21 | "Spec progress" |
+| html | #929292 on #000000 | 6.75 | 7 | "Spec" |
+| svg | #CCCCCC on #0E0E0E | 12.02 | 2 | "SPECKTER" |
+| svg | #FFC9C5 on #0E0E0E | 13.25 | 2 | "19" |
+| html | #FFC9C5 on #0E0E0E | 13.25 | 1 | "Model key" |
+| html | #D6D6D6 on #0E0E0E | 13.28 | 8 | "Now" |
+| svg | #D6D6D6 on #0E0E0E | 13.28 | 26 | "14" |
+| html | #A7F3D0 on #0E0E0E | 15.05 | 4 | "Done" |
+| html | #E6E6E6 on #0E0E0E | 15.47 | 1 | "EN" |
+| svg | #E6E6E6 on #0E0E0E | 15.47 | 5 | "ui" |
+| svg | #000000 on #E6E6E6 | 16.83 | 21 | "pred +213%" |
+| html | #E6E6E6 on #000000 | 16.83 | 5 | "Home" |
+| html | #FFFFFF on #121212 | 18.76 | 1 | "Home" |
+| html | #FFFFFF on #0E0E0E | 19.30 | 27 | "Spec progress" |
+| svg | #FFFFFF on #0E0E0E | 19.30 | 1 | "6/9" |
+| html | #FFFFFF on #000000 | 21.00 | 4 | "Speckter" |
+
 ## Type
 
 Inter (400, 500, 600, 700) for text, JetBrains Mono (400, 500, 700) for ids, codes, keys and labels.
@@ -145,7 +168,7 @@ Same components, reflowed. Top bar keeps the brand and Sign out; the page nav mo
 
 ## Tile home
 
-Tiles (each is a card, 4 columns wide on desktop): Spec progress (ring), Open questions (list), Mini graph, Tickets, Tests (bars, failing in red), Cost (sparkline), Activity, Connections. Edit layout turns on drag handles and a remove cross on every tile; Add tile opens the picker (Closed specs, Model key, Library, Approvals); a removed tile returns to the picker. Changes save as made; Reset layout restores the default set (spec 019 FR-1802 decides which; this mock shows all eight). Data: Cost reads `GET /api/view` (`usage.usd` against `maxUsd`, calls against `maxCalls`), as today's spend meter does. Tests and Activity have NO data source today (`/api/events` only signals a change and keeps no history); spec 019 carries both as open questions for Eric.
+Tiles (each is a card, 4 columns wide on desktop; rows are as tall as their tallest tile's content, 380px at most at 1440, with tiles in a row kept within about 45px of each other; Activity is 8 wide): Spec progress (ring), Open questions (list), Mini graph, Tickets, Tests (bars, failing in red), Cost (sparkline), Activity, Connections. Edit layout turns on drag handles and a remove cross on every tile; Add tile opens the picker (Closed specs, Model key, Library, Approvals); a removed tile returns to the picker. Changes save as made; Reset layout restores the default set (spec 019 FR-1802 decides which; this mock shows all eight). Data: Cost reads `GET /api/view` (`usage.usd` against `maxUsd`, calls against `maxCalls`), as today's spend meter does. Tests and Activity have NO data source today (`/api/events` only signals a change and keeps no history); spec 019 carries both as open questions for Eric.
 
 ## Security properties shown
 
