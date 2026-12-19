@@ -87,7 +87,8 @@ describe('the home page and its route (FR-1800)', () => {
 });
 
 describe('the public listener serves nothing new (FR-1803, FR-1807)', () => {
-  // R: FR-1803, FR-1807
+  // R: FR-1803
+  // R: FR-1807
   it('with no session the home, its script and every route it reads give nothing: no home page, no script, 401 on the data', async () => {
     const a = await startAuth();
     try {
@@ -133,7 +134,9 @@ describe('the public listener serves nothing new (FR-1803, FR-1807)', () => {
 });
 
 describe('add, remove, resize and reorder, saved and restored (FR-1801, FR-1802)', () => {
-  // R: FR-1801, FR-1802, FR-1807
+  // R: FR-1801
+  // R: FR-1802
+  // R: FR-1807
   it('adds a tile from the picker, removes one, resizes one; the layout is saved as made and is there after a reload and in another browser', async () => {
     const { page } = await visit();
     await home(page);
@@ -240,7 +243,8 @@ describe('each tile has its states, and one tile failing never blanks the home (
     ['view', '**/api/view*', ['questions', 'graph', 'tickets', 'cost'], 500],
   ];
   for (const [name, glob, down, status] of SOURCES) {
-    // R: FR-1804, FR-1807
+    // R: FR-1804
+    // R: FR-1807
     it(`with the ${name} source off, ${down.join(' and ')} show${down.length === 1 ? 's' : ''} the error state and every other tile still works`, async () => {
       await put(wire(ALL));
       const { page } = await visit();
@@ -329,7 +333,8 @@ describe('live tiles refresh on /api/events and animate with Motion (FR-1805)', 
 });
 
 describe('under reduce motion nothing animates (FR-1805)', () => {
-  // R: FR-1805, FR-1807
+  // R: FR-1805
+  // R: FR-1807
   it('no CSS animation runs, no packet is drawn or shown, the ring and the line are already complete, and the tiles are there at once', async () => {
     await put(wire(['spec-progress', 'mini-graph', 'cost', 'connections']));
     const { page } = await visit({ reduce: true });
@@ -353,7 +358,8 @@ describe('at 390 wide: 44 px controls, no sideways scroll, move up and down (FR-
     const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && r.height < 43.5;
   }).map((e) => `${e.tagName} ${e.dataset.testid || e.textContent.trim().slice(0, 20)} ${Math.round(e.getBoundingClientRect().height)}`));
-  // R: FR-1801, FR-1807
+  // R: FR-1801
+  // R: FR-1807
   it('has no control under 44 px and no sideways scroll, in view mode, edit mode and with the picker open', async () => {
     await put(wire(ALL));
     const { page } = await visit({ width: 390, height: 844, touch: true });
