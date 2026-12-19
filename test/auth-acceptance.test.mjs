@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ const DOC = readFileSync(join(HERE, '..', 'docs', 'LOGIN-PROOF.md'), 'utf8');
 // answer a question and see it recorded under that person, be refused as a person not on the list, sign out, be signed in by a link while
 // GitHub is unreachable, and lose access when the operator removes the person; the operator gets in locally throughout.
 let browser;
-beforeAll(async () => { browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
+beforeAll(async () => { browser = await launchBrowser({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
 afterAll(async () => { await browser?.close(); });
 
 describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {

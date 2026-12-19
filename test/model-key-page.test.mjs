@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ const KEY = ['mk', 'page', 'key', 'eight', 'c33e'].join('-');
 const KEY2 = ['mk', 'page', 'key', 'nine', 'd44f'].join('-');
 let browser; let d; let repo; let state;
 beforeAll(async () => {
-  browser = await chromium.launch();
+  browser = await launchBrowser();
   repo = makeRepo(); state = realpathSync(mkdtempSync(join(tmpdir(), 'mkp-state-')));
   d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: { XDG_STATE_HOME: state }, model: null });
 }, 60000);

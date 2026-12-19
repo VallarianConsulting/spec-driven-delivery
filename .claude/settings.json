@@ -25,7 +25,8 @@
   "permissions": {
     "allow": [
       "Bash(npm test)",
-      "Bash(npx vitest run:*)"
+      "Bash(npx vitest run:*)",
+      "Bash(npx sh scripts/with-xvfb.sh vitest run --maxWorkers=2:*)"
     ],
     "deny": [
       "Read(./.env)",

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { stagesOf } from '../src/dashboard/view.mjs';
 import { startSpec } from '../src/discover/v2.mjs';
@@ -25,7 +25,7 @@ beforeAll(async () => {
   saveState(repo.dir, st);
   writeFileSync(`${repo.dir}/arch.json`, JSON.stringify({ components: COMPONENTS, edges: EDGES }));
   d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null });
-  browser = await chromium.launch();
+  browser = await launchBrowser();
   page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
   await page.goto(d.url);
   await page.waitForSelector('[data-testid="card-graph"]');

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { FakeModel } from '../src/discover/model.mjs';
 import { saveState, loadState } from '../src/discover/store.mjs';
@@ -26,7 +26,7 @@ beforeAll(async () => {
   // seed an arch so the first view has a diagram
   const { writeFileSync } = await import('node:fs');
   writeFileSync(`${repo.dir}/arch.json`, JSON.stringify(ARCH1));
-  browser = await chromium.launch();
+  browser = await launchBrowser();
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1100 } });
   page = await ctx.newPage();
   page.on('request', (r) => { if (!/^(http:\/\/127\.0\.0\.1|data:|blob:)/.test(r.url())) external.push(r.url()); });

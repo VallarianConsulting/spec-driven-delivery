@@ -34,14 +34,17 @@ jobs:
 
       - name: install
         run: npm ci
-      - name: browser for the spec dashboard UI tests (Playwright, headless, tests only)
-        run: npx playwright install --with-deps chromium
+      - name: browser for the spec dashboard UI tests (Playwright, headed under xvfb, tests only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          npx playwright install --with-deps chromium
 
       - name: the committed dashboard build matches its source (spec 017 FR-1600)
         run: npm run check:ui
 
       - name: unit suite (every failure class has a fixture)
-        run: npx vitest run
+        run: xvfb-run -a npx vitest run --maxWorkers=2
 
       - name: trace check (derived report, never typed; ratchet against the base)
         run: |

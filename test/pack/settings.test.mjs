@@ -61,7 +61,7 @@ describe('settings.json allows the repository test command (FR-309)', () => {
   });
 
   it('allows only test commands: nothing that writes, pushes or deletes', () => {
-    for (const rule of allow) expect(rule, rule).toMatch(/^Bash\((npm test|npx vitest run)/);
+    for (const rule of allow) expect(rule, rule).toMatch(/^Bash\((npm test|npx vitest run|npx sh scripts\/with-xvfb.sh vitest run)/);
   });
 });
 

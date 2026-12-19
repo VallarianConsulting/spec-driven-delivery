@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { AccessList } from '../src/auth/access.mjs';
 import { Links } from '../src/auth/link.mjs';
 import { PROXY_HOST } from './helpers/https-proxy.mjs';
@@ -10,7 +10,7 @@ import { expectMinSize } from './helpers/min-size.mjs';
 // `tailscale serve`), the way a person outside would. Read from the DOM and the cookie jar; no screenshot.
 let browser;
 const open = []; const ctxs = [];
-beforeAll(async () => { browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
+beforeAll(async () => { browser = await launchBrowser({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
 afterAll(async () => { await browser?.close(); });
 afterEach(async () => { while (ctxs.length) await ctxs.pop().close(); while (open.length) await open.pop().close(); });
 const boot = async (o = {}) => { const a = await startAuth({ tls: true, realClock: true, githubInterval: 1, ...o }); open.push(a); return a; };

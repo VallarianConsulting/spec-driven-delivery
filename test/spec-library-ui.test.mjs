@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { tmpRoot, makeSpec, withTrackerIds, GOAL } from './helpers/close-fixture.mjs';
 import { expectMinSize } from './helpers/min-size.mjs';
@@ -24,7 +24,7 @@ beforeAll(async () => {
   A.archived = makeSpec(a, { idea: 'Old archived idea', tasks: 3, closed: { at: '2026-11-01T10:00:00.000Z' }, archived: {} });
   d = await startDashboard({ root: a, specDir: A.needs.dir, as: 'Eric', config: { dashboard: { spec_roots: [b] }, tracker: { kind: 'linear', team: 't' } }, env: { LINEAR_API_KEY: 'k' }, model: null, trackerStates });
   base = `http://127.0.0.1:${d.port}`;
-  browser = await chromium.launch();
+  browser = await launchBrowser();
   phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
   wide = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   for (const p of [phone, wide]) await p.goto(d.url); // the legacy address sets the cookie
@@ -190,7 +190,7 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
 });
 
 describe('desktop at 1280 (FR-792)', () => {
-  const column = (p, sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { w: r.width, left: r.left, right: innerWidth - r.right }; });
+  const column = (p, sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { w: r.width, left: r.left, right: document.documentElement.clientWidth - r.right }; });
 
   // R: FR-792
   it('All specs sits in a centered column no wider than 920px with no overflow', async () => {
