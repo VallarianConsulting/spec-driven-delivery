@@ -5,7 +5,7 @@
 // identity comes from the server (--as or config), never from the request.
 import http from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, realpathSync, existsSync, watch, openSync, closeSync, fstatSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +36,7 @@ import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
 import { basename } from 'node:path';
 import { buildView } from './view.mjs';
-import { Layouts, specFrom, repoOf, testsOf, activityOf, validateLayout } from './tiles.mjs';
+import { Layouts, TileCache, specFrom, repoOf, testsRead, activityOf, validateLayout } from './tiles.mjs';
 import { setKind } from '../discover/shapes.mjs';
 import { classifyKinds } from '../discover/kinds.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
@@ -106,13 +106,21 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   // Spec 019: the tile home's per-person layouts, in the sign-in state folder.
   const layouts = new Layouts(stateDir(realRoot, env));
   // The read-only GitHub client of the stored connection, or why there is none. The reasons are fixed sentences: nothing from the network or the token store is repeated.
+  // T-1820: the tile routes' cache lives here, in memory only. `conn` names the stored connection (a one-way hash, so no token is kept) and is part of every cache key.
+  const tileCache = new TileCache({ now: authOpts.tilesNow || undefined });
   const githubForTiles = () => {
-    try { return { gh: githubClientFor(new ConnectionStore({ root: realRoot, env }), config, { fetch: authOpts.githubFetch, sessionOpts: { retries: 1, ...(authOpts.githubSessionOpts || {}) } }), reason: null }; } catch (e) {
+    try {
+      const store = new ConnectionStore({ root: realRoot, env });
+      const gh = githubClientFor(store, config, { fetch: authOpts.githubFetch, sessionOpts: { retries: 1, ...(authOpts.githubSessionOpts || {}) } });
+      let conn = null;
+      try { const rec = store.read('github'); if (rec && rec.accessToken) conn = createHash('sha256').update(`github\u0000${realRoot}\u0000${rec.accessToken}`).digest('hex').slice(0, 16); } catch { conn = null; }
+      return { gh, conn, reason: null };
+    } catch (e) {
       const msg = String((e && e.message) || '');
       const reason = e && e.code === 'not_connected' ? 'GitHub is not connected: connect it with `spec connect github`'
         : /needs to be made again|revoked/.test(msg) ? 'the GitHub connection needs to be made again: run `spec connect github`'
           : 'the GitHub connection could not be read';
-      return { gh: null, reason };
+      return { gh: null, conn: null, reason };
     }
   };
 
@@ -585,14 +593,19 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         if (!spec) return fail(res, 404, 'no such spec');
         const repo = repoOf(config);
         const g = githubForTiles();
+        // Cached per route, spec, repo and connection (see TileCache): a fresh answer costs no GitHub call, a stale one is served while one read refreshes it,
+        // and identical requests that arrive together share one read. Without a connection key nothing is cached.
+        const key = g.conn ? [p, spec.name, spec.dir, repo, g.conn].join('\u0000') : null;
+        const cached = (fetch) => (key ? tileCache.route(key, fetch) : fetch().then((r) => r.value));
+        const scoped = { cache: tileCache, scope: g.conn };
         if (p === '/api/tests') {
           if (!g.gh || !repo) return send(res, 200, { runs: [], reason: g.gh ? 'no repository is configured: list one in evidence_repos or tracker.repo' : g.reason });
-          let runs;
-          try { runs = await testsOf({ gh: g.gh, repo, spec }); } catch { return fail(res, 502, 'GitHub could not be read'); }
-          return send(res, 200, { runs, reason: null });
+          let out;
+          try { out = await cached(async () => { const r = await testsRead({ gh: g.gh, repo, spec, ...scoped }); return { value: { runs: r.runs, reason: r.reason }, store: !r.reason }; }); } catch { return fail(res, 502, 'GitHub could not be read'); }
+          return send(res, 200, out);
         }
         let out;
-        try { out = await activityOf({ gh: g.gh, repo, spec, reason: g.gh ? null : g.reason }); } catch { out = await activityOf({ gh: null, repo, spec, reason: 'the pull request events could not be read from GitHub' }); }
+        try { out = await cached(async () => { const r = await activityOf({ gh: g.gh, repo, spec, reason: g.gh ? null : g.reason, ...scoped }); return { value: { entries: r.entries, reason: r.reason }, store: !!g.gh && !r.reason }; }); } catch { out = await activityOf({ gh: null, repo, spec, reason: 'the pull request events could not be read from GitHub' }); }
         return send(res, 200, { entries: out.entries, reason: out.reason });
       }
       if (p === '/api/layout') {

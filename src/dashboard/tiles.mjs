@@ -17,6 +17,85 @@ export const CAP = 200;
 const MAX_PRS = 30; // the newest-updated pull requests that are looked at, so one request is a bounded number of GitHub calls
 const NAME_OK = /^[A-Za-z0-9._-]+$/;
 
+// ---- speed: concurrent reads, one small in-memory cache, one shared fetch (T-1820) -------------------------------------------
+// WHO MAY SEE A CACHED ANSWER. Everything cached here is repo-level GitHub data read through the one stored GitHub connection of this
+// install, and every person who can sign in to the dashboard already sees that same repo data. Even so, nothing is cached under the repo
+// alone: every key starts with a `scope`, which the server derives from the connection (a one-way hash of its token, never the token),
+// so data read through one connection is never served for another one. If per-person GitHub tokens are ever used, the scope must
+// become repo + that person's connection before anything else changes. With no scope a request is not cached at all.
+// Memory only: no file, no store, and no token is kept here (the scope is a hash).
+const POOL = 6;            // GitHub reads in flight at once, per connection
+const FRESH_MS = 60_000;   // an answer this young is served as is
+const STALE_MS = 10 * 60_000; // an answer up to this old is served at once while a fresh one is read behind it
+const FAILED = 'some pull requests could not be read from GitHub';
+
+export class TileCache {
+  constructor({ now = () => Date.now(), freshMs = FRESH_MS, staleMs = STALE_MS, pool = POOL, maxRoutes = 200, maxPrs = 5000 } = {}) {
+    Object.assign(this, { now, freshMs, staleMs, pool, maxRoutes, maxPrs });
+    this.prs = new Map(); this.routes = new Map(); this.flights = new Map(); this.limits = new Map();
+  }
+
+  /** `gh` with at most `pool` reads in flight at once for this scope (so /api/tests and /api/activity together stay polite to GitHub). */
+  limit(scope, gh) {
+    let lim = this.limits.get(scope);
+    if (!lim) { lim = { active: 0, queue: [] }; this.limits.set(scope, lim); }
+    const next = () => { lim.active -= 1; const n = lim.queue.shift(); if (n) n(); };
+    return {
+      get: (path) => new Promise((resolve, reject) => {
+        const go = () => { lim.active += 1; Promise.resolve().then(() => gh.get(path)).then(resolve, reject).finally(next); };
+        if (lim.active < this.pool) go(); else lim.queue.push(go);
+      }),
+    };
+  }
+
+  /** One read of per-PR data, shared by whoever asks while it is running and kept while `keep(value)` says so (ms, or Infinity; 0 drops it). A failure is never kept. */
+  memo(key, fn, keep = () => Infinity) {
+    const hit = this.prs.get(key);
+    if (hit && hit.exp > this.now()) return hit.p;
+    const e = { exp: Infinity, p: null };
+    e.p = Promise.resolve().then(fn).then((v) => {
+      const ttl = keep(v);
+      if (ttl > 0) e.exp = ttl === Infinity ? Infinity : this.now() + ttl; else if (this.prs.get(key) === e) this.prs.delete(key);
+      return v;
+    }, (err) => { if (this.prs.get(key) === e) this.prs.delete(key); throw err; });
+    this.prs.set(key, e);
+    while (this.prs.size > this.maxPrs) this.prs.delete(this.prs.keys().next().value);
+    return e.p;
+  }
+
+  /**
+   * One answer per route key: fresh for freshMs, then served stale while one read refreshes it, and concurrent askers share one read.
+   * `fetch()` returns { value, store }: a partial answer (store false) is returned to the asker but not kept.
+   */
+  async route(key, fetch) {
+    const at = this.now();
+    const hit = this.routes.get(key);
+    const start = () => {
+      let f = this.flights.get(key);
+      if (!f) {
+        f = Promise.resolve().then(fetch).then((r) => {
+          if (r.store) { this.routes.set(key, { value: r.value, at: this.now() }); while (this.routes.size > this.maxRoutes) this.routes.delete(this.routes.keys().next().value); } else this.routes.delete(key);
+          return r.value;
+        }).finally(() => { this.flights.delete(key); });
+        this.flights.set(key, f);
+      }
+      return f;
+    };
+    if (hit && at - hit.at < this.freshMs) return hit.value;
+    if (hit && at - hit.at < this.staleMs) { start().catch(() => {}); return hit.value; }
+    return start();
+  }
+}
+
+/** The pieces one request reads GitHub with: a limited client, the per-PR memo, and the key prefix. No scope: nothing is shared or kept. */
+function ctxOf({ gh, repo, cache, scope }) {
+  const c = cache && scope ? cache : new TileCache();
+  const sc = cache && scope ? String(scope) : '';
+  const lgh = c.limit(sc, gh);
+  const keyOf = (pr, kind) => [sc, repo, pr.number, pr.updated_at || '', (pr.head && pr.head.sha) || '', kind].join('\u0000');
+  return { gh: lgh, repo, cache: c, read: (pr, kind, path, keep) => c.memo(keyOf(pr, kind), () => lgh.get(path), keep) };
+}
+
 // ---- which spec, which repo, which pull requests ----------------------------------------------------------------------------
 
 /**
@@ -46,24 +125,32 @@ export const repoOf = (config = {}) => {
  * spec/<spec name> or spec/<spec number>-..., the PR changes a file in the spec's folder, or a commit carries a `Task: T-###`
  * trailer for a task in the spec's tasks.md (the trace collector's own link, scripts/trace/collect.mjs).
  */
-async function belongs(gh, repo, pr, spec) {
+async function belongs(ctx, pr, spec) {
+  const { repo } = ctx;
   const num = /^(\d+)-/.exec(spec.name);
   const ref = (pr.head && pr.head.ref) || '';
   if (ref === `spec/${spec.name}` || (num && ref.startsWith(`spec/${num[1]}-`))) return true;
   const prefix = `specs/${spec.name}/`;
-  const files = await gh.get(`/repos/${repo}/pulls/${pr.number}/files?per_page=100`);
+  const files = await ctx.read(pr, 'files', `/repos/${repo}/pulls/${pr.number}/files?per_page=100`);
   if (Array.isArray(files) && files.some((f) => String(f.filename || '').startsWith(prefix))) return true;
   const tasks = new Set(parseTasks(readText(join(spec.dir, 'tasks.md'))).map((t) => t.id));
   if (!tasks.size) return false;
-  const commits = await gh.get(`/repos/${repo}/pulls/${pr.number}/commits?per_page=100`);
+  const commits = await ctx.read(pr, 'commits', `/repos/${repo}/pulls/${pr.number}/commits?per_page=100`);
   return Array.isArray(commits) && commits.some((c) => parseTrailers(c.commit && c.commit.message).some((id) => tasks.has(id)));
 }
 
-export async function pullsOfSpec(gh, repo, spec) {
-  const prs = await gh.get(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=${MAX_PRS}`);
-  const out = [];
-  for (const pr of Array.isArray(prs) ? prs.slice(0, MAX_PRS) : []) if (await belongs(gh, repo, pr, spec)) out.push(pr);
-  return out;
+/** The spec's pull requests, read concurrently. A PR that could not be read is left out and `partial` says so; the list itself failing throws. */
+async function pullsRead(ctx, spec) {
+  const prs = await ctx.gh.get(`/repos/${ctx.repo}/pulls?state=all&sort=updated&direction=desc&per_page=${MAX_PRS}`);
+  const list = Array.isArray(prs) ? prs.slice(0, MAX_PRS) : [];
+  const got = await Promise.allSettled(list.map((pr) => belongs(ctx, pr, spec)));
+  return { prs: list.filter((_, i) => got[i].status === 'fulfilled' && got[i].value), partial: got.some((g) => g.status === 'rejected') };
+}
+
+export async function pullsOfSpec(gh, repo, spec, { cache = null, scope = null } = {}) {
+  const r = await pullsRead(ctxOf({ gh, repo, cache, scope }), spec);
+  if (r.partial) throw new Error('a pull request could not be read');
+  return r.prs;
 }
 
 // ---- GET /api/tests ---------------------------------------------------------------------------------------------------------
@@ -74,19 +161,29 @@ export const conclusionOf = (c) => (c.status !== 'completed' ? 'pending' : c.con
 const iso = (s) => { const t = Date.parse(s); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
 const ms = (s) => Date.parse(s || '') || 0;
 
-export async function testsOf({ gh, repo, spec }) {
-  const runs = [];
-  for (const pr of await pullsOfSpec(gh, repo, spec)) {
+/**
+ * The check runs of the spec's PRs, read concurrently: { runs, reason }. When some PR could not be read, the runs of the others still come, with
+ * a fixed `reason`. The list of PRs failing throws. A check run belongs to a head sha and GitHub does not touch the PR's updated_at when a job is
+ * re-run, so the runs of a PR that is still open (or has a run not yet completed) are kept for one fresh window only; those of a closed PR with
+ * every run completed are kept for as long as the PR is unchanged.
+ */
+export async function testsRead({ gh, repo, spec, cache = null, scope = null }) {
+  const ctx = ctxOf({ gh, repo, cache, scope });
+  const { prs, partial } = await pullsRead(ctx, spec);
+  const done = (r) => !!(r && Array.isArray(r.check_runs) && r.check_runs.every((c) => c.status === 'completed'));
+  const got = await Promise.allSettled(prs.map(async (pr) => {
     const sha = pr.head && pr.head.sha;
-    if (!sha) continue;
-    const r = await gh.get(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`);
-    for (const c of (r && Array.isArray(r.check_runs) ? r.check_runs : [])) {
-      runs.push({ name: String(c.name || ''), conclusion: conclusionOf(c), when: iso(c.completed_at || c.started_at), link: c.html_url || null, pr: pr.number });
-    }
-  }
+    if (!sha) return [];
+    const keep = (r) => (pr.state !== 'open' && done(r) ? Infinity : ctx.cache.freshMs);
+    const r = await ctx.read(pr, 'checks', `/repos/${repo}/commits/${sha}/check-runs?per_page=100`, keep);
+    return (r && Array.isArray(r.check_runs) ? r.check_runs : []).map((c) => ({ name: String(c.name || ''), conclusion: conclusionOf(c), when: iso(c.completed_at || c.started_at), link: c.html_url || null, pr: pr.number }));
+  }));
+  const runs = got.flatMap((g) => (g.status === 'fulfilled' ? g.value : []));
   runs.sort((a, b) => ms(b.when) - ms(a.when));
-  return runs.slice(0, CAP);
+  return { runs: runs.slice(0, CAP), reason: partial || got.some((g) => g.status === 'rejected') ? FAILED : null };
 }
+
+export async function testsOf(o) { return (await testsRead(o)).runs; }
 
 // ---- GET /api/activity ------------------------------------------------------------------------------------------------------
 const safeArea = (a) => typeof a === 'string' && !a.startsWith('/') && !a.startsWith('-') && !a.split('/').includes('..') && !/[\0\n]/.test(a);
@@ -135,28 +232,40 @@ async function stagesOf(spec) {
   return out;
 }
 
-async function prEventsOf({ gh, repo, spec }) {
-  const out = [];
-  for (const pr of await pullsOfSpec(gh, repo, spec)) {
+/** PR events, a PR at a time: a PR whose reviews and events were both read gives all its entries, one that failed gives none, and `partial` says so. */
+async function prEventsOf({ gh, repo, spec, cache = null, scope = null }) {
+  const ctx = ctxOf({ gh, repo, cache, scope });
+  const { prs, partial } = await pullsRead(ctx, spec);
+  const got = await Promise.allSettled(prs.map(async (pr) => {
+    const [reviews, events] = await Promise.all([
+      ctx.read(pr, 'reviews', `/repos/${repo}/pulls/${pr.number}/reviews?per_page=100`),
+      ctx.read(pr, 'events', `/repos/${repo}/issues/${pr.number}/events?per_page=100`),
+    ]);
+    const out = [];
     const link = pr.html_url || null;
     const what = `PR #${pr.number}: ${pr.title || ''}`.trim();
     const mk = (event, who, when) => out.push({ type: 'pr', event, what, who: who || null, when: iso(when), pr: pr.number, link });
     mk('opened', pr.user && pr.user.login, pr.created_at);
-    for (const rv of await gh.get(`/repos/${repo}/pulls/${pr.number}/reviews?per_page=100`)) if (rv && rv.submitted_at) mk('reviewed', rv.user && rv.user.login, rv.submitted_at);
+    for (const rv of reviews) if (rv && rv.submitted_at) mk('reviewed', rv.user && rv.user.login, rv.submitted_at);
     let merged = false;
-    for (const ev of await gh.get(`/repos/${repo}/issues/${pr.number}/events?per_page=100`)) {
+    for (const ev of events) {
       if (ev.event === 'merged') { merged = true; mk('merged', ev.actor && ev.actor.login, ev.created_at); } else if (ev.event === 'closed' && !pr.merged_at) mk('closed', ev.actor && ev.actor.login, ev.created_at);
     }
     if (!merged && pr.merged_at) mk('merged', pr.merged_by && pr.merged_by.login, pr.merged_at);
-  }
-  return out;
+    return out;
+  }));
+  return { out: got.flatMap((g) => (g.status === 'fulfilled' ? g.value : [])), partial: partial || got.some((g) => g.status === 'rejected') };
 }
 
-/** gh is null when there is no GitHub connection: git is still read, the PR events are left out and `reason` says so. */
-export async function activityOf({ gh, repo, spec, reason = null }) {
-  const entries = [...await commitsOf(spec, repo), ...await stagesOf(spec)];
+/**
+ * gh is null when there is no GitHub connection: git is still read, the PR events are left out and `reason` says so. When GitHub fails part way, what was
+ * read still comes (the git entries and the PRs read in full) with a fixed `reason`. The PR reads and the git reads run side by side.
+ */
+export async function activityOf({ gh, repo, spec, reason = null, cache = null, scope = null }) {
   let why = reason;
-  if (gh && repo) entries.push(...await prEventsOf({ gh, repo, spec })); else if (!why) why = 'no repository is configured to read pull requests from';
+  const prs = gh && repo ? prEventsOf({ gh, repo, spec, cache, scope }).catch(() => ({ out: [], partial: true, failed: true })) : null;
+  const entries = [...await commitsOf(spec, repo), ...await stagesOf(spec)];
+  if (prs) { const r = await prs; entries.push(...r.out); if (r.partial && !why) why = r.failed ? 'the pull request events could not be read from GitHub' : FAILED; } else if (!why) why = 'no repository is configured to read pull requests from';
   entries.sort((a, b) => ms(b.when) - ms(a.when));
   return { entries: entries.slice(0, CAP), reason: why };
 }
