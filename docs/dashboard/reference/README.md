@@ -1,0 +1,110 @@
+# Speckter dashboard: look reference (spec 017, phase 1)
+
+Status: DRAFT for Eric's approval. No React is written until this is approved (FR-1603). The builder reproduces these pages and makes no design choices.
+
+Open any `<page>.html` here in a browser (they need only `tokens.css` and the Inter / JetBrains Mono web fonts, with system fallbacks). Screenshots are in `shots/<page>-1440.png` (desktop) and `shots/<page>-390.png` (phone).
+
+## Pages
+
+| Page | File | What it shows |
+|---|---|---|
+| Sign in | `signin.html` | Device-code sign-in: button, then the code, the warning, the wait state |
+| Signed out | `signed-out.html` | Confirmation, way back in |
+| Main view | `main.html` | Question and answer, written spec, architecture graph (spec 010) |
+| Spec library | `library.html` | All specs, Open / Closed / Archived filter, New spec |
+| Connections | `connections.html` | Linear, GitHub, sign-in, model key status. No credential form |
+| Model key | `model-key.html` | Local only, write-only field, never a value shown |
+| Closed spec | `closed.html` | Locked answers, reopen as new version, archive |
+| Tile home | `home.html` | NEW: build-your-own dashboard of 8 tiles |
+| Tile home, editing | `home-edit.html` | NEW: edit-layout state: drag handles, remove, drop slot, add-tile picker |
+| (extra) Light look | `home-light.html` | The optional light look (#EDEDED paper) on the tile home |
+
+## Colour (Graphite: pure black, neutral grays, white, no hue)
+
+Values are verbatim from vallaryn-site `laureline-v2b-cards`, `vallarian/tour/tour.css` lines 2-25. None is invented. Hue is for state only.
+
+| Role | Token | Dark | Light |
+|---|---|---|---|
+| Page | `--bg` | #000 | #EDEDED |
+| Card fill | `--panel` | #0E0E0E | #F7F7F7 |
+| Text | `--fg` / `--fg2` / `--fg3` | #fff / #E6E6E6 / #D6D6D6 | #101010 / #222222 / #292929 |
+| Secondary text | `--dim` | #8D8D8D | #6E6E6E |
+| Placeholder | `--ph` | #9D9D9D | #606060 |
+| Border | `--rule` / `--rule2` / `--rule3` / `--rule4` | #2D2D2D / #3E3E3E / #4E4E4E / #6F6F6F | #C2C2C2 / #B5B5B5 / #A4A4A4 / #808080 |
+| Track (bars, rings) | `--track` | #373737 | #C4C4C4 |
+| Glow, hover wash | `--cy-a05` `--cy-a06` `--cy-a07` | white at 5 / 6 / 7% | black at 6 / 7 / 7% |
+| Input border | `--input-line` | #3D3D3D | #A4A4A4 |
+| Wrong / error (state only) | `--red2`, text `--red-soft` | #ff5a52, #FFC9C5 | #B3372A, #8E2A20 |
+| Done / pass (state only) | `--grn`, text `--grn-soft`, border `--grn-dim`, fill `--grn-a18` | #34D399, #A7F3D0, #1E6B50, 18% | #17694A, #17694A, #8DBFA6, 14% |
+| Sheet (picker) | `--vm-sheet-solid` | #111111 | #111111 |
+
+Primary button is white on black (inverted in light). Nothing else carries a hue. Red and green always come with a word ("Needs setup", "Connected"), never alone (colour is not the only signal).
+
+## Type
+
+Inter (400, 500, 600, 700) for text, JetBrains Mono (400, 500, 700) for ids, codes, keys and labels.
+
+| Token | Size / line | Use |
+|---|---|---|
+| `--t-display` | 600 28/1.15 (24 on phone) | reserved for the home greeting if enlarged |
+| `--t-h1` | 600 22/1.2 | page title |
+| `--t-h2` | 600 15/1.3 | card title |
+| `--t-body` | 400 14/1.5 | body |
+| `--t-small` | 400 13/1.45 | meta, hints |
+| `--t-micro` | 500 11/1.2 mono, caps, +.14em | eyebrows, state chips |
+| `--t-code` | 500 13/1.4 mono | codes, commands |
+| `--t-num` | 600 30/1 | tile numbers |
+
+## Spacing, radii, borders
+
+Spacing scale 4, 8, 12, 16, 24, 32, 48 (`--s1`..`--s7`). Page gutter 24 (16 on phone), content max-width 1280. Grid: 12 columns, 16 gap; tiles span 4, cards span 5/7/8/12; one column on phone.
+Radii: card 16, control 10, pill 999, chip 6. Borders: always 1px (`--rule`; `--rule2` on hover; dashed `--rule3` in edit mode).
+
+## Card anatomy (after the Ink Orbit bento: thin-bordered cards with a soft inner glow and small live line diagrams)
+
+1. 1px `--rule` border, 16px radius, `--panel` fill, 24px padding (16 on phone).
+2. Inner glow: 1px top inset highlight (`--cy-a07`) plus a radial wash from the top edge (`--cy-a06`).
+3. Header row: mono caps eyebrow on the left, state chip or edit controls on the right.
+4. Body: title, content, and where it helps a small diagram (graph, sparkline, bars, ring) drawn in `--fg`/`--fg4` lines on the card, never filled shapes.
+5. Footer (optional): 1px top rule, a link or one meta line.
+6. Hover: border to `--rule2` over 240ms.
+
+## States
+
+Every control carries a `data-testid`; every region that loads, empties, errors or succeeds carries a `data-state` (spec 018). Chip kinds: neutral (gray), ok (green, "done/pass"), bad (red, "wrong/error"), live (pulsing dot, "needs you / waiting"). Empty states are one sentence and a next step. Loading shows the card with `data-state="loading"` and a single gray bar shimmer (not drawn in these static mocks); error shows a red chip and the one-line cause.
+
+## Motion
+
+Nothing animates except what is listed. Everything below stops under `prefers-reduced-motion: reduce` (the mocks include that rule; the React build uses Motion's reduced-motion setting). No three.js.
+
+| What | Effect | Duration | Easing |
+|---|---|---|---|
+| Page and card enter | fade + rise 8px | 240ms | cubic-bezier(.2,.7,.2,1) |
+| Hover on buttons, nav, cards | background / border colour | 160ms / 240ms | same |
+| Press on buttons | scale .98 | 160ms | same |
+| Graph box added by an answer | scale .9 to 1 + fade | 600ms | same |
+| Graph lines | dashes flow toward the target | 1.6s loop | linear |
+| Sparkline | draws left to right once | 1.4s | same |
+| Progress bar, ring | grow from the start once | 600ms / 1.2s | same |
+| "Needs you" / waiting dot | opacity pulse | 2s loop | ease-in-out |
+| Sign-in orbit rings | slow rotation | 60s and 90s loops | linear |
+| Edit layout: tiles | tiny wiggle (+/-.25deg) | 2.4s loop | ease-in-out |
+| Edit layout: lifted tile | rise 4px, solid border, deeper shadow | 160ms | same |
+| Tab, spec and answer change (phase 3) | cross-fade + 8px slide | 240ms | same |
+| Approval moment (phase 3) | the graph calms (lines stop), the Approve chip turns green and a ring completes | 1.2s | same |
+
+## Phone rules (390 x 844)
+
+Same components, reflowed. Top bar keeps the brand and Sign out; the page nav moves to a bottom tab bar (5 items, 52px tall). Grids become one column; the graph is the same graph laid out top to bottom (elkjs direction DOWN) so labels stay 12px. The add-tile picker becomes a bottom sheet over a scrim. Every button, link, input, tab, filter and radio is at least 44px tall (checked in the DOM at both widths; only the static diagram art is smaller). No horizontal scroll at 390.
+
+## Tile home
+
+Tiles (each is a card, 4 columns wide on desktop): Spec progress (ring), Open questions (list), Mini graph, Tickets, Tests (bars, failing in red), Cost (sparkline), Activity, Connections. Edit layout turns on drag handles and a remove cross on every tile; Add tile opens the picker (Closed specs, Model key, Library, Approvals); a removed tile returns to the picker. Changes save as made; Reset layout restores the default eight. Nothing here is a new data source: each tile reads what a page already reads, except Cost and Tests, which the build must source from existing data or leave out of the picker (open question for Eric).
+
+## Security properties shown
+
+Connections has no form for Linear or GitHub credentials, only the terminal commands. The model key page exists on the local listener only, its field is write-only and is cleared after saving; the public listener answers 404 (shown as a state).
+
+## Not in these mocks
+
+The 21st.dev "Ink Orbit" source could not be read (see PR description); the language is taken from its name. The loading shimmer, toasts and the approval moment are described above, not drawn.
