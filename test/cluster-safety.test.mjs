@@ -1,3 +1,4 @@
+// R: FR-751 (T-1902: Speckter is safe on the shared cluster)
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";

@@ -19,6 +19,7 @@
 //   4. task-without-requirement a task maps to no requirement
 //   5. requirement-without-test a requirement has no tagged test
 //   6. orphan-test              a test is tagged to a requirement no spec defines
+//   7. task-cites-unknown-requirement  a task cites an FR no spec defines (VAL-1496)
 //
 // Every failure carries a STABLE KEY: rule + file + id (file is the spec, or '(commit)' /
 // '(tests)'; id is the FR / task / sha / tag). The collector's ratchet (VAL-1492) compares
@@ -196,6 +197,21 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
   for (const [fr, names] of definitionsBy) {
     if (names.length > 1) {
       failures.push({ rule: 'duplicate-requirement', file: names.join(','), id: fr, message: `${fr} is defined in ${names.length} specs: ${names.join(', ')}.` });
+    }
+  }
+
+  // -- tasks citing an undefined requirement (VAL-1496, spec 001 FR-018) ------------------
+  // The FR namespace is repo-wide, so a task may cite an FR defined in ANY spec; it fails
+  // only when NO spec defines the id. Every FR-### on the task's line counts (parseTasks).
+  // Key: the tasks.md file + task id + FR id.
+  const definedAnywhere = new Set(norm.flatMap((s) => extractDefinitions(s.specText)));
+  for (const s of norm) {
+    const tasksFile = /spec\.md$/.test(s.name) ? s.name.replace(/spec\.md$/, 'tasks.md') : `${s.name} (tasks.md)`;
+    for (const t of parseTasks(s.tasksText)) {
+      for (const fr of t.requirements) {
+        if (definedAnywhere.has(fr)) continue;
+        failures.push({ rule: 'task-cites-unknown-requirement', file: tasksFile, id: `${t.id}/${fr}`, message: `task ${t.id} in ${tasksFile} cites ${fr}, which no spec defines` });
+      }
     }
   }
 
