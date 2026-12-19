@@ -75,9 +75,9 @@ Inter (400, 500, 600, 700) for text, JetBrains Mono (400, 500, 700) for ids, cod
 ## Spacing, radii, borders
 
 Spacing scale 4, 8, 12, 16, 24, 32, 48 (`--s1`..`--s7`). Page gutter 24 (16 on phone), content max-width 1280. Grid: 12 columns, 16 gap; tiles span 4, cards span 5/7/8/12; one column on phone.
-Radii: card 16, control 10, pill 999, chip 6. Borders: always 1px (`--rule`; `--rule2` on hover; dashed `--rule3` in edit mode).
+Radii: card 2 (the component's near-square cards), control 10, pill 999, chip 6. Borders: always 1px (`--rule`; `--rule2` on hover; dashed `--rule3` in edit mode).
 
-## Card anatomy (after the Ink Orbit bento: thin-bordered cards with a soft inner glow and small live line diagrams)
+## Card anatomy (taken from the real component, `ink-orbit-features.tsx` from the 21st registry, recoloured to Graphite)
 
 1. 1px `--rule` border, 16px radius, `--panel` fill, 24px padding (16 on phone).
 2. Inner glow: 1px top inset highlight (`--cy-a07`) plus a radial wash from the top edge (`--cy-a06`).
@@ -85,6 +85,35 @@ Radii: card 16, control 10, pill 999, chip 6. Borders: always 1px (`--rule`; `--
 4. Body: title, content, and where it helps a small diagram (graph, sparkline, bars, ring) drawn in `--fg`/`--fg4` lines on the card, never filled shapes.
 5. Footer (optional): 1px top rule, a link or one meta line.
 6. Hover: border to `--rule2` over 240ms.
+
+### Ink Orbit mapping (from ink-orbit-features.tsx)
+
+The page background is the component's hatch: `repeating-linear-gradient(135deg, var(--cy-a05) 0 1px, transparent 1px 10px)` on `--bg`. Cards are near-square (`--r-card` 2px), 1px border, `--panel` fill. Four corner brackets (12px, 1.5px, offset -6px) sit on every card; on hover they turn `--fg2` and move out 3px (300ms colour, 350ms cubic-bezier(.2,.8,.2,1)). Its greys map to existing tokens, no new hex: page #0b0b0b to `--bg`; hatch to `--cy-a05`; paper/card/raise (#121212, #181818, #1e1e1e) to `--panel`; ink #eee to `--fg2`; soft #c9c9c9 to `--fg4`; muted #8d8d8d and faint #5d5d5d to `--dim2` (the faint grey fails AA for text, so text never uses it); line #262626 to `--rule`; line-strong #363636 to `--track`; bracket #444 to `--rule3`; inverse tooltip to `--fg2` on `--bg`; presence green #22c55e to `--grn`. The drawn portraits (their own colours) became 22px initials discs.
+
+| Tile / page | Component part used |
+|---|---|
+| Activity (home) | Flow card: team cluster, hub chip, report stack (viewBox 640x178, paths L1 M117,67 C196,67 210,100 262,100, L2, R1, R2 as written) |
+| Mini graph (home), main graph | Dashed connectors with packets |
+| Tickets (home) | Dashed connector spine with a packet |
+| Connections (home and page) | Integrations hub: viewBox 300x150, tiles at (66,34) (66,116) (234,34) (234,116), hub 34x34, one tool at a time |
+| Cost (home) | Insights chart: viewBox 300x136, pad 14, smooth cubic line, three grid lines, dashed forecast marker, scrub tooltip; the forecast part of the line is dashed 3 4 |
+| Tests (home) | bars, labelled per requirement |
+
+### Motion from the component (also in the table below)
+
+| What | Value | Source |
+|---|---|---|
+| Card brackets on hover | colour .3s, move 3px .35s cubic-bezier(.2,.8,.2,1) | from ink-orbit-features.tsx |
+| Dashed connector | stroke-dasharray 3 4, dashoffset to -14, 1.2s linear infinite, stroke 1.2 | from ink-orbit-features.tsx |
+| Packet | r 2.2, animateMotion dur 2.2s + (i mod 2) x .6s, begin i x .35s, repeat indefinite | from ink-orbit-features.tsx |
+| Hub chip halo and live dot | opacity 1 to .45, scale 1 to 1.35, 2s (dot 2.2s) ease-in-out infinite | from ink-orbit-features.tsx |
+| New report sheet | from translate(14px,-10px) rotate(4deg), opacity 0, .7s cubic-bezier(.2,.8,.2,1); repeats every 2.8s (the component adds a report every 2800ms) | from ink-orbit-features.tsx |
+| Avatar hover | scale 1.18, .35s cubic-bezier(.2,.8,.2,1); tooltip opacity .2s | from ink-orbit-features.tsx |
+| Sync hub | one tool at a time, 1.7s each (6.8s cycle for four); active tool rises 2px; packet dur 1.1s | from ink-orbit-features.tsx |
+| Cost line | draws in 1.8s cubic-bezier(.4,.1,.2,1) (pathLength 1); scrub on pointer move; end dot pulses | from ink-orbit-features.tsx |
+| Page reveal | opacity and 18px rise, .8s cubic-bezier(.2,.7,.2,1) (the mocks use 240ms rise 8px) | from ink-orbit-features.tsx (shortened) |
+
+Reduce motion: connector dashes, packets (removed, as the component does), pulses, sheet printing, hub cycling and the line draw all stop; the hub shows "3 of 4 connected" instead of the cycling label.
 
 ## States
 
