@@ -22,7 +22,7 @@ import { draftArch, graphText } from '../dashboard/arch.mjs';
 import { recordVersion, undo as undoTo, versionsText } from './versions.mjs';
 import { chatTurn, latestText } from './chat.mjs';
 import { aiNextQuestion, applyCoverage } from './ai-question.mjs';
-import { applyBatch, parseBatch, checkBatchSize } from './batch.mjs';
+import { applyBatch, parseBatch, checkBatchSize, MAX_BATCH } from './batch.mjs';
 import { suggestReviews, runReview, reviewsText, reviewKind, rerunReviews } from './reviews.mjs';
 import { STAKES, STAKES_LABEL, stakesOf } from './stakes.mjs';
 import { classifyKinds } from './kinds.mjs';
@@ -33,7 +33,7 @@ import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
-  nextItem, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
+  nextItem, openQuestions, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
   RefusalError, DEFAULT_BUDGET, budgetOf, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
@@ -428,6 +428,16 @@ export async function main(argv, opts = {}) {
             if (r.state !== state) { state = r.state; saveState(dir, state); item = nextItem(state); }
           }
         }
+        if (item.kind === 'question' && state.answerMode === 'lead' && !safe) {
+          // Spec 022: the lead agent answers in batches, so it gets every open question (up to 25) in one call.
+          const open = openQuestions(state, MAX_BATCH);
+          out(`\n${open.length} open question${open.length === 1 ? '' : 's'} (answer them all in one call):\n`);
+          for (const q of open) out(`${renderQuestion(q, { noModel })}\n`);
+          out('Answer them with ONE call: spec_answer_batch / spec answer --batch <file.json>, each item {id, answer: A|B|C|recommended|"free text", reason}.');
+          out('Then run `spec next` again until it says nothing blocks approval.');
+          await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
+          return 0;
+        }
         if (item.kind === 'question') {
           out(`\n${renderQuestion(item.q, { noModel })}\n`);
           out(`Answer with: spec answer ${item.q.id} <A|B|C|recommended|"free text">`);
@@ -500,6 +510,7 @@ export async function main(argv, opts = {}) {
         await rerun(dir); // spec 007 B3: a changed stakes level re-runs the review rounds
         recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
+        if (after.answerMode === 'lead') out('Tip: in lead mode answer every open question in one call: `spec next` lists them, then `spec answer --batch` / spec_answer_batch.');
         if (after.orphans?.[qid] && !before.orphans?.[qid]) out(`Note: ${after.orphans[qid].note}.`); // T-2040
         const reopened = after.reopened.slice(before.reopened.length);
         if (reopened.length) out(`Reopened by this answer (answer them again): ${reopened.map((r) => r.qid).join(', ')}`);
