@@ -8,7 +8,7 @@ import { SHAPES, ALL_KINDS, boxKind, openCount } from '../discover/shapes.mjs';
 import { costView } from './cost.mjs';
 import { effectiveCalls } from '../config/calls.mjs';
 import {
-  v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers, DEFAULT_BUDGET, budgetOf, roleUsage,
+  v2Questions, nextItem, estimateFloor, effectiveTier, MIN_WORDS, bodyWords, approvalBlockers, DEFAULT_BUDGET, budgetOf, roleUsage, pricedUsage,
 } from '../discover/v2.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
@@ -137,7 +137,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
       stakes: stakesOf(state), stakesLabel: stakesOf(state) ? STAKES_LABEL[stakesOf(state)] : null, stakesChoices: STAKES.map((k) => ({ key: k, label: STAKES_LABEL[k] })),
       answered: answeredIds.length, total: qs.length,
       stackRounds: stack?.challenge?.rounds?.length || 0,
-      usd: u.usd || 0, cost: costView(config, state.usage), byRole: roleUsage(u, budgetOf(config)), maxUsd: config.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, calls: u.calls || 0, maxCalls: effectiveCalls(config).value,
+      usd: pricedUsage(u, budgetOf(config)).usd || 0, cost: costView(config, state.usage), byRole: roleUsage(u, budgetOf(config)), maxUsd: config.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, calls: u.calls || 0, maxCalls: effectiveCalls(config).value,
       human: human || null,
     },
     question: pickQuestion(state),

@@ -7,12 +7,17 @@ import { ROLES, roleBlock } from './roles.mjs';
 export const SELF_HOSTED_CALLS = 150;
 export const API_CALLS = 200; // the long-standing default (graph-first needs it: a 60 cap stops a normal interview); the brief said 60, which was not the real default
 
-/** The blocks a run will really call, with SPEC_BASE_URL laid over them the way the connection does (model.mjs buildModel). */
-function blocksOf(config, env) {
+/** The block a role (or, with role null, a call no role owns) will really call, with SPEC_BASE_URL laid over it the way the connection does (model.mjs buildModel). */
+export function blockOf(config, role, env = process.env) {
   const own = config.roles || {};
-  const withEnv = (b, ownUrl) => (env.SPEC_BASE_URL && !ownUrl && b.provider === 'openai-compatible' ? { ...b, base_url: env.SPEC_BASE_URL } : b);
-  if (!Object.keys(own).length) return [withEnv(config.model || {}, false)];
-  return ROLES.map((r) => withEnv(roleBlock(config, r), !!(own[r] && own[r].base_url)));
+  const b = role ? roleBlock(config, role) : (config.model || {});
+  const ownUrl = !!(role && own[role] && own[role].base_url);
+  return env.SPEC_BASE_URL && !ownUrl && b.provider === 'openai-compatible' ? { ...b, base_url: env.SPEC_BASE_URL } : b;
+}
+/** The blocks a run will really call. */
+function blocksOf(config, env) {
+  if (!Object.keys(config.roles || {}).length) return [blockOf(config, null, env)];
+  return ROLES.map((r) => blockOf(config, r, env));
 }
 
 /** { value, source, why }: the effective cap, where it came from, and a short reason for `spec config check`. */
