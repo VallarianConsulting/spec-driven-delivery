@@ -143,6 +143,8 @@ Exit codes of `spec plan` and `spec stack run`: 0 final plan, 1 refused (unappro
 malformed plan), 4 no model configured (skipped loudly), 5 handed to a human (blocker or open
 question).
 
+**Agent approval (lead mode).** With an `approvers` list in the config, an agent named there may approve in lead mode for the human it is listed for: `spec approve --as <agent> [--for <human>]`, or MCP `spec_approve` with `as`/`for`. The record reads "<agent> for <human> (agent approval, lead mode)" in the spec, `spec status`, the dashboard and the trace report. Any other agent, any mode other than lead, or no list at all: refused. Like `--by`, the list is trusted config, so keep it to agents a human has chosen.
+
 **Who is acting.** The CLI trusts its caller about who is acting: `--by` is a label, not
 proof. So a person must run `spec approve` and `spec stack resolve` themselves, in human mode;
 an agent that runs the CLI directly can name any identity. The MCP connector forces the
