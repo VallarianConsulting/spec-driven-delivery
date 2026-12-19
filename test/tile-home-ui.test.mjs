@@ -70,9 +70,12 @@ describe('the home page and its route (FR-1800)', () => {
   // R: FR-1800
   it('every other route is as it was: / on the local address is still the All specs page and the spec page is still /s/<id>', async () => {
     const lib = await req(d.port, { path: '/', headers: { 'x-spec-token': d.token } });
-    expect(lib.text).toContain('id="lib"');
+    // the All specs page is the React build now: it mounts #lib, it is not a static shell with it baked in
+    expect(lib.text).toContain('data-ui="react"');
+    expect(lib.text).toContain('<script src="/library.js" defer></script>');
     const spec = await req(d.port, { path: '/library', headers: { 'x-spec-token': d.token } });
-    expect(spec.text).toContain('id="lib"');
+    expect(spec.text).toContain('data-ui="react"');
+    expect(spec.text).toContain('<script src="/library.js" defer></script>');
   });
   // R: FR-1800
   it('on the public address a signed-in person lands on the tile home at /, with Sign out in the top bar slot, as on the spec page', async () => {
@@ -84,7 +87,9 @@ describe('the home page and its route (FR-1800)', () => {
       expect(r.status).toBe(200);
       expect(r.text).toContain('<script src="/home.js" defer></script>');
       expect(r.text).toContain('id="root"');
-      expect((await a.pub('/library', { session })).text).toContain('id="lib"');
+      const libPub = await a.pub('/library', { session });
+      expect(libPub.text).toContain('data-ui="react"');
+      expect(libPub.text).toContain('<script src="/library.js" defer></script>');
       expect((await a.pub('/home.js', { session })).status).toBe(200);
     } finally { await a.close(); }
   });

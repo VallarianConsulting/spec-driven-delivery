@@ -20,9 +20,16 @@ const PUBLIC = join(UI, '..', 'dashboard', 'public');
 const SHELL = ['styles/fonts.css', 'styles/tokens.css', 'styles/shell.css', 'styles/extra.css'];
 const PAGES = [
   { name: 'signin', entry: 'signin/main.jsx', ssr: 'signin/ssr.jsx', html: 'signin.html', js: 'signin.js', title: 'Sign in', css: SHELL },
-  { name: 'spec', entry: 'spec/main.jsx', ssr: null, html: 'index.html', js: 'app.js', title: 'spec: live', css: [...SHELL, 'styles/spec.css'], scripts: ['/closed.js'] },
+  { name: 'spec', entry: 'spec/main.jsx', ssr: null, html: 'index.html', js: 'app.js', title: 'spec: live', css: [...SHELL, 'styles/spec.css', 'styles/closed.css'], scripts: ['/closed.js'] },
   // Spec 019 FR-1800: the tile home, served at / after sign-in and at /home
   { name: "home", entry: "home/main.jsx", ssr: null, html: "home.html", js: "home.js", title: "Speckter · Home", css: [...SHELL, "styles/home.css"] },
+  // Spec 017 phase 2: the remaining pages. library and connections are pages (they get an HTML file);
+  // modelkey, closed and signout are scripts that mount into pages built above (the server injects them), so they ship a JS file only.
+  { name: 'library', entry: 'library/main.jsx', ssr: null, html: 'library.html', js: 'library.js', title: 'All specs', css: [...SHELL] },
+  { name: 'connections', entry: 'connections/main.jsx', ssr: null, html: 'connections.html', js: 'connections.js', title: 'Connections', css: [...SHELL] },
+  { name: 'modelkey', entry: 'modelkey/main.jsx', ssr: null, html: null, js: 'modelkey.js', title: '', css: [] },
+  { name: 'closed', entry: 'closed/main.jsx', ssr: null, html: null, js: 'closed.js', title: '', css: [] },
+  { name: 'signout', entry: 'signout/main.jsx', ssr: null, html: null, js: 'signout.js', title: '', css: [] },
 ];
 
 const read = (p) => readFileSync(join(UI, p), 'utf8');
@@ -82,7 +89,7 @@ export async function buildAll() {
     const { js, css } = await bundle(page);
     const base = page.css.map(read).join('\n') + '\n' + css;
     files.set(page.js, js);
-    files.set(page.html, htmlOf(page, base, await prerender(page)));
+    if (page.html) files.set(page.html, htmlOf(page, base, await prerender(page)));
   }
   return files;
 }

@@ -123,7 +123,7 @@ describe('the dashboard Connections view (FR-925, FR-924)', () => {
     expect(html).not.toMatch(/<form|<input|method=/i);
     expect(js).not.toMatch(/method:\s*['"](POST|PUT|DELETE|PATCH)/i);
     expect(js).toContain('/api/connections');
-    expect(html).toMatch(/spec connect linear/); // it points at the terminal command instead
+    expect(js).toMatch(/spec connect linear/); // it points at the terminal command instead — the how-to is in the bundle the React page is built from
   });
 });
 
