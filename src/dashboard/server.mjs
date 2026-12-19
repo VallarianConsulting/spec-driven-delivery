@@ -36,6 +36,7 @@ import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
 import { basename } from 'node:path';
 import { buildView } from './view.mjs';
+import { Layouts, specFrom, repoOf, testsOf, activityOf, validateLayout } from './tiles.mjs';
 import { setKind } from '../discover/shapes.mjs';
 import { classifyKinds } from '../discover/kinds.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
@@ -102,6 +103,18 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   let chain = Promise.resolve();
   const serial = (fn) => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
   const layoutCache = new Map();
+  // Spec 019: the tile home's per-person layouts, in the sign-in state folder.
+  const layouts = new Layouts(stateDir(realRoot, env));
+  // The read-only GitHub client of the stored connection, or why there is none. The reasons are fixed sentences: nothing from the network or the token store is repeated.
+  const githubForTiles = () => {
+    try { return { gh: githubClientFor(new ConnectionStore({ root: realRoot, env }), config, { fetch: authOpts.githubFetch, sessionOpts: { retries: 1, ...(authOpts.githubSessionOpts || {}) } }), reason: null }; } catch (e) {
+      const msg = String((e && e.message) || '');
+      const reason = e && e.code === 'not_connected' ? 'GitHub is not connected: connect it with `spec connect github`'
+        : /needs to be made again|revoked/.test(msg) ? 'the GitHub connection needs to be made again: run `spec connect github`'
+          : 'the GitHub connection could not be read';
+      return { gh: null, reason };
+    }
+  };
 
   // FR-732: an optional https origin a private proxy (e.g. tailscale serve) fronts the loopback server with,
   // so a person can watch from a phone. The token is still required; only that exact origin is added.
@@ -562,6 +575,36 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         clients.add(rec);
         req.on('close', () => clients.delete(rec));
         return undefined;
+      }
+      // Spec 019 FR-1808/FR-1809/FR-1802: the routes the tile home adds. They sit behind the same door and token as /api/view (both checks ran above), and
+      // `spec` names a spec only by an id this server lists or by the plain name of a folder under specs/ (never a path).
+      if (method === 'GET' && (p === '/api/tests' || p === '/api/activity')) {
+        const spec = specFrom({ param: url.searchParams.get('spec'), root: realRoot, dir0, listed: (id) => resolveSpecId(library(), id) });
+        if (!spec) return fail(res, 404, 'no such spec');
+        const repo = repoOf(config);
+        const g = githubForTiles();
+        if (p === '/api/tests') {
+          if (!g.gh || !repo) return send(res, 200, { runs: [], reason: g.gh ? 'no repository is configured: list one in evidence_repos or tracker.repo' : g.reason });
+          let runs;
+          try { runs = await testsOf({ gh: g.gh, repo, spec }); } catch { return fail(res, 502, 'GitHub could not be read'); }
+          return send(res, 200, { runs, reason: null });
+        }
+        let out;
+        try { out = await activityOf({ gh: g.gh, repo, spec, reason: g.gh ? null : g.reason }); } catch { out = await activityOf({ gh: null, repo, spec, reason: 'the pull request events could not be read from GitHub' }); }
+        return send(res, 200, { entries: out.entries, reason: out.reason });
+      }
+      if (p === '/api/layout') {
+        // keyed by the signed-in identity only (spec 013 FR-1262): the request never says who it is
+        const key = person ? `${person.kind}:${person.login}` : `local:${humanBase || ''}`;
+        if (method === 'GET') return send(res, 200, layouts.get(key));
+        if (method === 'PUT') {
+          if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+          const v = validateLayout(await readBody(req));
+          if (!v.ok) return fail(res, 400, v.why);
+          if (!(await layouts.put(key, v.tiles))) return fail(res, 409, 'too many people have saved a layout on this dashboard');
+          return send(res, 200, { tiles: v.tiles, saved: true });
+        }
+        return fail(res, 405, 'method not allowed');
       }
       const dir = specFor();
       const JSON_ONLY = () => (/^application\/json/i.test(req.headers['content-type'] || '') ? null : fail(res, 415, 'content-type must be application/json'));
