@@ -1,0 +1,88 @@
+# Question log
+
+Append-only record of who answered what, and every reopening.
+
+- answer: qid=f-stakes by=human
+- stakes-changed: from=null to=internal by=human
+- started: by=human
+- ai-question: qid=ai-q1 covers=["fullScope"]
+- answer: qid=ai-q1 by=agent
+- answer: qid=fullScope by=agent
+- covered: qid=fullScope by_question=ai-q1
+- answer: qid=shape:runs-it by=agent
+- ai-question: qid=ai-q2 covers=["shape:interviewer-agent:agent:source"]
+- answer: qid=goal by=agent
+- answer: qid=behavior by=agent
+- answer: qid=who by=agent
+- answer: qid=v1slice by=agent
+- answer: qid=f-done by=agent
+- answer: qid=f-env by=agent
+- answer: qid=f-exists by=agent
+- answer: qid=f-money by=agent
+- answer: qid=f-eyes by=agent
+- answer: qid=f-failure by=agent
+- answer: qid=f-data by=agent
+- answer: qid=f-adopt by=agent
+- answer: qid=f-deps by=agent
+- answer: qid=ai-q2 by=agent
+- answer: qid=shape:interviewer-agent:agent:source by=agent
+- covered: qid=shape:interviewer-agent:agent:source by_question=ai-q2
+- ai-question: qid=ai-q3 covers=["shape:spec-store:database:engine"]
+- answer: qid=behavior-frame by=agent
+- answer: qid=shape:lead-agent:agent:source by=agent
+- answer: qid=shape:interviewer-agent:agent:source by=agent
+- answer: qid=shape:mcp-config:file_store:location by=agent
+- answer: qid=shape:mcp-config:file_store:access by=agent
+- answer: qid=shape:mcp-config:file_store:size by=agent
+- answer: qid=shape:mcp-config:file_store:retention by=agent
+- answer: qid=shape:mcp-config:file_store:backup by=agent
+- answer: qid=shape:mcp-server:service:where by=agent
+- answer: qid=shape:mcp-server:service:supervised by=agent
+- answer: qid=shape:mcp-server:service:reach by=agent
+- answer: qid=shape:mcp-server:service:health by=agent
+- answer: qid=probe:FR-001:failure by=agent
+- answer: qid=probe:FR-001:undo by=agent
+- answer: qid=probe:FR-001:scale by=agent
+- answer: qid=probe:FR-001:many-users by=agent
+- answer: qid=probe:FR-001:phone by=agent
+- answer: qid=probe:FR-001:cost by=agent
+- answer: qid=probe:FR-001:security by=agent
+- answer: qid=probe:FR-001:observability by=agent
+- answer: qid=probe:FR-001:onboarding by=agent
+- answer: qid=probe:FR-001:demo by=agent
+- answer: qid=shape:lead-agent:agent:interface by=agent
+- answer: qid=shape:spec-store:file_store:location by=agent
+- answer: qid=shape:spec-store:file_store:access by=agent
+- answer: qid=shape:spec-store:file_store:size by=agent
+- answer: qid=shape:spec-store:file_store:retention by=agent
+- answer: qid=shape:spec-store:file_store:backup by=agent
+- answer: qid=shape:model-gateway:service:where by=agent
+- answer: qid=shape:model-gateway:service:supervised by=agent
+- answer: qid=shape:model-gateway:service:reach by=agent
+- answer: qid=shape:model-gateway:service:health by=agent
+- answer: qid=shape:interviewer-model:agent:source by=agent
+- answer: qid=shape:human-approver:person:who by=agent
+- answer: qid=shape:human-approver:person:decides by=agent
+- answer: qid=shape:human-approver:person:noanswer by=agent
+- answer: qid=ai-q3 by=agent
+- answer: qid=shape:interviewer-model:agent:interface by=agent
+- ambition-failed: note=stopped before the next model call: max_model_calls (60) reached; a human takes over
+- ambition-recorded: count=5 kept=0
+- decide: step=ambition n=1 decision=rejected by=human
+- decide: step=ambition n=2 decision=rejected by=human
+- decide: step=ambition n=3 decision=rejected by=human
+- decide: step=ambition n=4 decision=rejected by=human
+- decide: step=ambition n=5 decision=rejected by=human
+- compare-recorded: products=3 kept=0
+- decide: step=compare n=1 decision=rejected by=human
+- decide: step=compare n=2 decision=rejected by=human
+- decide: step=compare n=3 decision=rejected by=human
+- decide: step=compare n=4 decision=rejected by=human
+- decide: step=compare n=5 decision=rejected by=human
+- decide: step=compare n=6 decision=rejected by=human
+- decide: step=compare n=7 decision=rejected by=human
+- decide: step=compare n=8 decision=rejected by=human
+- decide: step=compare n=9 decision=rejected by=human
+- decide: step=compare n=10 decision=rejected by=human
+- decide: step=compare n=11 decision=rejected by=human
+- decide: step=compare n=12 decision=rejected by=human
