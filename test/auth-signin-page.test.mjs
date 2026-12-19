@@ -69,7 +69,7 @@ describe('signing in, in a browser (spec 013 FR-1253, FR-1255, FR-1259, FR-1263)
     a.approve('ada');
     await page.waitForURL(`${a.PUB}/`, { timeout: 20000 });
     await page.waitForSelector('[data-signed-in]', { timeout: 20000 });
-    expect(await page.title()).toBe('All specs');
+    expect(await page.title()).toBe('Speckter · Home'); // spec 019 FR-1800: a signed-in person lands on the tile home
     expect(await page.textContent('[data-signed-in] span')).toBe('Signed in as Ada Lovelace (ada)');
     expect(page.url()).not.toMatch(/[?#]/); // no session, token or code in the address
   });
