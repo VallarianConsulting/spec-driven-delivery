@@ -1,4 +1,5 @@
 // Spec 006 stage 3 — everything the page shows, derived from the plain files.
+import { approverOf } from '../discover/agent-approval.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { REVIEW_KINDS } from '../discover/reviews.mjs';
@@ -131,7 +132,7 @@ export function buildView({ root, dir, state, config, human, arch, rows, ephemer
   return {
     name: basename(dir),
     header: {
-      status: state.approved ? 'approved' : 'draft', approvedBy: state.approvedBy || null,
+      status: state.approved ? 'approved' : 'draft', approvedBy: state.approvedBy || null, approvedAgent: approverOf(state.approvedBy),
       tier, floor: floor.tier, floorWhy: floor.reasons.join('; '),
       mode: state.answerMode,
       stakes: stakesOf(state), stakesLabel: stakesOf(state) ? STAKES_LABEL[stakesOf(state)] : null, stakesChoices: STAKES.map((k) => ({ key: k, label: STAKES_LABEL[k] })),

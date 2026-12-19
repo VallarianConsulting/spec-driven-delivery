@@ -18,7 +18,7 @@ const noDash = z.string().regex(/^[^-]/, 'must not start with "-"');
 const opt = (flag, v) => (v === undefined || v === null || v === '' ? [] : [`--${flag}`, String(v)]);
 
 // name -> [description, extra zod shape, (args) => argv]
-const TOOLS = {
+export const TOOLS = {
   spec_start: ['Start a spec from an idea and show the first question. The answer mode comes from spec.config.json; it cannot be chosen here.', {
     idea: z.string(), paths: z.string().optional(),
     stakes: z.enum(['internal', 'customer', 'sensitive']).optional().describe('what is at stake: internal, customer or sensitive. Allowed only where answer_mode lets the agent decide (agent or lead); left out, the first question asks it.'),
@@ -48,7 +48,7 @@ const TOOLS = {
   spec_reopen: ['Reopen a closed spec as a new version (<name>-v2) that copies its state, unlocked. The closed spec is not touched. Refused unless answer_mode is agent.', {}, () => ['reopen', [], []]],
   spec_archive: ['Hide a spec from the Live and Closed lists (recorded as the agent). Nothing is deleted; a person brings it back with spec unarchive.', {}, () => ['archive', [], []]],
   spec_status: ['Show answers done, size tier and every approval blocker.', {}, () => ['status', [], []]],
-  spec_approve: ['Approve the spec as the agent. Refused unless answer_mode is agent and nothing blocks; a named human approves in the CLI or the dashboard.', {}, () => ['approve', [], []]],
+  spec_approve: ['Approve the spec. In answer_mode agent, as the agent. In answer_mode lead, pass `as` (your agent name): it works only when that agent is on the approvers list of the config, and the approval records the agent and the human it acts for. Refused otherwise, and whenever something still blocks; a named human approves in the CLI or the dashboard.', { as: noDash.optional().describe('lead mode: the agent name on the approvers list'), for: noDash.optional().describe('lead mode: the human, when the agent is listed for more than one') }, (a) => ['approve', [...opt('as', a.as), ...opt('for', a.for)], []]],
   spec_plan: ['Build the plan from an approved spec. Refuses on an unapproved spec.', {}, () => ['plan', [], []]],
   spec_stakes: ['Show the stakes level (no level), or set it: internal, customer or sensitive. A change withdraws approval and re-runs the review rounds. Refused unless answer_mode is agent or lead.', {
     level: z.enum(['internal', 'customer', 'sensitive']).optional(),

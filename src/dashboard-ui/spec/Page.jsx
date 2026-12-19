@@ -78,7 +78,7 @@ function PageHead({ v, st }) {
           <Chip kind={st.live ? 'ok' : 'bad'} data-role="live">{st.live ? '● live' : '● reconnecting'}</Chip>
           <button className="btn hdr" type="button" data-testid="close-spec" aria-disabled={closeable ? undefined : 'true'} style={closeable ? undefined : { opacity: 0.45 }} title="Lock its answers; reopen it later as a new version" onClick={() => { if (closeable) act('/api/close', {}); }}>Close spec</button>
           {v.approved
-            ? <Chip kind="ok" data-done="" data-testid="approve-spec">Approved, plan drafted</Chip>
+            ? <Chip kind="ok" data-done="" data-testid="approve-spec" title={h.approvedBy ? `Approved by ${h.approvedBy}` : undefined}>{h.approvedAgent ? `Approved by ${h.approvedAgent.agent} for ${h.approvedAgent.for}` : 'Approved, plan drafted'}</Chip>
             : <button className="btn primary hdr" type="button" data-testid="approve-spec" data-action="done" aria-disabled={left ? 'true' : undefined} style={left ? { opacity: 0.45 } : undefined} onClick={() => act('/api/done', {})}>{left ? `Approve (${left} left)` : 'Approve'}</button>}
         </div>
       </div>

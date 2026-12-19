@@ -7,7 +7,7 @@
 //   spec next                       auto-answers agent-routed questions, shows the next one
 //   spec answer <id> <A|B|C|text>   [--by agent --evidence a,b]
 //   spec answer --batch <file.json>  several answers in one call (at most 25), then one next question
-//   spec status | spec approve --by "<name>" | spec tier <tier> [--reason r]
+//   spec status | spec approve --by "<name>" | spec approve --as <agent> [--for <human>] (lead mode, approvers list) | spec tier <tier> [--reason r]
 //   spec ambition run|add <text>|decide <n> <accepted|rejected> <why>
 //   spec compare  run|decide <n> <accepted|rejected> <why>
 //   spec allow-thin <term> [--answer <id>] --reason r --ticket T-###   (no --answer: one note covers every current occurrence)
@@ -43,6 +43,7 @@ import { runStack, stackStatus, planIsFinal, resolveStackBlocker, DEFAULT_MAX_ST
 import { writePlanFiles } from './plan-store.mjs';
 import { makeNotifier, emit } from './events.mjs';
 import { agentRefusal, logRefusal } from './identity.mjs';
+import { agentGate, approverOf } from './agent-approval.mjs';
 import { beginSpec, latestSpecDir, loadState, saveState as saveStateFile } from './store.mjs';
 import { assertOpen } from './lock.mjs';
 import { loadConfig } from '../config/load.mjs';
@@ -78,7 +79,7 @@ export const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discar
 // `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
 // so the flag is parsed rather than smuggled.
 export const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link', 'yes', 'dry-run', 'discard-edits', 'connections', 'rotate-token'];
-export const VALUE_FLAGS = ['batch', 'stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
+export const VALUE_FLAGS = ['batch', 'stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'for', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
 
 function parse(argv) {
   const pos = [];
@@ -617,8 +618,18 @@ export async function main(argv, opts = {}) {
 
       case 'approve': {
         const dir = dirOf();
+        // Spec 022 FR-2090: `--as <agent>` is an agent approval: lead mode only, and only for an agent on the approvers list.
+        let approver = flags.by;
+        if (flags.as !== undefined) {
+          const st0 = loadState(dir);
+          const g = agentGate(st0, flags.as, config().approvers, flags.for);
+          if (!g.ok) return refuse(dir, st0, 'approve', g.reason);
+          approver = g.name;
+        } else if (approverOf(approver)) {
+          return refuse(dir, loadState(dir), 'approve', 'a human name may not carry the agent approval tag: an agent approves with --as <agent>');
+        }
         { const { model: pm } = model(); const pr = await prepareForApproval(loadState(dir), { model: pm, budget: budget(), dir }); saveState(dir, pr.state); for (const n of pr.notes) err(`!! ${n}`); }
-        const r = approve(loadState(dir), flags.by);
+        const r = approve(loadState(dir), approver);
         if (!r.approved) {
           err(`Approval refused (${r.blockers.length}):`);
           for (const b of r.blockers) err(`  - ${b}`);

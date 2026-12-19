@@ -49,6 +49,33 @@ Who answers the questions of a spec: a person, an agent, an agent that must cite
 - Allowed: human, agent, evidence or lead
 - Example: `{"answer_mode":"human"}`
 
+### `approvers`
+
+The agents that may approve a spec, and the human each one acts for. Only in answer_mode lead, and only through `spec approve --as <agent>` or the MCP approve tool. An agent not on the list is refused; with no list, agents cannot approve. The approval line names both the agent and the human.
+
+- Type: array
+- Default: `[]`
+- Allowed: a list of object with the keys listed below
+- Example: `{"approvers":[{"agent":"build-agent","for":"Ada Lovelace"}]}`
+
+### `approvers[].agent`
+
+The name of the agent that may approve.
+
+- Type: string
+- Default: none
+- Allowed: text matching ^\S.*$
+- Example: `{"approvers":[{"agent":"build-agent"}]}`
+
+### `approvers[].for`
+
+The name of the human the agent approves for.
+
+- Type: string
+- Default: none
+- Allowed: text matching ^\S.*$
+- Example: `{"approvers":[{"for":"Ada Lovelace"}]}`
+
 ### `human_name`
 
 The name recorded when a person answers without saying who they are.
