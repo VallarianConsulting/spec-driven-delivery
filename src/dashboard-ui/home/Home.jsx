@@ -2,6 +2,7 @@
 // change is saved as it is made (PUT /api/layout), per signed-in person, so the layout comes back on any device. With nothing saved, the default set.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
+import { Brand } from '../shared/Brackets.jsx';
 import { Tile } from './tiles.jsx';
 import { useEndpoint, useChanges, chosenSpec, getJson, ApiError } from './data.js';
 import { DEFAULT_LAYOUT, TILES, fromWire, toWire, missing, add, remove, resize, shift, moveBefore } from './layout.js';
@@ -48,7 +49,6 @@ export function Home() {
   const reduced = useReducedMotion();
   const root = useRef(null);
   const specs = useEndpoint('/api/specs', 0);
-  const who = useEndpoint('/api/whoami', 0);
   const chosen = chosenSpec(specs.data);
   const open = ((specs.data && specs.data.specs) || []).filter((s) => s.status !== 'closed' && s.status !== 'archived');
   const tick = useChanges(chosen && chosen.id, specs.state === 'ready');
@@ -90,32 +90,23 @@ export function Home() {
   useTextFloor(root);
 
   const ctx = { specs, chosen, open, tick, reduced };
-  const name = who.data && who.data.signedIn ? (who.data.signedIn.display || who.data.signedIn.name) : null;
-  const human = name || (specs.data && specs.data.human) || '';
+  const human = (specs.data && specs.data.human) || '';
   const first = String(human).split(/[ @]/)[0];
-  const signedIn = !!(who.data && who.data.signedIn);
-  const signedLabel = signedIn ? (who.data.signedIn.display ? `${who.data.signedIn.display} (${who.data.signedIn.name})` : who.data.signedIn.name) : '';
-  const signOut = async () => { try { await fetch('/api/signout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }); } catch { /* reload either way */ } location.replace('/'); };
+  const initials = String(human).split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('') || '\u00b7';
   const specLink = chosen ? `/s/${chosen.id}` : '/library';
   const left = list ? missing(list) : [];
 
   return (
-    <div ref={root} className={editing ? 'editing' : ''} data-testid="speckter-home" data-motion={reduced ? 'off' : 'on'} data-own-signout="">
+    <div ref={root} className={editing ? 'editing' : ''} data-testid="speckter-home" data-motion={reduced ? 'off' : 'on'}>
       <header className="top" data-testid="app-header">
-        <a className="brand" href="/home" data-testid="brand">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="var(--rule4)" /><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-30 12 12)" /><circle cx="12" cy="12" r="2" fill="currentColor" /></svg>Speckter
-        </a>
+        <a className="brand" href="/home" data-testid="brand"><Brand bare />Speckter</a>
         <nav className="nav" aria-label="Pages" data-testid="nav">
           <a href="/home" data-testid="nav-home" aria-current="page">Home</a>
-          <a href={specLink} data-testid="nav-spec">Spec</a>
           <a href="/library" data-testid="nav-library">Library</a>
+          <a href={specLink} data-testid="nav-spec">Spec</a>
           <a href="/connections" data-testid="nav-connections">Connections</a>
         </nav>
-        <div className="right" {...(signedIn ? { 'data-signed-in': '' } : {})}>
-          {signedIn ? <span className="sr">Signed in as {signedLabel}</span> : null}
-          {human ? <div className="who"><span data-testid="who-name">{human}</span><div className="avatar" aria-hidden="true">{String(human).replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'}</div></div> : null}
-          {signedIn ? <button type="button" className="btn sm" data-testid="sign-out" onClick={signOut}>Sign out</button> : null}
-        </div>
+        <div className="right"><div className="who"><span data-testid="who-name">{human}</span><div className="avatar" aria-hidden="true">{initials}</div></div><span id="signout-slot" /></div>
       </header>
 
       <main className="wrap" data-testid="page-home">

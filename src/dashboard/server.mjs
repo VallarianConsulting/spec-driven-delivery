@@ -421,7 +421,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     if (!res.isPublic && /^text\/html/.test(type)) { const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body); return t.includes('src="/connections.js"') ? t.replace('</body>', '<script src="/modelkey.js" defer></script>\n</body>') : body; }
     if (!res.isPublic || !/^text\/html/.test(type)) return body;
     const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body);
-    return t.includes('/signin.js') || t.includes('src="/home.js"') ? body : t.replace('</body>', '<script src="/signout.js" defer></script>\n</body>');
+    return t.includes('/signin.js') ? body : t.replace('</body>', '<script src="/signout.js" defer></script>\n</body>');
   };
   function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
     body = forPublic(res, body, type);

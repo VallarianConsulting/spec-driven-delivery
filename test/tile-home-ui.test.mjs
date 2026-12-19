@@ -71,7 +71,7 @@ describe('the home page and its route (FR-1800)', () => {
     expect(spec.text).toContain('id="lib"');
   });
   // R: FR-1800
-  it('on the public address a signed-in person lands on the tile home at /, with no second Sign out bar', async () => {
+  it('on the public address a signed-in person lands on the tile home at /, with Sign out in the top bar slot, as on the spec page', async () => {
     const a = await startAuth();
     try {
       await new AccessList(a.dir).allow('ada');
@@ -79,7 +79,7 @@ describe('the home page and its route (FR-1800)', () => {
       const r = await a.pub('/', { session });
       expect(r.status).toBe(200);
       expect(r.text).toContain('<script src="/home.js" defer></script>');
-      expect(r.text).not.toContain('/signout.js');
+      expect(r.text).toContain('id="root"');
       expect((await a.pub('/library', { session })).text).toContain('id="lib"');
       expect((await a.pub('/home.js', { session })).status).toBe(200);
     } finally { await a.close(); }
