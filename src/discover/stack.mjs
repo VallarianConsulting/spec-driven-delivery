@@ -162,7 +162,7 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
       const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
       const u = cur.usage || { calls: 0, usd: 0, maxCall: 0 };
       let w = Math.max(1, Math.min(width, b.maxCalls - u.calls));
-      const free = (b.pricing?.in ?? 0) === 0 && (b.pricing?.out ?? 0) === 0;
+      const free = [b.pricing, ...Object.values(b.rolePricing || {})].every((p) => (p?.in ?? 0) === 0 && (p?.out ?? 0) === 0); // every price is 0: nothing to hold back for
       if (!free && (u.usd || 0) + w * (u.maxCall || 0) > b.maxCostUsd) w = 1;
       const batch = ids.slice(i, i + w);
       i += w - width;
