@@ -629,6 +629,28 @@ export function roleUsage(usage, budget) {
 }
 
 // `retry: false` marks a call that is itself a retry (a content retry): its own timeout or cut-off is not retried again.
+// FR-2080: two model steps that start from the same state and run together each return their own copy of it. This puts them back
+// into one: `a` is kept whole, and from `b` it takes only what b is allowed to change (`fields`), its calls (usage) and its log lines.
+export function mergeBranches(base, a, b, fields = []) {
+  const ub = base.usage || {}; const ua = a.usage || ub; const uc = b.usage || ub;
+  const sum = (k) => (ub[k] || 0) + ((ua[k] || 0) - (ub[k] || 0)) + ((uc[k] || 0) - (ub[k] || 0));
+  const top = (k) => Math.max(ub[k] || 0, ua[k] || 0, uc[k] || 0);
+  let usage = a.usage || b.usage ? { ...ua, calls: sum('calls'), usd: round6(sum('usd')), inTok: sum('inTok'), outTok: sum('outTok'), maxCall: top('maxCall'), maxInTok: top('maxInTok'), maxOutTok: top('maxOutTok') } : base.usage;
+  const roles = new Set([...Object.keys(ua.byRole || {}), ...Object.keys(uc.byRole || {})]);
+  if (roles.size) {
+    const z = { calls: 0, inTok: 0, outTok: 0, maxInTok: 0, maxOutTok: 0 };
+    const at = (u, r) => ((u.byRole || {})[r]) || z;
+    usage = { ...usage, byRole: Object.fromEntries([...roles].map((r) => {
+      const o = at(ub, r); const x = at(ua, r); const y = at(uc, r);
+      return [r, { calls: o.calls + (x.calls - o.calls) + (y.calls - o.calls), inTok: o.inTok + (x.inTok - o.inTok) + (y.inTok - o.inTok), outTok: o.outTok + (x.outTok - o.outTok) + (y.outTok - o.outTok), maxInTok: Math.max(o.maxInTok, x.maxInTok, y.maxInTok), maxOutTok: Math.max(o.maxOutTok, x.maxOutTok, y.maxOutTok) }];
+    })) };
+  }
+  const merged = { ...a, log: [...(a.log || []), ...(b.log || []).slice((base.log || []).length)] };
+  if (usage) merged.usage = usage;
+  for (const f of fields) merged[f] = b[f];
+  return merged;
+}
+
 export async function metered(state, model, task, input, budget, { retry = true } = {}) {
   const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
   const pin = b.pricing?.in ?? 0; const pout = b.pricing?.out ?? 0;

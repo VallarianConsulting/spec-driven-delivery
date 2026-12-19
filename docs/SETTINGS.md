@@ -420,7 +420,7 @@ How many model calls this one process may have in flight at once; the rest wait 
 
 ### `model.timeout_ms`
 
-How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number. A number you set always wins. Left out, each task has its own default (90 s to 300 s), and a model on your own hosts waits at least 240 s; `spec config check` shows each task and why. A call that times out is never retried.
 
 - Type: either
 - Default: none
@@ -546,7 +546,7 @@ How many model calls this one process may have in flight at once; the rest wait 
 
 ### `roles.interviewer.timeout_ms`
 
-How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number. A number you set always wins. Left out, each task has its own default (90 s to 300 s), and a model on your own hosts waits at least 240 s; `spec config check` shows each task and why. A call that times out is never retried.
 
 - Type: either
 - Default: none
@@ -663,7 +663,7 @@ How many model calls this one process may have in flight at once; the rest wait 
 
 ### `roles.writer.timeout_ms`
 
-How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number. A number you set always wins. Left out, each task has its own default (90 s to 300 s), and a model on your own hosts waits at least 240 s; `spec config check` shows each task and why. A call that times out is never retried.
 
 - Type: either
 - Default: none
@@ -780,7 +780,7 @@ How many model calls this one process may have in flight at once; the rest wait 
 
 ### `roles.reviewer.timeout_ms`
 
-How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
+How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number. A number you set always wins. Left out, each task has its own default (90 s to 300 s), and a model on your own hosts waits at least 240 s; `spec config check` shows each task and why. A call that times out is never retried.
 
 - Type: either
 - Default: none

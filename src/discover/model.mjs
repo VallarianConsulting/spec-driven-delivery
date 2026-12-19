@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { Agent } from 'undici';
 import { processLimiter, untilNotBusy } from './model-gate.mjs';
 import { ROLES, RoleRouter, roleBlock, roleEnvName } from '../config/roles.mjs';
+import { DEFAULT_TIMEOUT_MS, decideTimeout } from '../config/timeouts.mjs';
+import { whereOf } from '../dashboard/cost.mjs';
 
 export const NO_MODEL_MESSAGE = 'skipped: no model configured';
 
@@ -177,14 +179,9 @@ export class CutOffError extends Error {
 }
 export const SYSTEM_PROMPTS = SYSTEM;
 
-// Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
-export const DEFAULT_TIMEOUT_MS = 90000;
-const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 240000, 'kind-classify': 120000, 'card-draft': 300000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
-const timeoutOf = (task, t) => {
-  if (typeof t === 'number' && t > 0) return t;
-  const o = t && typeof t === 'object' ? Number(t[task]) : 0;
-  return o > 0 ? o : (TASK_TIMEOUT_MS[task] || DEFAULT_TIMEOUT_MS);
-};
+// Timeouts per task (FR-705, FR-2070): ONE function decides, decideTimeout in src/config/timeouts.mjs.
+// `model.timeout_ms` is a number (all tasks) or an object (per task); with none set, the default follows where the model runs.
+export { DEFAULT_TIMEOUT_MS };
 
 // A call that did not finish in time (FR-706).
 export class TimeoutError extends Error {
@@ -301,7 +298,8 @@ export class AnthropicModel {
     this.fetch = f;
     this.timeoutMs = timeoutMs;
     this.limits = checkLimits(limits);
-    this.timeoutFor = (task) => timeoutOf(task, this.timeoutMs);
+    this.where = whereOf({ provider: 'anthropic' }); // a paid API
+    this.timeoutFor = (task) => decideTimeout(task, this.timeoutMs, this.where).ms;
     this.lastUsage = null;
   }
   async run(task, input = {}, { maxTokens, timeoutMs } = {}) {
@@ -366,7 +364,8 @@ export class OpenAICompatibleModel {
     this.apiKey = apiKey;
     this.fetch = f;
     this.timeoutMs = timeoutMs;
-    this.timeoutFor = (task) => timeoutOf(task, this.timeoutMs);
+    this.where = whereOf({ provider: 'openai-compatible', base_url: this.baseUrl }); // the same own-host test as the call cap
+    this.timeoutFor = (task) => decideTimeout(task, this.timeoutMs, this.where).ms;
     this.limits = checkLimits(limits);
     this.lastUsage = null;
   }

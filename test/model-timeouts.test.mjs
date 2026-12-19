@@ -4,12 +4,13 @@ import { metered } from '../src/discover/v2.mjs';
 
 const hang = () => { const f = (u, init) => { f.seen.push(init.signal); return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))); }; f.seen = []; return f; };
 const ok = { ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"a":1}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }) };
-const oa = (f, timeoutMs) => new OpenAICompatibleModel({ baseUrl: 'http://127.0.0.1:1/v1', name: 'm', fetch: f, timeoutMs });
+const PAID = 'https://models.example.com/v1'; // a paid API keeps the per-task defaults; a model on our own hosts waits longer (FR-2070)
+const oa = (f, timeoutMs, baseUrl = 'http://127.0.0.1:1/v1') => new OpenAICompatibleModel({ baseUrl, name: 'm', fetch: f, timeoutMs });
 
 describe('per-task timeouts (FR-705)', () => {
   // R: FR-705
   it('defaults: plan 300s, stack-challenge 180s, arch-draft 240s, everything else 90s', () => {
-    for (const M of [oa(null), new AnthropicModel({ apiKey: 'k' })]) {
+    for (const M of [oa(null, null, PAID), new AnthropicModel({ apiKey: 'k' })]) {
       expect(M.timeoutFor('plan')).toBe(300000);
       expect(M.timeoutFor('stack-challenge')).toBe(180000);
       expect(M.timeoutFor('arch-draft')).toBe(240000);
@@ -21,7 +22,7 @@ describe('per-task timeouts (FR-705)', () => {
   it('model.timeout_ms: a number is every task, an object is per task and keeps the defaults for the rest', () => {
     const num = resolveModel({ env: {}, config: { model: { provider: 'openai-compatible', base_url: 'http://127.0.0.1:1/v1', name: 'm', timeout_ms: 5000 } } }).model;
     expect(['plan', 'options'].map((t) => num.timeoutFor(t))).toEqual([5000, 5000]);
-    const obj = resolveModel({ env: {}, config: { model: { provider: 'openai-compatible', base_url: 'http://127.0.0.1:1/v1', name: 'm', timeout_ms: { plan: 400000 } } } }).model;
+    const obj = resolveModel({ env: {}, config: { model: { provider: 'openai-compatible', base_url: PAID, name: 'm', timeout_ms: { plan: 400000 } } } }).model;
     expect(['plan', 'options', 'stack-challenge'].map((t) => obj.timeoutFor(t))).toEqual([400000, 90000, 180000]);
     const anth = resolveModel({ env: { ANTHROPIC_API_KEY: 'k' }, config: { model: { timeout_ms: { compare: 777 } } } }).model;
     expect(anth.timeoutFor('compare')).toBe(777);
