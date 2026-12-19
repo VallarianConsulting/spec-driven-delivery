@@ -6,6 +6,7 @@
 import { metered, BudgetError, nextItem } from './v2.mjs';
 import { readArch } from '../dashboard/arch.mjs';
 import { assertOpen } from './lock.mjs';
+import { answersForPrompt, chatForPrompt } from './prompt-context.mjs';
 
 const MAX_TEXT = 4000;
 const RECENT = 20;
@@ -31,9 +32,9 @@ export async function chatTurn(state, { text, from, who = null, model, budget, d
   const arch = dir ? readArch(dir) : null;
   const input = {
     idea: cur.idea,
-    answers: cur.answers,
+    answers: answersForPrompt(cur.answers),
     graph: arch ? { components: arch.components.map(({ id, label, assumed }) => ({ id, label, assumed: !!assumed })), edges: arch.edges } : null,
-    chat: recentChat(cur),
+    chat: chatForPrompt(recentChat(cur)),
     waiting: item.kind === 'question' ? { id: item.q.id, ask: item.q.ask || item.q.prompt || item.q.id } : null,
   };
   let m;

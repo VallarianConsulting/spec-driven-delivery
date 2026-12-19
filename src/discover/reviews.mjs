@@ -9,6 +9,7 @@ import { askedSoFar } from './ai-question.mjs';
 import { readArch } from '../dashboard/arch.mjs';
 import { effectiveStakes, stakesBrief, screenProposal, recordCut } from './stakes.mjs';
 import { oneLine } from './plain.mjs';
+import { answersForPrompt, askedForPrompt } from './prompt-context.mjs';
 
 export const REVIEW_KINDS = {
   security: { label: 'security', ask: 'Does any piece open a security hole: auth, secrets, injection, webhooks, payments, customer data?' },
@@ -72,7 +73,7 @@ export async function runReview(state, kindIn, { model, budget, dir, by = 'human
   const { input } = context(state, dir);
   if (!model) return { state, summary: null, questionIds: [], note: 'no model: the review did not run' };
   let m;
-  try { m = await metered(state, model, 'review', { ...input, kind, ask: REVIEW_KINDS[kind].ask, answers: state.answers, asked: askedSoFar(state) }, budget); } catch (e) {
+  try { m = await metered(state, model, 'review', { ...input, kind, ask: REVIEW_KINDS[kind].ask, answers: answersForPrompt(state.answers), asked: askedForPrompt(askedSoFar(state)) }, budget); } catch (e) {
     if (e instanceof BudgetError) return { state, summary: null, questionIds: [], note: `the review did not run: ${e.message}` };
     throw e;
   }

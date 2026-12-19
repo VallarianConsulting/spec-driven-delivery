@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { metered, BudgetError, v2Questions, nextItem, validateOptionsReply, applyAnswer } from './v2.mjs';
 import { readArch } from '../dashboard/arch.mjs';
+import { answersForPrompt, askedForPrompt, chatForPrompt } from './prompt-context.mjs';
 
 const SPEC_CHARS = 12000;
 const isAi = (state, id) => (state.followUpMeta || {})[id] === 'ai';
@@ -47,11 +48,11 @@ export async function aiNextQuestion(state, { model, budget, dir }) {
     idea: state.idea,
     spec: specFile && existsSync(specFile) ? readFileSync(specFile, 'utf8').slice(0, SPEC_CHARS) : '',
     graph: arch ? { components: arch.components.map(({ id, label, assumed, why, alternative }) => ({ id, label, assumed: !!assumed, why: why || null, alternative: alternative || null })), edges: arch.edges } : null,
-    answers: state.answers,
-    chat: (state.chat || []).slice(-10).map(({ from, text }) => ({ from, text })),
+    answers: answersForPrompt(state.answers),
+    chat: chatForPrompt((state.chat || []).slice(-10).map(({ from, text }) => ({ from, text }))),
     checklist,
   };
-  const asked = askedSoFar(state);
+  const asked = askedForPrompt(askedSoFar(state)); // the engine's own repeat check (repeatReason) still reads the full list
   // One try, and at most one retry when the reply is a repeat (FR-745). Still one model call at a time.
   let cur = state, r, q = '', opts;
   const avoid = [];
