@@ -416,3 +416,46 @@ describe('the text floor of the approved look (FR-1806)', () => {
     }
   });
 });
+
+describe('a GitHub that is not connected yet reads as a calm empty state (Kira-prime, demo)', () => {
+  const LINE = "GitHub isn't connected yet. Connect it on the Connections page.";
+  const RAW = 'GitHub is not connected: connect it with `spec connect github`';
+  const json = (b, status = 200) => (r) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(b) });
+  // R: FR-1808
+  it('Tests with a reason shows one plain line and a link to /connections: empty, no error look, no raw message', async () => {
+    await put(wire(['tests']));
+    const { page } = await visit();
+    await page.route('**/api/tests*', json({ runs: [], reason: RAW }));
+    await home(page);
+    await page.waitForSelector('[data-testid="tile-tests"][data-state="empty"]');
+    expect(await page.textContent('[data-testid="tests-empty"]')).toBe(LINE);
+    expect(await page.getAttribute('[data-testid="tests-open"]', 'href')).toBe('/connections');
+    expect(await page.$('[data-testid="tile-error-chip"]')).toBeNull();
+    expect(await page.textContent('[data-testid="tile-tests"]')).not.toMatch(/spec connect|Error|stack/);
+  });
+  // R: FR-1809
+  it('Activity with no entries and a reason shows the same line and link; with entries it adds a calm note, never the raw reason', async () => {
+    await put(wire(['activity']));
+    const { page } = await visit();
+    await page.route('**/api/activity*', json({ entries: [], reason: RAW }));
+    await home(page);
+    await page.waitForSelector('[data-testid="tile-activity"][data-state="empty"]');
+    expect(await page.textContent('[data-testid="activity-empty"]')).toBe(LINE);
+    expect(await page.getAttribute('[data-testid="activity-open"]', 'href')).toBe('/connections');
+    await page.unroute('**/api/activity*');
+    await page.route('**/api/activity*', json({ entries: [{ type: 'commit', event: 'commit', what: 'a change', who: 'Eric', when: new Date().toISOString(), link: null }], reason: RAW }));
+    await page.reload();
+    await page.waitForSelector('[data-testid="tile-activity"][data-state="ready"]');
+    expect(await page.textContent('[data-testid="activity-reason"]')).toContain(LINE);
+    expect(await page.textContent('[data-testid="tile-activity"]')).not.toMatch(/spec connect/);
+  });
+  // R: FR-1808
+  it('a 502 is still the error state, kept apart from not-connected', async () => {
+    await put(wire(['tests']));
+    const { page } = await visit();
+    await page.route('**/api/tests*', json({ error: 'GitHub could not be read' }, 502));
+    await home(page);
+    await page.waitForSelector('[data-testid="tile-tests"][data-state="error"]');
+    expect(await page.textContent('[data-testid="tests-error"]')).toMatch(/GitHub could not be read/);
+  });
+});

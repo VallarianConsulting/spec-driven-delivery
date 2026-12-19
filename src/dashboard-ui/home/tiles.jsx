@@ -69,6 +69,8 @@ const Failed = ({ id, children }) => (<p className="say bad" role="alert" data-t
 const errChip = <span className="st bad" data-testid="tile-error-chip">Error</span>;
 const why = (e) => (e && e.message ? e.message : 'unknown cause');
 const Foot = ({ id, href, children, external }) => (<a href={href} className="say" style={{ color: 'var(--fg3)' }} data-testid={`open-${tileOf(id).ref}`} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{children}</a>);
+// The server's reasons for having no GitHub data are for logs and the terminal; the tile says one calm line and points at Connections.
+const GH_LINE = "GitHub isn't connected yet. Connect it on the Connections page.";
 const Cp = ({ title, children }) => (<div className="cp" style={{ marginTop: 'auto' }}><h3>{title}</h3><p>{children}</p></div>);
 
 // One shape for every tile: how the data resolved becomes a state; `ready` renders `ok`. `reads` are the endpoint answers the tile needs.
@@ -258,7 +260,9 @@ function Tests({ frame, ctx }) {
     body = <Failed id="tests">{github ? 'GitHub could not be read, so the checks cannot be shown. For example, the connection may not have the Checks permission.' : `The checks could not be read: ${why(r.error)}.`}</Failed>;
   } else if (state === 'empty') {
     const reason = tests.data && tests.data.reason;
-    body = <Empty id="tests">{ctx.chosen ? (reason ? `No checks to show: ${reason}.` : 'No checks have run on this spec’s pull requests yet.') : NO_SPEC}</Empty>;
+    body = ctx.chosen && reason
+      ? <Empty id="tests" href="/connections" link="Open connections">{GH_LINE}</Empty>
+      : <Empty id="tests">{ctx.chosen ? 'No checks have run on this spec\u2019s pull requests yet.' : NO_SPEC}</Empty>;
   } else {
     const n = (c) => runs.filter((x) => x.conclusion === c).length;
     const firstFail = runs.find((x) => x.conclusion === 'fail');
@@ -283,14 +287,18 @@ function Activity({ frame, ctx }) {
   if (state === 'ready' && !entries.length) state = 'empty';
   if (state === 'loading') body = <Loading id="activity" />;
   else if (state === 'error') body = <Failed id="activity">The activity could not be read: {why(r.error)}.</Failed>;
-  else if (state === 'empty') body = <Empty id="activity">{ctx.chosen ? 'Nothing has changed on this spec yet.' : NO_SPEC}</Empty>;
+  else if (state === 'empty') {
+    body = ctx.chosen && act.data && act.data.reason
+      ? <Empty id="activity" href="/connections" link="Open connections">{GH_LINE}</Empty>
+      : <Empty id="activity">{ctx.chosen ? 'Nothing has changed on this spec yet.' : NO_SPEC}</Empty>;
+  }
   else {
     const head = entries[0];
     body = (
       <>
         <ActivityFlow entries={entries} />
         <ActivityFlow entries={entries} vertical />
-        {act.data.reason ? <p className="sub" data-testid="activity-reason">Not everything is shown: {act.data.reason}.</p> : null}
+        {act.data.reason ? <p className="sub" data-testid="activity-reason">{GH_LINE} <a href="/connections" style={{ color: 'var(--fg3)' }}>Open connections</a></p> : null}
         <Cp title="Activity">{`${ago(head.when)}: ${head.who || 'someone'} ${head.what}.`}</Cp>
       </>
     );
