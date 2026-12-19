@@ -313,7 +313,7 @@ export function routeFor(state, q) {
   return 'human';
 }
 
-export function nextItem(state) {
+export function openQueue(state) {
   const qs = v2Questions(state);
   const open = qs.filter((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && x.required);
   // A skipped question (stage 3) goes behind the others; when only skipped ones remain, the first comes back.
@@ -328,8 +328,20 @@ export function nextItem(state) {
   // Spec 007 B3: "What is at stake?" is the very first question, ahead of the AI's, the shape checklists and "who runs it".
   const stakes = open.find((x) => x.id === 'f-stakes');
   const q = stakes || queue.find((x) => !(state.skipped || []).includes(x.id)) || queue[0];
+  return { q, queue };
+}
+
+export function nextItem(state) {
+  const { q } = openQueue(state);
   if (q) return { kind: 'question', q, route: routeFor(state, q) };
   return { kind: 'done' };
+}
+
+// Lead mode (spec 022): every open question the agent can answer now, the one nextItem picks first, then the rest in queue order.
+export function openQuestions(state, max = 25) {
+  const { q, queue } = openQueue(state);
+  if (!q) return [];
+  return [q, ...queue.filter((x) => x.id !== q.id)].slice(0, max);
 }
 
 // ---------------------------------------------------------------------------

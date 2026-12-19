@@ -14,3 +14,7 @@ Dogfood: the spec was written through Speckter itself, in lead mode, in a scratc
 ## Lane C: agents that develop Speckter
 
 - [x] T-2030 (FR-2000) the repo `.mcp.json` registers the `spec` server beside GitHub; a short `speckter` skill says how an agent runs a spec in lead mode; README lines: .mcp.json, .claude/skills/speckter/SKILL.md, .claude/README.md, README.md.
+
+## Lane D: batch is the default in lead mode
+
+- [x] T-2050 (FR-2000) `spec next` / `spec_next` in lead mode list every open question (up to 25) with options, recommendations and the batch instruction; a single lead answer prints a batch hint; skill, README and MCP descriptions say batch by default; one batch of N answers is one arch-draft and one review-suggest call: src/discover/v2.mjs, src/discover/spec-cli.mjs, src/connector/server.mjs; test/lead-batch-default.test.mjs.
