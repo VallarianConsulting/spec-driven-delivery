@@ -231,7 +231,7 @@ describe('the secret (FR-1283)', () => {
   });
   // R: FR-1283
   it('a placeholder client id is a half-config too: no redirect', async () => {
-    const a = await go({ config: {} }); await allow(a, 'ada');
+    const a = await go({ config: { connectors: { github: { client_id: 'PLACEHOLDER-vallarian-github-app-client-id' } } } }); await allow(a, 'ada');
     const b = await begin(a);
     expect(b.status).toBe(503); expect(b.headers.location).toBeUndefined();
   });
