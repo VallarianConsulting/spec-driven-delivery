@@ -13,11 +13,26 @@
 //
 // Usage: node scripts/trace/collect.mjs --base <sha> --head <sha>
 //        [--repo <dir>] [--report-out <file>] [--json-out <file>]
+//        [--baseline <ref> [--trunk]]
+//
+// RATCHET (VAL-1492). With --baseline <ref> the gate fails only on NEW problems. The same
+// checker runs twice: on the PR head, and on the merge base of <ref> and the head (no
+// commits in range there, so commit/task failures can only be the PR's own). A failure is
+// NEW when its stable key (rule + file + id) is at head and absent at the base; CLEARED
+// when it is at the base and gone at head; CARRIED when it is on both (old debt, reported
+// with a pointer to VAL-1492, never failed). The baseline is always derived from git, never
+// written by hand; there is no allowlist. Every failure kind is ratcheted.
+// With --trunk (a push to the trunk, no PR base) <ref> is the previous trunk commit (the push's
+// before-sha) and the compare is the SAME keyed one: a NEW key fails, cleared and carried keys
+// are reported, and an all-zero before-sha (first push) reports the totals and passes. Without --baseline the
+// collector behaves exactly as before (every failure fails; the dashboard workflow uses that).
 
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkTraceability, parseTasks } from '../../src/trace/check.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { checkTraceability, parseTasks, failureKey } from '../../src/trace/check.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, dflt = null) => {
@@ -28,10 +43,12 @@ const repo = opt('repo', process.cwd());
 const base = opt('base');
 const head = opt('head');
 if (!base || !head) {
-  console.error('usage: collect.mjs --base <sha> --head <sha> [--repo <dir>] [--report-out <file>] [--json-out <file>]');
+  console.error('usage: collect.mjs --base <sha> --head <sha> [--repo <dir>] [--report-out <file>] [--json-out <file>] [--baseline <ref> [--trunk]]');
   process.exit(2);
 }
 
+// Gather the repo state at <repo> over base..head and run the checker on it.
+function collectAt(repo, base, head) {
 const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 // -- specs ----------------------------------------------------------------------------
@@ -249,6 +266,102 @@ result.dashboard = {
   testTags: [...new Set(testTags)],
   requirements: dashReqs,
 };
+return result;
+}
+
+const gitIn = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
+const resolve = (dir, ref) => { try { return gitIn(dir, 'rev-parse', '--verify', '-q', `${ref}^{commit}`); } catch { return null; } };
+
+const baselineRef = opt('baseline');
+const trunk = args.includes('--trunk');
+
+// A throwaway checkout of a commit, so each side of the comparison is read from git
+// itself (never from whatever happens to be in the working directory).
+const worktrees = [];
+const checkoutAt = (sha) => {
+  const dir = mkdtempSync(join(tmpdir(), 'trace-ratchet-wt-'));
+  gitIn(repo, 'worktree', 'add', '--detach', '-f', dir, sha);
+  worktrees.push(dir);
+  return dir;
+};
+const cleanup = () => {
+  for (const d of worktrees.splice(0)) {
+    try { gitIn(repo, 'worktree', 'remove', '--force', d); } catch { /* fall through */ }
+    try { rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+  try { gitIn(repo, 'worktree', 'prune'); } catch { /* best effort */ }
+};
+
+const slim = (f) => ({ rule: f.rule, file: f.file ?? '', id: f.id ?? '', message: f.message });
+let result;
+let ratchet = null;
+let exitOk;
+
+if (!baselineRef) {
+  result = collectAt(repo, base, head);
+  exitOk = result.ok;
+} else {
+  const headSha = resolve(repo, head);
+  if (!headSha) { console.error(`trace ratchet: cannot resolve --head ${head}`); process.exit(2); }
+  let baseSha = null;
+  let baselineNote = '';
+  if (/^0+$/.test(baselineRef)) {
+    baselineNote = 'no previous trunk commit';
+  } else {
+    const refSha = resolve(repo, baselineRef);
+    if (!refSha) { console.error(`trace ratchet: cannot resolve --baseline ${baselineRef}; failing closed (no baseline, no pass)`); process.exit(2); }
+    if (trunk) baseSha = refSha;
+    else {
+      try { baseSha = gitIn(repo, 'merge-base', refSha, headSha); }
+      catch { console.error(`trace ratchet: no merge base between ${baselineRef} and ${head}; failing closed`); process.exit(2); }
+    }
+  }
+  try {
+    const headDir = resolve(repo, 'HEAD') === headSha ? repo : checkoutAt(headSha);
+    // A first push has no previous commit, so there is no range to read commits from.
+    const rangeBase = baseSha ? base : headSha;
+    result = collectAt(headDir, rangeBase, headSha);
+    let baseResult = null;
+    if (baseSha) baseResult = collectAt(checkoutAt(baseSha), baseSha, baseSha); // empty range: the base owns no commits
+    const headF = result.failures.map(slim);
+    const lines = [];
+    if (!baseResult) {
+      ratchet = { mode: 'trunk', baselineRef, baselineSha: null, baselineTotal: null, headTotal: headF.length, new: [], cleared: [], carried: 0, ok: true };
+      lines.push(`TRUNK — ${baselineNote}; totals: ${headF.length} failure(s). Nothing to compare against, so nothing fails.`);
+    } else {
+      const baseF = baseResult.failures.map(slim);
+      const baseKeys = new Set(baseF.map(failureKey));
+      const headKeys = new Set(headF.map(failureKey));
+      const fresh = headF.filter((f) => !baseKeys.has(failureKey(f)));
+      const cleared = baseF.filter((f) => !headKeys.has(failureKey(f)));
+      const carried = headF.length - fresh.length;
+      const sha7 = baseSha.slice(0, 7);
+      if (trunk) {
+        const ok = fresh.length === 0;
+        ratchet = { mode: 'trunk', baselineRef, baselineSha: baseSha, baselineTotal: baseF.length, headTotal: headF.length, new: fresh, cleared, carried, ok };
+        lines.push(`TRUNK (VAL-1492) — ${headF.length} failure(s) now, ${baseF.length} on the previous trunk commit ${sha7}; keyed compare, only NEW failures fail.`);
+        lines.push(`  NEW failures (${fresh.length}):${fresh.length ? '' : ' none'}`);
+        for (const f of fresh) lines.push(`    [${f.rule}] ${f.message}`);
+        lines.push(`  CLEARED (${cleared.length}):${cleared.length ? '' : ' none'}`);
+        for (const f of cleared) lines.push(`    [${f.rule}] ${f.message}`);
+        lines.push(`  carried over: ${carried} old failure(s), tracked in Linear VAL-1492.`);
+      } else {
+        ratchet = { mode: 'pr', baselineRef, baselineSha: baseSha, baselineTotal: baseF.length, headTotal: headF.length, new: fresh, cleared, carried, ok: fresh.length === 0 };
+        lines.push(`TRACE RATCHET (VAL-1492) — head compared with its merge base ${sha7} (base ${baselineRef}); only NEW failures fail.`);
+        lines.push(`  NEW failures (${fresh.length}):${fresh.length ? '' : ' none'}`);
+        for (const f of fresh) lines.push(`    [${f.rule}] ${f.message}`);
+        lines.push(`  CLEARED (${cleared.length}):${cleared.length ? '' : ' none'}`);
+        for (const f of cleared) lines.push(`    [${f.rule}] ${f.message}`);
+        lines.push(`  carried over: ${carried} old failure(s) already on the base, not failed here; they are tracked in Linear VAL-1492.`);
+      }
+    }
+    result.ratchet = ratchet;
+    result.report = `${result.report}\n\n${lines.join('\n')}`;
+    exitOk = ratchet.ok;
+  } finally {
+    cleanup();
+  }
+}
 
 const reportOut = opt('report-out');
 const jsonOut = opt('json-out');
@@ -256,9 +369,17 @@ if (reportOut) writeFileSync(reportOut, result.report + '\n');
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(result, null, 2) + '\n');
 
 console.log(result.report);
-if (result.failures.length) {
-  console.error(`\nTRACE CHECK FAILED — ${result.failures.length} failure(s):`);
-  for (const f of result.failures) console.error(`  [${f.rule}] ${f.message}`);
+if (!exitOk) {
+  if (ratchet && ratchet.mode === 'pr') {
+    console.error(`\nTRACE CHECK FAILED — ${ratchet.new.length} NEW failure(s) (${ratchet.carried} carried-over old failure(s) not counted, VAL-1492):`);
+    for (const f of ratchet.new) console.error(`  [${f.rule}] ${f.message}`);
+  } else if (ratchet) {
+    console.error(`\nTRACE CHECK FAILED — the push added ${ratchet.new.length} NEW failure(s) on the trunk (${ratchet.carried} carried over, VAL-1492):`);
+    for (const f of ratchet.new) console.error(`  [${f.rule}] ${f.message}`);
+  } else {
+    console.error(`\nTRACE CHECK FAILED — ${result.failures.length} failure(s):`);
+    for (const f of result.failures) console.error(`  [${f.rule}] ${f.message}`);
+  }
 }
 const areaFlags = result.flags.filter((f) => f.kind !== 'docs');
 const docsFlags = result.flags.filter((f) => f.kind === 'docs');
@@ -270,4 +391,4 @@ if (docsFlags.length) {
   console.log(`\nDOCS FLAGS — ${docsFlags.length} commit(s) touching only documentation outside every spec's paths (a human decision, not a failure):`);
   for (const f of docsFlags) console.log(`  commit ${f.commit}: ${f.files.join(', ')}`);
 }
-process.exit(result.ok ? 0 : 1);
+process.exit(exitOk ? 0 : 1);
