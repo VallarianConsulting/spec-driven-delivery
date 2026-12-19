@@ -1,0 +1,148 @@
+{
+  "type": "build",
+  "idea": "Per-spec repository: link a spec's Tests and Activity tiles to the repo where its work lands (for example kira-infra), not only this repo",
+  "repoContext": null,
+  "paths": null,
+  "pack": [],
+  "contextAnswers": [],
+  "sizeTriage": {
+    "size": "mid",
+    "path": "full"
+  },
+  "answers": {
+    "f-stakes": "Internal: our own tool or team uses it"
+  },
+  "askedOrder": [
+    "f-stakes"
+  ],
+  "skipped": [],
+  "pendingFollowUps": [
+    {
+      "id": "ai-q1",
+      "prompt": "How does a spec get its repository binding set — is it a dedicated form screen for the owner, a config file edited outside the app, or an inline repo picker on the spec detail page right next to the Tests and Activity tiles?"
+    }
+  ],
+  "contradictions": [],
+  "approved": false,
+  "v": 2,
+  "answerMode": "evidence",
+  "meta": {
+    "f-stakes": {
+      "by": "human",
+      "evidence": [],
+      "kind": "option",
+      "keys": [
+        "A"
+      ]
+    }
+  },
+  "log": [
+    {
+      "ev": "answer",
+      "qid": "f-stakes",
+      "by": "human"
+    },
+    {
+      "ev": "stakes-changed",
+      "from": null,
+      "to": "internal",
+      "by": "human"
+    },
+    {
+      "ev": "started",
+      "by": "human"
+    },
+    {
+      "ev": "ai-question",
+      "qid": "ai-q1",
+      "covers": [
+        "shape:repo-settings:screen:users",
+        "shape:repo-settings:screen:actions"
+      ]
+    }
+  ],
+  "reopened": [],
+  "followUpMeta": {
+    "ai-q1": "ai"
+  },
+  "tier": null,
+  "tierReason": null,
+  "ambition": null,
+  "compare": null,
+  "thinAllow": {},
+  "askStakes": true,
+  "stakes": "internal",
+  "usage": {
+    "calls": 3,
+    "usd": 0.062838,
+    "maxCall": 0.021747,
+    "inTok": 4541,
+    "outTok": 3281,
+    "maxInTok": 2774,
+    "maxOutTok": 1268
+  },
+  "shapes": {
+    "boxes": {
+      "spec-page": {
+        "label": "spec detail page",
+        "kind": "screen",
+        "new": false,
+        "external": false
+      },
+      "repo-settings": {
+        "label": "spec repo binding form",
+        "kind": "screen",
+        "new": false,
+        "external": false
+      },
+      "spec-api": {
+        "label": "spec tracking API",
+        "kind": "service",
+        "new": false,
+        "external": false
+      },
+      "spec-store": {
+        "label": "spec and repo binding store",
+        "kind": "database",
+        "new": false,
+        "external": false
+      },
+      "github": {
+        "label": "github",
+        "kind": "outside_service",
+        "new": false,
+        "external": true
+      }
+    }
+  },
+  "optionsCache": {
+    "ai-q1": {
+      "options": [
+        {
+          "key": "A",
+          "text": "A dedicated spec repo binding form screen where the owner picks the repository for a spec and saves it."
+        },
+        {
+          "key": "B",
+          "text": "A repository config file edited by hand outside the app, which the API reads to resolve bindings."
+        },
+        {
+          "key": "C",
+          "text": "An inline repo picker on the spec detail page, edited in place next to the Tests and Activity tiles."
+        }
+      ],
+      "recommended": "A",
+      "reason": "The idea frames the repo link as a per-spec setting the owner deliberately assigns, so an explicit form screen keeps that choice visible and reviewable for this internal tool."
+    }
+  },
+  "aiMeta": {
+    "ai-q1": {
+      "covers": [
+        "shape:repo-settings:screen:users",
+        "shape:repo-settings:screen:actions"
+      ],
+      "piece": "repo-settings",
+      "why": "The spec repo binding form is assumed as its own screen, but nobody has confirmed how the binding is entered."
+    }
+  }
+}
