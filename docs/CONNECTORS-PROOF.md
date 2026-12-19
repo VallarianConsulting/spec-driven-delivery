@@ -4,7 +4,7 @@ Spec 009, FR-971: on a fresh Linear workspace and a repo the connecting person o
 
 ## Real run: pending
 
-The real run has not been done. It needs the two shared apps Vallarian publishes (the Linear OAuth application and the GitHub App), a fresh Linear workspace and a repo a person owns, and a person signing in at linear.app and github.com. None of that was available to the build, so nothing below claims it. The client ids shipped in `src/connectors/constants.mjs` are placeholders until the apps are registered.
+The real run has not been done. It needs the two shared apps Vallarian publishes (the Linear OAuth application and the GitHub App), a fresh Linear workspace and a repo a person owns, and a person signing in at linear.app and github.com. None of that was available to the build, so nothing below claims it. The apps are registered (2026-12-19) and their client ids ship in `src/connectors/constants.mjs`, no longer placeholders; the stand-in run below used them.
 
 When it is done, record here, verbatim and in order: each command and its exact output, the workspace and repo used, the epic pushed into, the Linear tickets created (with their creator and the "via Spec tool" footer visible), and what Linear and GitHub actually asked on the authorize pages. Also settle the assumptions the plan names, each with the evidence: that Linear accepts the loopback redirect, that `read` and `issues:create` are enough to create a child issue and an attachment, that a plain member can authorize the shared app, that the hidden marker survives Linear's markdown, and that GitHub's device flow is enabled on the App.
 
@@ -15,7 +15,7 @@ The same steps against local stand-in servers for Linear and GitHub (`test/conne
 ```
 $ spec connect linear
 Open this address to connect Linear (it asks for read access and permission to create issues, as you):
-http://127.0.0.1:39393/oauth/authorize?client_id=PLACEHOLDER-vallarian-linear-client-id&redirect_uri=http%3A%2F%2F127.0.0.1%3A47231%2Foauth%2Flinear%2Fcallback&response_type=code&scope=read%2Cissues%3Acreate&state=rEWuophXgIJvw2jTRGwvr6VE9pheoJNLtZgW4mhP1g8&actor=user&code_challenge=2Ftiv_pwlYNaMx9k9ojKsw-sZkDzhVRBNlTHarca4R8&code_challenge_method=S256
+http://127.0.0.1:34005/oauth/authorize?client_id=abc4d0f94b46ff98df80b0dcb62557b6&redirect_uri=http%3A%2F%2F127.0.0.1%3A47231%2Foauth%2Flinear%2Fcallback&response_type=code&scope=read%2Cissues%3Acreate&state=LGhg03DgkxuCQwdHSKLEpnNTqFATYeGiOWeLNkdIC3Q&actor=user&code_challenge=XxNyz-rhYUUyjB3GvSoNxAy-ktNFEQFmop2QRcq65l4&code_challenge_method=S256
 Waiting up to ten minutes for the answer on 127.0.0.1:47231 ...
 Connected to Linear workspace "Acme Inc" as Ada. Granted: read, issues:create.
 Linear workspace: Acme Inc
