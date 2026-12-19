@@ -39,7 +39,9 @@ const specWith = (frs) => [
   ...frs.map((n) => `- **FR-00${n}**: the fixture system does thing ${n}`),
 ].join('\n');
 const tasksWith = (frs) => ['# Tasks', '', `- [ ] T-001 (${frs.map((n) => `FR-00${n}`).join(', ')}) fixture work`, ''].join('\n');
-const tag = (n) => `// R: FR-00${n}\nexport const ok${n} = true;\n`;
+// The tag is assembled so the collector's scan of THIS file does not read the template as a tag.
+const TAG = 'R' + ':';
+const tag = (n) => `// ${TAG} FR-00${n}\nexport const ok${n} = true;\n`;
 
 // main: a spec with FR-001..FR-003, only FR-001 tested. FR-002 and FR-003 are the OLD DEBT.
 function baseRepo() {
