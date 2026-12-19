@@ -5,7 +5,7 @@
 // v2 behaviour: B1 format, B2 forced questions, B3 answer modes, B4 live spec
 // and floor, B5 five expansion steps, B8 approval. Pure: no I/O (store.mjs and
 // the CLI do the I/O; model.mjs is the only door to a language model).
-import { rolePricing } from '../config/roles.mjs';
+import { rolePricing, sharedPricing, priceNote } from '../config/price.mjs';
 import { effectiveCalls, API_CALLS } from '../config/calls.mjs';
 import { isRemoteCitation } from '../connectors/github.mjs';
 import {
@@ -560,8 +560,10 @@ export const DEFAULT_BUDGET = { maxCalls: API_CALLS, maxCostUsd: 2.0, pricing: {
 export class BudgetError extends Error {}
 // The budget a settings file asks for: ONE shared call cap and cost cap, with each role's own prices (FR-907).
 export function budgetOf(c = {}, env = process.env) {
-  const pricing = { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out };
-  return { maxCalls: effectiveCalls(c, env).value, maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, pricing, rolePricing: rolePricing(c, pricing) };
+  // T-1902: what a model charges follows where it runs (src/config/price.mjs): 0 on our own hosts unless the settings give a price.
+  const shared = sharedPricing(c, DEFAULT_BUDGET.pricing, env);
+  const note = priceNote(c, DEFAULT_BUDGET.pricing, env);
+  return { maxCalls: effectiveCalls(c, env).value, maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, pricing: { in: shared.in, out: shared.out }, rolePricing: rolePricing(c, DEFAULT_BUDGET.pricing, env), ...(note ? { priceNote: note } : {}) };
 }
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
@@ -640,6 +642,7 @@ export async function metered(state, model, task, input, budget, { retry = true 
       inTok: usage.inTok + inT, outTok: usage.outTok + outT,
       maxInTok: Math.max(usage.maxInTok, inT), maxOutTok: Math.max(usage.maxOutTok, outT),
       ...(usage.byRole ? { byRole: usage.byRole } : {}),
+      ...(b.priceNote ? { priceNote: b.priceNote } : {}),
     };
     if (role !== undefined) {
       const r = (usage.byRole = usage.byRole || {})[role] || { calls: 0, inTok: 0, outTok: 0, maxInTok: 0, maxOutTok: 0 };
@@ -780,7 +783,7 @@ export function renderV2(state) {
   };
   stepSection('Ambition pass', state.ambition, (it) => it.text);
   stepSection('Compared to the best', state.compare, (it) => `${it.product}: ${it.gap}`);
-  if (state.usage) L.push('', '## Model use', `- ${state.usage.calls} model call(s), about $${state.usage.usd.toFixed(4)} estimated from returned token usage`);
+  if (state.usage) L.push('', '## Model use', `- ${state.usage.calls} model call(s), about $${state.usage.usd.toFixed(4)} estimated from returned token usage${state.usage.priceNote ? ` (${state.usage.priceNote})` : ''}`);
   const thin = Object.entries(state.thinAllow);
   if (thin.length) L.push('', '## Thin-word allowances', ...thin.map(([, v]) => `- "${v.term}" in ${v.qid}: ${v.reason} (follow-up ${v.ticket})`));
   const open = qs.filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));
