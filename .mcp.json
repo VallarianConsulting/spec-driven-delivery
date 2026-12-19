@@ -6,6 +6,13 @@
       "headers": {
         "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
+    },
+    "spec": {
+      "command": "node",
+      "args": [
+        "src/discover/spec-cli.mjs",
+        "mcp"
+      ]
     }
   }
 }
