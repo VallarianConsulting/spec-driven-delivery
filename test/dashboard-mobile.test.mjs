@@ -7,6 +7,7 @@ import { startSpec } from '../src/discover/v2.mjs';
 import { saveState, loadState } from '../src/discover/store.mjs';
 import { syncShapes } from '../src/discover/shapes.mjs';
 import { makeRepo, req, authed } from './helpers/dash-fixture.mjs';
+import { expectMinSize } from './helpers/min-size.mjs';
 
 // T-750..T-753, spec 017: the phone layout of the reference page. At 390x844 it is the same page as the desktop in one column, with the page links in a
 // bottom bar and the Answer / Spec / Graph switch taking you to each card. Proven by reading the DOM, never a screenshot. Red first.
@@ -84,7 +85,7 @@ describe('phone layout at 390x844', () => {
     expect(await page.$eval(`[data-option="${other}"]`, (o) => o.getAttribute('aria-checked'))).toBe('true');
     expect(await page.$eval('[data-option][data-recommended="true"]', (o) => o.getAttribute('aria-checked'))).toBe('false');
     expect(await page.$eval('[data-testid="save-answer"]', (b) => [b.textContent, b.getBoundingClientRect().height])).toEqual(['Save answer', expect.any(Number)]);
-    expect(await page.$eval('[data-testid="save-answer"]', (b) => b.getBoundingClientRect().height)).toBeGreaterThanOrEqual(43.5);
+    expectMinSize(await page.$eval('[data-testid="save-answer"]', (b) => b.getBoundingClientRect().height));
     await page.$eval('[data-option][data-recommended="true"]', (o) => o.click());
   });
 
@@ -114,7 +115,7 @@ describe('phone layout at 390x844', () => {
     const txt = await page.$eval('[data-role="piece-card"]', (s) => s.textContent);
     expect(txt).toContain('Holds every job until the voice step is free.');
     expect(txt).toContain('jobs from intake');
-    expect(await page.$eval('[data-testid="sheet-close"]', (b) => b.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expectMinSize(await page.$eval('[data-testid="sheet-close"]', (b) => b.getBoundingClientRect().height));
     await page.selectOption('[data-role="kind-select"]', 'agent');
     await page.waitForFunction(() => document.querySelector('[data-testid="node-queue"] [data-role="kind-label"]')?.textContent === 'agent');
     const v = (await req(d.port, { path: '/api/view', headers: authed(d) })).json();
@@ -164,7 +165,7 @@ describe('phone layout at 390x844', () => {
     expect(small).toEqual([]);
     const btns = await page.$$eval('[data-testid="graph-fit"], [data-testid="diagram-zoom-in"], [data-testid="diagram-zoom-out"]', (bs) => bs.map((b) => b.getBoundingClientRect().height));
     expect(btns).toHaveLength(3);
-    for (const h of btns) expect(h).toBeGreaterThanOrEqual(43.5);
+    for (const h of btns) expectMinSize(h);
   });
 
   // R: FR-764
@@ -257,7 +258,8 @@ describe('phone layout at 390x844', () => {
     expect(waiting.length).toBeGreaterThan(0);
     for (const [t, color] of waiting) { expect(t).toMatch(/· waiting on you$/); expect(color).toBe('rgb(146, 146, 146)'); }
     expect(await page.$eval('[data-testid="card-spec"] [data-role="words"]', (e) => e.textContent)).toMatch(/\d+ words/);
-    expect(await page.$eval('[data-testid="open-full-spec"]', (a) => [a.getAttribute('href'), a.getBoundingClientRect().height >= 43.5])).toEqual([expect.stringContaining('/api/report/spec.md'), true]);
+    expect(await page.$eval('[data-testid="open-full-spec"]', (a) => [a.getAttribute('href'), a.getBoundingClientRect().height])).toEqual([expect.stringContaining('/api/report/spec.md'), expect.any(Number)]);
+    expectMinSize(await page.$eval('[data-testid="open-full-spec"]', (a) => a.getBoundingClientRect().height));
   });
 
   // R: FR-776
