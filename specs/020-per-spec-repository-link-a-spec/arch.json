@@ -1,0 +1,95 @@
+{
+  "components": [
+    {
+      "id": "spec-page",
+      "label": "spec detail page",
+      "kind": "screen",
+      "short": "Spec Page",
+      "new": false,
+      "external": false,
+      "assumed": false,
+      "why": "Where the Tests and Activity tiles render for each spec",
+      "alternative": "spec list page",
+      "addedBy": "start"
+    },
+    {
+      "id": "repo-settings",
+      "label": "spec repo binding form",
+      "kind": "screen",
+      "short": "Repo Setup",
+      "new": false,
+      "external": false,
+      "assumed": true,
+      "why": "Owner sets which repository a spec's work lands in",
+      "alternative": "config file edit",
+      "addedBy": "start"
+    },
+    {
+      "id": "spec-api",
+      "label": "spec tracking API",
+      "kind": "service",
+      "short": "Spec API",
+      "new": false,
+      "external": false,
+      "assumed": true,
+      "why": "Resolves a spec's bound repository and builds tile deep links",
+      "alternative": "server-side rendered route",
+      "addedBy": "start"
+    },
+    {
+      "id": "spec-store",
+      "label": "spec and repo binding store",
+      "kind": "database",
+      "short": "Spec Store",
+      "new": false,
+      "external": false,
+      "assumed": true,
+      "why": "Holds specs plus the spec-to-repository mapping",
+      "alternative": "repo config table in the same db",
+      "addedBy": "start"
+    },
+    {
+      "id": "github",
+      "label": "github",
+      "kind": "outside_service",
+      "short": "GitHub",
+      "new": false,
+      "external": true,
+      "assumed": true,
+      "why": "Hosts repositories like kira-infra and their commits, PRs and checks",
+      "alternative": "gitlab",
+      "addedBy": "start"
+    }
+  ],
+  "edges": [
+    [
+      "spec-page",
+      "spec-api"
+    ],
+    [
+      "repo-settings",
+      "spec-api"
+    ],
+    [
+      "spec-api",
+      "spec-store"
+    ],
+    [
+      "spec-store",
+      "spec-api"
+    ],
+    [
+      "spec-api",
+      "github"
+    ]
+  ],
+  "addedBy": {
+    "spec-page": "start",
+    "repo-settings": "start",
+    "spec-api": "start",
+    "spec-store": "start",
+    "github": "start"
+  },
+  "updatedBy": "start",
+  "updatedAt": "2026-12-19T14:28:15.400Z"
+}
