@@ -44,7 +44,7 @@ jobs:
         run: npm run check:ui
 
       - name: unit suite (every failure class has a fixture)
-        run: xvfb-run -a npx vitest run --maxWorkers=2
+        run: xvfb-run -a npx vitest run --maxWorkers=2 --minWorkers=1
 
       - name: trace check (derived report, never typed; ratchet against the base)
         run: |

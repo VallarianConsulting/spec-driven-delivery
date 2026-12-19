@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Spec-Driven Delivery system: a Spec Kit-based loop (discovery interview, approved spec, traceability, issues sync) with a Claude Code pack. Built to the constitution in .specify/memory/constitution.md.",
   "scripts": {
-    "test": "sh scripts/with-xvfb.sh vitest run --maxWorkers=2",
+    "test": "sh scripts/with-xvfb.sh vitest run --maxWorkers=2 --minWorkers=1",
     "test:watch": "vitest",
     "discover": "node src/discover/cli.mjs",
     "spec": "node src/discover/spec-cli.mjs",
