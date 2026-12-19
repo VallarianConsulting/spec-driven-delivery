@@ -9,6 +9,7 @@ import { chatTurn } from "../src/discover/chat.mjs";
 import { FakeModel } from "../src/discover/model.mjs";
 
 // T-1901: an interview prompt stays a bounded size however many turns have been taken.
+// R: FR-750
 const BUDGET = { ...DEFAULT_BUDGET, maxCalls: 1000, maxCostUsd: 1000 };
 const OPTS = [{ text: "one" }, { text: "two" }, { text: "three" }];
 const NQ = { question: "A brand new question about something else entirely?", why: "gap", piece: null, covers: [], options: OPTS, recommended: "A", reason: "fits" };
