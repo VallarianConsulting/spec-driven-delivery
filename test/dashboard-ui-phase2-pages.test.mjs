@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { readFileSync } from 'node:fs';
 import { startAuth } from './helpers/auth-fixture.mjs';
 import { makeRepo, req } from './helpers/dash-fixture.mjs';
@@ -16,7 +16,7 @@ const MODEL_KEY = /model-?key|modelkey|sk-ant|sk-or-|api[_-]?key/i;
 const T = { bg: 'rgb(0, 0, 0)', panel: 'rgb(14, 14, 14)', rule: 'rgb(45, 45, 45)', fg: 'rgb(255, 255, 255)' };
 
 let browser; const open = [];
-beforeAll(async () => { browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
+beforeAll(async () => { browser = await launchBrowser({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
 afterAll(async () => { await browser?.close(); });
 afterEach(async () => { while (open.length) await open.pop()(); });
 
