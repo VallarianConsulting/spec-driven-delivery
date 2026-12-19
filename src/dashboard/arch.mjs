@@ -58,7 +58,7 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const noKind = (r) => r.components.filter((c) => !c.kind).map((c) => c.id);
   if (ok && noKind(ok).length) {
     try {
-      const again = await metered(m.state, model, 'arch-draft', { ...input0, retry: { problem: 'these boxes have no valid kind', boxes: noKind(ok), kinds: KINDS } }, budget);
+      const again = await metered(m.state, model, 'arch-draft', { ...input0, retry: { problem: 'these boxes have no valid kind', boxes: noKind(ok), kinds: KINDS } }, budget, { retry: false });
       m = again;
       const ok2 = !again.err && validateArch(again.result);
       if (ok2) ok = ok2;

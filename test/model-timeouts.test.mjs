@@ -8,11 +8,11 @@ const oa = (f, timeoutMs) => new OpenAICompatibleModel({ baseUrl: 'http://127.0.
 
 describe('per-task timeouts (FR-705)', () => {
   // R: FR-705
-  it('defaults: plan 300s, stack-challenge 180s, arch-draft 120s, everything else 90s', () => {
+  it('defaults: plan 300s, stack-challenge 180s, arch-draft 240s, everything else 90s', () => {
     for (const M of [oa(null), new AnthropicModel({ apiKey: 'k' })]) {
       expect(M.timeoutFor('plan')).toBe(300000);
       expect(M.timeoutFor('stack-challenge')).toBe(180000);
-      expect(M.timeoutFor('arch-draft')).toBe(120000);
+      expect(M.timeoutFor('arch-draft')).toBe(240000);
       for (const t of ['options', 'judgment-answer', 'evidence-answer', 'ambition', 'compare', 'x']) expect(M.timeoutFor(t), t).toBe(90000);
     }
   });
@@ -28,7 +28,7 @@ describe('per-task timeouts (FR-705)', () => {
   });
 });
 
-describe('a timeout is retried once at 1.5x (FR-706)', () => {
+describe('a timeout is one plain failure and is not retried (FR-706, T-1902)', () => {
   // R: FR-706
   it('a call that never resolves times out with a plain message', async () => {
     const f = hang();
@@ -37,34 +37,13 @@ describe('a timeout is retried once at 1.5x (FR-706)', () => {
     expect(e.message).toBe('model timed out after 0.02s (task plan)');
   });
 
-  // R: FR-706
-  it('metered retries once with 1.5x the timeout and the retry can succeed', async () => {
-    let n = 0; const timeouts = [];
-    const f = (u, init) => { n++; if (n === 1) return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))); return Promise.resolve(ok); };
-    const model = oa(f, 40);
-    const orig = model.run.bind(model);
-    model.run = (task, input, opts) => { timeouts.push(opts?.timeoutMs ?? model.timeoutFor(task)); return orig(task, input, opts); };
-    const m = await metered({}, model, 'options', {}, {});
-    expect(m.result).toEqual({ a: 1 });
-    expect(timeouts).toEqual([40, 60]);
-    expect(m.state.usage.calls).toBe(2);
-  });
-
-  // R: FR-706
-  it('a second timeout fails with "model timed out after Ns (task X)", after exactly two requests', async () => {
+  // T-1902 (replaces the FR-706 retry at 1.5x): the shared gate may hold a queued request, so a timeout is never retried
+  it('metered does not retry a timeout: one request, one counted call, a plain message', async () => {
     const f = hang();
     const m = await metered({}, oa(f, 20), 'plan', {}, {});
-    expect(f.seen.length).toBe(2);
-    expect(m.err.message).toBe('model timed out after 0.03s (task plan)');
-    expect(m.state.usage.calls).toBe(2);
-  });
-
-  // R: FR-706
-  it('the retry stays under the cap: at max_model_calls the first timeout stands', async () => {
-    const f = hang();
-    const m = await metered({}, oa(f, 20), 'plan', {}, { maxCalls: 1 });
     expect(f.seen.length).toBe(1);
-    expect(m.err.message).toMatch(/model timed out after/);
+    expect(m.err.message).toBe('model timed out after 0.02s (task plan)');
+    expect(m.state.usage.calls).toBe(1);
   });
 
   // R: FR-706

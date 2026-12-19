@@ -6,6 +6,7 @@
 // and floor, B5 five expansion steps, B8 approval. Pure: no I/O (store.mjs and
 // the CLI do the I/O; model.mjs is the only door to a language model).
 import { rolePricing } from '../config/roles.mjs';
+import { effectiveCalls, API_CALLS } from '../config/calls.mjs';
 import { isRemoteCitation } from '../connectors/github.mjs';
 import {
   createInterview,
@@ -198,7 +199,7 @@ export async function ensureOptions(state, model, budget, qid) {
   let cur = state, v = null, m;
   for (let attempt = 0; attempt < 2 && !v; attempt++) {
     try {
-      m = await metered(cur, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: answersForPrompt(state.answers) }, budget);
+      m = await metered(cur, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: answersForPrompt(state.answers) }, budget, { retry: attempt === 0 });
     } catch (e) {
       if (e instanceof BudgetError) return { state: cur, events: [{ type: 'budget', qid, message: e.message }] };
       throw e;
@@ -536,14 +537,14 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
 // Limits on model use (FR-615). Usage is kept in the state so the caps hold
 // across separate `spec next` runs. Cost is estimated from the token usage the
 // provider returns; the next call is estimated at the dearest call so far.
-// maxCalls 200 (was 60): graph-first adds a redraw and a next-question call per turn (FR-713, FR-723);
+// maxCalls follows where the model runs (T-1902): 150 on a self-hosted model, 200 on a paid API (unchanged); an explicit max_model_calls wins.
 // max_cost_usd stays the real guard.
-export const DEFAULT_BUDGET = { maxCalls: 200, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
+export const DEFAULT_BUDGET = { maxCalls: API_CALLS, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
 export class BudgetError extends Error {}
 // The budget a settings file asks for: ONE shared call cap and cost cap, with each role's own prices (FR-907).
-export function budgetOf(c = {}) {
+export function budgetOf(c = {}, env = process.env) {
   const pricing = { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out };
-  return { maxCalls: c.max_model_calls ?? DEFAULT_BUDGET.maxCalls, maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, pricing, rolePricing: rolePricing(c, pricing) };
+  return { maxCalls: effectiveCalls(c, env).value, maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, pricing, rolePricing: rolePricing(c, pricing) };
 }
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
@@ -594,7 +595,8 @@ export function roleUsage(usage, budget) {
   return out;
 }
 
-export async function metered(state, model, task, input, budget) {
+// `retry: false` marks a call that is itself a retry (a content retry): its own timeout or cut-off is not retried again.
+export async function metered(state, model, task, input, budget, { retry = true } = {}) {
   const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
   const pin = b.pricing?.in ?? 0; const pout = b.pricing?.out ?? 0;
   const costOf = (use) => (use ? ((use.input_tokens || 0) * pin + (use.output_tokens || 0) * pout) / 1e6 : 0);
@@ -629,10 +631,11 @@ export async function metered(state, model, task, input, budget) {
     return { result, err };
   };
   let { result, err } = await once();
-  if (err && (err.truncated || err.timedOut) && usage.calls < b.maxCalls && usage.usd + usage.maxCall <= b.maxCostUsd && usage.usd < b.maxCostUsd) {
-    // FR-702: a reply cut off at the token limit is retried once with double the limit; FR-706: a timeout, once
-    // with 1.5 times the timeout. Both under the same caps.
-    ({ result, err } = await once(err.truncated ? { maxTokens: err.limit * 2 } : { timeoutMs: Math.round(err.timeoutMs * 1.5) }));
+  // FR-702: a reply cut off at the token limit is retried once with double the limit, under the same caps.
+  // T-1902: a TIMEOUT is never retried. The shared gate may be holding the request in its queue, and an abort-and-retry would
+  // put the work at the back of the line and stack load; the request is cancelled (closed) and the failure is shown plainly.
+  if (retry && err && err.truncated && usage.calls < b.maxCalls && usage.usd + usage.maxCall <= b.maxCostUsd && usage.usd < b.maxCostUsd) {
+    ({ result, err } = await once({ maxTokens: err.limit * 2 }));
   }
   return { state: { ...state, usage }, result, err };
 }
