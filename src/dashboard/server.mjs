@@ -219,7 +219,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (r.pending) pending = true;
       return r.value ? { ...s, tickets: { ...s.tickets, done: summarize(local, r.value).done } } : s;
     });
-    return { specs, counts: l.counts, human: humanNow() || null, pending };
+    return { specs, counts: l.counts, human: humanNow() || null, pending, repo: repoOf(config) || null };
   }
   async function postLifecycle(dir, verb) {
     return serial(async () => {

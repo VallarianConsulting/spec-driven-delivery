@@ -16,13 +16,26 @@ export const TILES = [
 ];
 export const tileOf = (id) => TILES.find((t) => t.id === id);
 
-// What the server answers when nobody has saved a layout (src/dashboard/tiles.mjs DEFAULT_LAYOUT, FR-1802).
+// What the server answers when nobody has saved a layout (src/dashboard/tiles.mjs DEFAULT_LAYOUT, FR-1802). Eric's notes of 2026-12-19: Activity and
+// Connections, the two he likes best, sit in the centre, higher and larger. The mini graph is left out: it is drawn from the spec's plan, so `withGraph`
+// puts it just before Tickets only when the spec has boxes to draw.
 export const DEFAULT_LAYOUT = [
-  { id: 'spec-progress', size: '2x1' },
+  { id: 'spec-progress', size: '1x1' },
+  { id: 'activity', size: '2x1' },
+  { id: 'connections', size: '1x1' },
   { id: 'open-questions', size: '1x1' },
-  { id: 'mini-graph', size: '2x2' },
+  { id: 'tests', size: '1x1' },
   { id: 'cost', size: '1x1' },
+  { id: 'tickets', size: '1x1' },
 ];
+/** The default set with the mini graph in (before Tickets) when the spec has a plan; the list unchanged when it has none or already shows the graph. */
+export function withGraph(list, hasPlan) {
+  if (!hasPlan || list.some((t) => t.id === 'mini-graph')) return list;
+  const at = list.findIndex((t) => t.id === 'tickets');
+  const out = list.slice();
+  out.splice(at < 0 ? out.length : at, 0, { id: 'mini-graph', size: '1x1' });
+  return out;
+}
 
 const known = (id) => TILES.some((t) => t.id === id);
 

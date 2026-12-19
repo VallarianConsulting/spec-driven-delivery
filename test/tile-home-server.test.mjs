@@ -160,11 +160,11 @@ describe('GET /api/activity (spec 019 FR-1809)', () => {
 
 describe('GET and PUT /api/layout (spec 019 FR-1802)', () => {
   // R: FR-1802
-  it('a person with nothing saved gets the default set: Spec progress, Open questions, Mini graph, Cost', async () => {
+  it('a person with nothing saved gets the default set: Spec progress, Activity, Connections, Open questions, Tests, Cost, Tickets', async () => {
     const a = await go();
     const ada = await made(a, 'ada');
     const j = (await a.pub('/api/layout', { session: ada })).json();
-    expect(j.tiles.map((t) => t.id)).toEqual(['spec-progress', 'open-questions', 'mini-graph', 'cost']);
+    expect(j.tiles.map((t) => t.id)).toEqual(['spec-progress', 'activity', 'connections', 'open-questions', 'tests', 'cost', 'tickets']);
     for (const t of j.tiles) expect(['1x1', '2x1', '2x2']).toContain(t.size);
     expect(j.saved).toBe(false);
   });

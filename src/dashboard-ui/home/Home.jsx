@@ -5,7 +5,7 @@ import { useReducedMotion } from 'motion/react';
 import { Brand } from '../shared/Brackets.jsx';
 import { Tile } from './tiles.jsx';
 import { useEndpoint, useChanges, chosenSpec, getJson, ApiError } from './data.js';
-import { DEFAULT_LAYOUT, TILES, fromWire, toWire, missing, add, remove, resize, shift, moveBefore } from './layout.js';
+import { DEFAULT_LAYOUT, TILES, withGraph, fromWire, toWire, missing, add, remove, resize, shift, moveBefore } from './layout.js';
 
 const I = (d, extra) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}{extra}</svg>;
 const ICON = {
@@ -52,9 +52,13 @@ export function Home() {
   const chosen = chosenSpec(specs.data);
   const open = ((specs.data && specs.data.specs) || []).filter((s) => s.status !== 'closed' && s.status !== 'archived');
   const tick = useChanges(chosen && chosen.id, specs.state === 'ready');
+  // The mini graph is drawn from the spec's plan, so the default set has it only when the open spec has boxes (Eric's note 2, 2026-12-19).
+  const plan = useEndpoint(chosen ? `/api/view?s=${encodeURIComponent(chosen.id)}` : null, tick);
+  const hasPlan = !!(plan.data && plan.data.arch && Array.isArray(plan.data.arch.components) && plan.data.arch.components.length);
 
   // ---- the layout: loaded on start, saved as it is made ----
   const [list, setList] = useState(null); // [{ id, size }] or null while loading
+  const [saved, setSaved] = useState(null); // did this person save a layout? (null while loading); unsaved, the page default stands
   const [loadErr, setLoadErr] = useState(null);
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -64,12 +68,15 @@ export function Home() {
 
   useEffect(() => {
     let off = false;
-    getJson('/api/layout').then((j) => { if (!off) setList(fromWire(j.tiles)); }, (e) => { if (!off) { setLoadErr(e); setList(DEFAULT_LAYOUT.map((t) => ({ ...t }))); } });
+    getJson('/api/layout').then((j) => { if (!off) { setSaved(j.saved === true); setList(fromWire(j.tiles)); } }, (e) => { if (!off) { setLoadErr(e); setSaved(false); setList(DEFAULT_LAYOUT.map((t) => ({ ...t }))); } });
     return () => { off = true; };
   }, []);
 
+  useEffect(() => { if (saved === false && hasPlan && list && !list.some((t) => t.id === 'mini-graph')) setList(withGraph(list, true)); }, [saved, hasPlan, list]);
+
   const persist = useCallback((next) => {
     setList(next);
+    setSaved(true);
     setSave({ state: 'saving', text: 'Saving…' });
     queue.current = queue.current.then(async () => {
       try {
@@ -119,7 +126,7 @@ export function Home() {
           <div className="toolbar">
             {editing ? (
               <>
-                <button type="button" className="btn" data-testid="reset-layout" onClick={() => persist(DEFAULT_LAYOUT.map((t) => ({ ...t })))}>Reset layout</button>
+                <button type="button" className="btn" data-testid="reset-layout" onClick={() => persist(withGraph(DEFAULT_LAYOUT.map((t) => ({ ...t })), hasPlan))}>Reset layout</button>
                 <button type="button" className="btn" data-testid="add-tile" onClick={() => setPicker(true)}>{I(ICON.plus)}Add tile</button>
                 <button type="button" className="btn primary" data-testid="done-layout" onClick={() => { setEditing(false); setPicker(false); }}>Done</button>
               </>

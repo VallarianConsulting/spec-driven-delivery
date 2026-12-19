@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startDashboard } from '../src/dashboard/server.mjs';
@@ -20,7 +20,10 @@ afterAll(async () => { for (const c of closers.reverse()) await c(); await brows
 
 async function boot({ config = {}, arch = true, usage = null, layout = null } = {}) {
   browser = browser || await chromium.launch();
-  const repo = makeRepo();
+  const made = makeRepo({ idea: 'per-spec repository' });
+  const dir = join(made.root, 'specs', '020-per-spec-repository'); // a numbered spec, as the real library has them
+  renameSync(made.dir, dir);
+  const repo = { root: made.root, dir };
   if (arch) writeFileSync(join(repo.dir, 'arch.json'), JSON.stringify({ components: COMPONENTS, edges: EDGES }));
   if (usage) saveState(repo.dir, { ...loadState(repo.dir), usage });
   const d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: { evidence_repos: ['acme/app'], ...config }, env: {}, model: null });

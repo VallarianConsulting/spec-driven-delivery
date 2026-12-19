@@ -39,6 +39,6 @@ describe('"Tests per requirement" has plain words (note 5)', () => {
     const hits = [...walk('src'), ...walk('docs/dashboard')].filter((f) => /tests per requirement/i.test(readFileSync(f, 'utf8')));
     expect(hits).toEqual([]);
     const reference = readFileSync('docs/dashboard/reference/home.html', 'utf8');
-    expect(reference).toMatch(/Checks on this spec’s PRs|Checks on this spec's PRs/);
+    expect(reference).toMatch(/Checks on this spec(’|&#8217;|')s PRs/);
   });
 });

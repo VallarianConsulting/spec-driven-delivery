@@ -22,7 +22,7 @@ const COMPONENTS = [
 const EDGES = [['ui', 'speckter'], ['speckter', 'next'], ['next', 'dash'], ['dash', 'layout'], ['layout', 'long'], ['speckter', 'linear']];
 const ALL = ['spec-progress', 'open-questions', 'mini-graph', 'tickets', 'cost', 'connections', 'tests', 'activity'];
 const REF = { 'spec-progress': 'progress', 'open-questions': 'questions', 'mini-graph': 'graph', tickets: 'tickets', cost: 'cost', connections: 'connections', tests: 'tests', activity: 'activity' };
-const DEFAULT = ['progress', 'questions', 'graph', 'cost'];
+const DEFAULT = ['progress', 'activity', 'connections', 'questions', 'tests', 'cost', 'graph', 'tickets']; // Eric's note 6: Activity and Connections in the centre; this fixture has a plan, so the graph joins before Tickets
 const wire = (ids, size = '1x1') => ({ tiles: ids.map((id, order) => ({ id, size, order })) });
 
 vi.setConfig({ testTimeout: 40000 });
@@ -167,7 +167,7 @@ describe('add, remove, resize and reorder, saved and restored (FR-1801, FR-1802)
   });
   // R: FR-1801
   it('drags a tile to a new place by its handle on a desktop, and the new order is saved', async () => {
-    const { page } = await visit();
+    const { page } = await visit({ height: 1600 }); // a tile is a little taller now that it names its source (Eric's note 1), so the whole grid must be in view to drag across it
     await home(page);
     await page.click('[data-testid="edit-layout"]');
     await page.dragAndDrop('[data-testid="drag-cost"] >> visible=true', '[data-tile="open-questions"] [data-testid="tile-questions"]');
@@ -185,7 +185,7 @@ describe('add, remove, resize and reorder, saved and restored (FR-1801, FR-1802)
     await page.click('[data-testid="reset-layout"]');
     await page.waitForFunction(() => document.querySelector('[data-testid="layout-save"]').dataset.state === 'saved');
     expect(await order(page)).toEqual(DEFAULT);
-    expect((await saved()).tiles.map((t) => [t.id, t.size])).toEqual([['spec-progress', '2x1'], ['open-questions', '1x1'], ['mini-graph', '2x2'], ['cost', '1x1']]);
+    expect((await saved()).tiles.map((t) => [t.id, t.size])).toEqual([['spec-progress', '1x1'], ['activity', '2x1'], ['connections', '1x1'], ['open-questions', '1x1'], ['tests', '1x1'], ['cost', '1x1'], ['mini-graph', '1x1'], ['tickets', '1x1']]);
   });
   // R: FR-1801
   it('a removed tile returns to the picker; with every tile on the home the picker says so', async () => {
@@ -316,11 +316,11 @@ describe('live tiles refresh on /api/events and animate with Motion (FR-1805)', 
     page.on('request', (r) => { if (/\/api\/view/.test(r.url())) views += 1; });
     await home(page);
     await page.waitForSelector('[data-testid="tile-cost"][data-state="ready"]');
-    expect(await page.textContent('[data-testid="cost-number"]')).toMatch(/^\$0\.00/);
+    expect(await page.textContent('[data-testid="cost-tokens"]')).toMatch(/^0 calls/); // no model is set in this fixture, so the money is "not measured" (Eric's note 4); the counts are real
     const before = views;
     const st = loadState(repo.dir);
     saveState(repo.dir, { ...st, usage: { calls: 7, usd: 1.5 } });
-    await page.waitForFunction(() => /^\$1\.50/.test(document.querySelector('[data-testid="cost-number"]')?.textContent || ''), null, { timeout: 15000 });
+    await page.waitForFunction(() => /^7 calls/.test(document.querySelector('[data-testid="cost-tokens"]')?.textContent || ''), null, { timeout: 15000 });
     expect(views).toBeGreaterThan(before);
     expect(await page.textContent('[data-testid="tile-cost"] .cp p')).toMatch(/7 of/);
   });
