@@ -238,7 +238,9 @@ describe('the signed-out state of the sign-in page (T-1612, FR-1601)', () => {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true }); open.push(() => ctx.close());
     const page = await ctx.newPage();
     await page.goto(a.PUB);
-    await page.click('#go');
+    // the device flow lives on #go-code now; #go is the web-redirect link (spec 013). This test is about the
+    // sign-OUT flow, so it takes the sign-in path that hands the test the approve step: the code flow.
+    await page.click('#go-code');
     await page.waitForSelector('#step:not([hidden])');
     a.approve('ada');
     await page.waitForSelector('[data-signed-in] button', { timeout: 20000 });
