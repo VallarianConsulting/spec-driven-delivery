@@ -29,3 +29,9 @@ Dogfood: the spec was written through Speckter itself, in lead mode, in a scratc
 - [x] T-2095 (FR-2060) a negated free-text answer never raises the size floor: src/discover/v2.mjs; test/data-negation.test.mjs.
 - [x] T-2100 (FR-2070) one function decides every task's timeout: an explicit timeout_ms (model or role) wins, a self-hosted model waits at least 240 s, a paid API keeps its default, shown by `spec config check` as `timeout.<task>`: src/config/timeouts.mjs, src/discover/model.mjs, src/config/check.mjs, src/config/definition.mjs; test/task-timeouts.test.mjs (red first).
 - [x] T-2110 (FR-2080) `spec next` and `spec start` run the next question and the review suggestion together after the redraw (two serial waits, not three); two calls in flight keep their own role and usage: src/discover/spec-cli.mjs, src/discover/v2.mjs (mergeBranches), src/config/roles.mjs; test/task-timeouts.test.mjs.
+
+## Lane F: an agent may approve in lead mode
+
+- [x] T-2120 (FR-2090) the `approvers` setting, the gate and `spec approve --as <agent> [--for <human>]` and the MCP `spec_approve` `as` and `for` inputs: src/config/definition.mjs, src/discover/agent-approval.mjs, src/discover/spec-cli.mjs, src/connector/server.mjs; test/agent-approval.test.mjs.
+- [x] T-2130 (FR-2100) status, dashboard view and header chip show the approver; settings doc and schema regenerated: src/dashboard/view.mjs, src/dashboard-ui/spec/Page.jsx, src/dashboard/public/app.js, docs/SETTINGS.md, spec.config.schema.json; test/agent-approval.test.mjs.
+- [x] T-2140 (FR-2110) the trace report names an agent approval: src/trace/check.mjs; test/agent-approval.test.mjs.
