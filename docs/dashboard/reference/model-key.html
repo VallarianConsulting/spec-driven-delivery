@@ -6,7 +6,7 @@
 <style>
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scrollbar-width:none}html::-webkit-scrollbar{display:none}
-body{margin:0;background:var(--bg);color:var(--fg);font:var(--t-body);min-height:100vh;-webkit-font-smoothing:antialiased}
+body{margin:0;background-color:var(--bg);background-image:repeating-linear-gradient(135deg,var(--cy-a05) 0 1px,transparent 1px 10px);color:var(--fg);font:var(--t-body);min-height:100vh;-webkit-font-smoothing:antialiased}
 a{color:var(--fg2)}
 button,input,textarea{font:inherit;color:inherit}
 [hidden]{display:none!important}
@@ -32,8 +32,8 @@ button,input,textarea{font:inherit;color:inherit}
 .eyebrow{font:var(--t-micro);letter-spacing:.14em;text-transform:uppercase;color:var(--dim2)}
 .tabbar{display:none}
 /* card (anatomy: 1px --rule border, 16px radius, --panel fill, top inner glow, header row = eyebrow + state, body, optional footer) */
-.card{position:relative;background:var(--panel);border:var(--bw) solid var(--rule);border-radius:var(--r-card);padding:var(--s5);display:flex;flex-direction:column;gap:var(--s3);overflow:hidden;box-shadow:inset 0 1px 0 var(--cy-a07);transition:border-color var(--d-med) var(--ease)}
-.card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 70% at 50% -10%,var(--cy-a06),transparent 60%)}
+.card{position:relative;background:var(--panel);border:var(--bw) solid var(--rule);border-radius:var(--r-card);padding:var(--s5);display:flex;flex-direction:column;gap:var(--s3);box-shadow:inset 0 1px 0 var(--cy-a07);transition:border-color var(--d-med) var(--ease)}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 70% at 50% -10%,var(--cy-a06),transparent 60%)}
 .card>*{position:relative}
 .card:hover{border-color:var(--rule2)}
 .card .hd{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);min-height:24px}
@@ -42,7 +42,7 @@ button,input,textarea{font:inherit;color:inherit}
 .card .ft a.say{display:inline-flex;align-items:center;min-height:var(--tap)}
 .card .ft{flex-wrap:wrap;display:flex;gap:var(--s3);align-items:center;justify-content:space-between;margin-top:auto;padding-top:var(--s3);border-top:var(--bw) solid var(--rule)}
 .card.flat{background:transparent}
-.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--s4)}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:20px}
 .grid.tiles{grid-auto-rows:1fr}.grid.tiles>div>.drop,.grid.tiles>div>.addtile{height:100%}
 .c3{grid-column:span 3}.c2{grid-column:span 2}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
 /* state chips: hue is state only */
@@ -99,10 +99,10 @@ a.row{color:inherit;text-decoration:none}
 .doc .fr.new .id{color:var(--grn-soft);padding-left:8px}
 /* diagrams */
 svg.dg{display:block;width:100%;height:auto}
-.dg .e{fill:none;stroke:var(--rule3);stroke-width:1.25}
-.dg .e.flow{stroke:var(--fg4);stroke-dasharray:3 7;animation:flow 1.6s linear infinite}
+.dg .e{fill:none;stroke:var(--track);stroke-width:1.2}
+.dg .e.flow{stroke-dasharray:3 4;animation:flow 1.2s linear infinite}
 .dg .e.bad{stroke:var(--red2)}
-.dg .n rect{fill:var(--bg);stroke:var(--rule3);stroke-width:1;rx:9}
+.dg .n rect{fill:var(--panel);stroke:var(--track);stroke-width:1;rx:6}
 .dg .n.done rect{stroke:var(--grn)}.dg .n.chg rect{stroke:var(--fg);stroke-width:1.5}.dg .n.chg .tag{fill:var(--fg)}.dg .n.bad rect{stroke:var(--red2)}
 .dg .n text{fill:var(--fg2);font:500 12px var(--mono);text-anchor:middle;dominant-baseline:central}
 .dg .n .tag{fill:var(--dim2);font:500 9px var(--mono);letter-spacing:.1em}
@@ -114,6 +114,36 @@ svg.dg{display:block;width:100%;height:auto}
 .ring .bg{fill:none;stroke:var(--track);stroke-width:8}.ring .fg{fill:none;stroke:var(--grn);stroke-width:8;stroke-linecap:round;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:ring 1.2s var(--ease) .1s forwards}
 svg.dg.gv-v{display:none}
 svg.dg.chart{height:84px}
+
+/* ---- from ink-orbit-features.tsx: brackets, diagram parts ---- */
+.ibc{position:absolute;width:12px;height:12px;border:0 solid var(--rule3);pointer-events:none;transition:border-color .3s,transform .35s cubic-bezier(.2,.8,.2,1)}
+.ibc.tl{top:-6px;left:-6px;border-top-width:1.5px;border-left-width:1.5px}.ibc.tr{top:-6px;right:-6px;border-top-width:1.5px;border-right-width:1.5px}
+.ibc.bl{bottom:-6px;left:-6px;border-bottom-width:1.5px;border-left-width:1.5px}.ibc.br{bottom:-6px;right:-6px;border-bottom-width:1.5px;border-right-width:1.5px}
+.card:hover>.ibc{border-color:var(--fg2)}.card:hover>.ibc.tl{transform:translate(-3px,-3px)}.card:hover>.ibc.tr{transform:translate(3px,-3px)}.card:hover>.ibc.bl{transform:translate(-3px,3px)}.card:hover>.ibc.br{transform:translate(3px,3px)}
+svg.dg.diagram{width:100%;height:auto;overflow:visible}
+.dg .flow{stroke:var(--track);fill:none;stroke-width:1.2}
+.dg .flow.dash{stroke-dasharray:3 4;animation:flow 1.2s linear infinite}
+.dg .pkt{fill:var(--fg2)}
+.dg .node{fill:var(--panel);stroke:var(--track)}.dg .node.bad{stroke:var(--red2)}.dg .node.ok{stroke:var(--grn)}
+.dg .glow{animation:pulse2 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.dg .presence{animation:pulse2 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.dg .sheet-new{animation:sheetin 2.8s cubic-bezier(.2,.8,.2,1) infinite}
+.dg .av{cursor:pointer;transition:transform .35s cubic-bezier(.2,.8,.2,1);transform-box:fill-box;transform-origin:center}
+.dg .av:hover,.dg .av:focus-visible{transform:scale(1.18)}
+.dg .av-tip{opacity:0;transition:opacity .2s;pointer-events:none}.dg .av:hover .av-tip,.dg .av:focus .av-tip{opacity:1}
+.dg .hubp{animation:hubp 6.8s linear infinite}.dg .hubk{opacity:0;animation:hubk 6.8s linear infinite}.dg .hubl{opacity:0;animation:hubk 6.8s linear infinite}
+.dg .hubt{transform-box:fill-box;transform-origin:center;animation:hubt 6.8s cubic-bezier(.2,.8,.2,1) infinite}
+.dg .hubi{display:none}
+.dg .line-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.8s cubic-bezier(.4,.1,.2,1) forwards}
+.dg.scrub{cursor:crosshair;touch-action:pan-y}
+.cp h3{margin:0 0 4px;font:600 13.5px var(--sans);letter-spacing:-.005em}.cp p{margin:0;font:var(--t-small);color:var(--dim2);max-width:44ch}
+.spine{position:relative;padding-left:26px}.spine>svg{position:absolute;left:0;top:0}
+.spine .row{height:48px;min-height:48px;flex-wrap:nowrap}.spine .row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes pulse2{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(1.35)}}
+@keyframes sheetin{0%{opacity:0;transform:translate(14px,-10px) rotate(4deg)}25%,100%{opacity:1;transform:none}}
+@keyframes hubp{0%,25%{stroke:var(--fg2)}25.01%,100%{stroke:var(--track)}}
+@keyframes hubk{0%,25%{opacity:1}25.01%,100%{opacity:0}}
+@keyframes hubt{0%,25%{transform:translateY(-2px)}25.01%,100%{transform:none}}
 /* edit layout */
 .editing .tile{border-style:dashed;border-color:var(--rule3)}
 .handle,.rm{display:none}
@@ -148,14 +178,14 @@ svg.dg.chart{height:84px}
 .key{display:flex;gap:8px}.key .input{font-family:var(--mono);letter-spacing:.2em}
 @keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes nodein{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
-@keyframes flow{to{stroke-dashoffset:-20}}
+@keyframes flow{to{stroke-dashoffset:-14}}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes ring{to{stroke-dashoffset:var(--off)}}
 @keyframes grow{from{transform:scaleX(0)}to{transform:none}}
 @keyframes pulse{50%{opacity:.35}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes wiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-.25deg)}75%{transform:rotate(.25deg)}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.dg .spark{stroke-dashoffset:0}.ring .fg{stroke-dashoffset:var(--off)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.dg .line-draw{stroke-dashoffset:0}.dg .hubi{display:block}.dg .pkt{display:none}.dg .spark{stroke-dashoffset:0}.ring .fg{stroke-dashoffset:var(--off)}}
 /* phone: same components, reflowed */
 @media(max-width:700px){
  .nav,.who span{display:none}
@@ -180,14 +210,14 @@ svg.dg.chart{height:84px}
 <header class="top" data-testid="app-header"><a class="brand" href="home.html" data-testid="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="var(--rule4)"/><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>Speckter</a><nav class="nav" aria-label="Pages" data-testid="nav"><a href="home.html" data-testid="nav-home">Home</a><a href="main.html" data-testid="nav-spec">Spec</a><a href="library.html" data-testid="nav-library">Library</a><a href="connections.html" data-testid="nav-connections">Connections</a><a href="model-key.html" data-testid="nav-model-key" aria-current="page">Model key</a></nav>
 <div class="right"><div class="who"><span data-testid="who-name">eric@vallarian</span><div class="avatar" aria-hidden="true">EN</div></div><a class="btn sm" href="signed-out.html" data-testid="sign-out">Sign out</a></div></header>
 <main class="wrap " data-testid="page-model-key"><div class="pagehead"><div><span class="eyebrow">Local only</span><h1>Model key</h1><p>Used by every command and by this dashboard, unless an environment key is set, which wins.</p></div></div>
-<div class="grid"><section class="card c7" data-testid="card-modelkey" data-state="unset">
+<div class="grid"><section class="card c7" data-testid="card-modelkey" data-state="unset"><i class="ibc tl" aria-hidden="true"></i><i class="ibc tr" aria-hidden="true"></i><i class="ibc bl" aria-hidden="true"></i><i class="ibc br" aria-hidden="true"></i>
  <div class="hd"><h2>OpenRouter key</h2><span class="st bad">Not set</span></div>
  <p class="sub">Paste a key to use a model without setting an environment variable. It is stored encrypted on this machine and never shown again.</p>
  <div class="field"><label for="k">Key (write-only)</label><div class="key"><input id="k" class="input" type="password" autocomplete="off" placeholder="Paste a key" data-testid="modelkey-input"><button class="btn primary" data-testid="modelkey-save">Save key</button></div></div>
  <div class="field"><label for="m">Model name, as OpenRouter lists it</label><input id="m" class="input mono" value="anthropic/claude-sonnet-5" data-testid="modelkey-model"></div>
  <p class="say" role="status" data-testid="modelkey-msg" data-state="idle">The field is cleared after every save. The saved key is never read back to this page.</p>
  </section>
- <section class="card c5" data-testid="card-modelkey-states">
+ <section class="card c5" data-testid="card-modelkey-states"><i class="ibc tl" aria-hidden="true"></i><i class="ibc tr" aria-hidden="true"></i><i class="ibc bl" aria-hidden="true"></i><i class="ibc br" aria-hidden="true"></i>
  <div class="hd"><h2>What you will see</h2></div>
  <div class="rows">
   <div class="row" data-testid="state-saved" data-state="success"><span class="st ok">Saved</span><span class="grow m">A key is stored. Paste a new one to replace it.</span></div>
@@ -196,4 +226,15 @@ svg.dg.chart{height:84px}
   <div class="row" data-testid="state-public" data-state="hidden"><span class="st">Public</span><span class="grow m">On the public listener this page answers 404 and does not exist.</span></div>
  </div></section></div></main>
 <nav class="tabbar" aria-label="Pages" data-testid="tabbar"><a href="home.html" data-testid="tab-home"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg>Home</a><a href="main.html" data-testid="tab-spec"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Spec</a><a href="library.html" data-testid="tab-library"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 6l4 1-3 13-4-1z"/></svg>Library</a><a href="connections.html" data-testid="tab-connections"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 11l6-4M9 13l6 4"/></svg>Connections</a><a href="model-key.html" data-testid="tab-model-key" aria-current="page"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 6l3 3"/></svg>Key</a></nav>
+<script>
+(function(){var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(rm){document.querySelectorAll('svg').forEach(function(s){try{s.pauseAnimations()}catch(e){}});document.querySelectorAll('circle.pkt').forEach(function(c){c.style.display='none'})}
+var c=document.querySelector('[data-testid=cost-chart]');if(!c)return;var m=JSON.parse(c.getAttribute('data-meta')),W=300;
+function set(i,hov){var p=m.pts[i],v=m.vals,pct=Math.round((v[i]-v[0])/v[0]*100);document.getElementById('cdot').setAttribute('cx',p[0]);document.getElementById('cdot').setAttribute('cy',p[1]);
+var h=document.getElementById('cxh');h.style.display=hov?'':'none';h.setAttribute('x1',p[0]);h.setAttribute('x2',p[0]);document.getElementById('cglow').style.display=hov?'none':'';
+document.getElementById('ctip').setAttribute('transform','translate('+Math.min(Math.max(p[0],40),W-40)+','+(p[1]<34?p[1]+22:p[1]-12)+')');
+document.getElementById('ctxt').textContent=(i>=m.split?'pred ':'day '+(i+1)+' ')+(pct>=0?'+':'')+pct+'%'}
+c.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,b=0;m.pts.forEach(function(q,i){if(Math.abs(q[0]-x)<Math.abs(m.pts[b][0]-x))b=i});set(b,true)});
+c.addEventListener('pointerleave',function(){set(m.pts.length-1,false)})})();
+</script>
 </body></html>
