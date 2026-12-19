@@ -1,10 +1,10 @@
-// Spec 009 FR-905, FR-906, FR-908: roles. The sixteen model tasks are grouped into three roles, and each role may name its
+// Spec 009 FR-905, FR-906, FR-908: roles. The seventeen model tasks are grouped into three roles, and each role may name its
 // own model. The map is fixed here, one line per task; a test checks that every task in SYSTEM_PROMPTS has exactly one role,
 // so a task cannot be added without choosing its role.
 export const ROLES = ['interviewer', 'writer', 'reviewer'];
 
 export const ROLE_OF = {
-  options: 'interviewer', 'judgment-answer': 'interviewer', 'evidence-answer': 'interviewer', 'next-question': 'interviewer', 'chat-turn': 'interviewer', 'kind-classify': 'interviewer',
+  options: 'interviewer', 'judgment-answer': 'interviewer', 'evidence-answer': 'interviewer', 'next-question': 'interviewer', 'chat-turn': 'interviewer', 'kind-classify': 'interviewer', 'level-suggest': 'interviewer',
   'arch-draft': 'writer', 'card-draft': 'writer', 'requirement-sentence': 'writer', plan: 'writer',
   'review-suggest': 'reviewer', review: 'reviewer', ambition: 'reviewer', compare: 'reviewer', proportionality: 'reviewer', 'stack-challenge': 'reviewer',
 };

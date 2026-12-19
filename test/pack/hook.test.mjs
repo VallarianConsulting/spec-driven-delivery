@@ -314,6 +314,7 @@ describe('Bash writes into the protected area are blocked while the spec is unap
 // R: FR-1227
 // R: FR-1277
 // R: FR-1310
+// R: FR-1408
 const REPO_ROOT = join(dirname(HOOK), '..', '..');
 const SPECS = [
   {
@@ -330,6 +331,11 @@ const SPECS = [
     name: 'specs/014-model-key-from-dashboard', fr: 'FR-13', lastFr: 1310, firstFr: 1300, id: 'FR-1310', lead: 'T-1300',
     lanes: ['Lane 0: this spec', 'Lane A: the store', 'Lane B: using the key', 'Lane C: the dashboard', 'Lane D: the page', 'Lane E: no secrets, and the documents'],
     tasks: ['T-1300', 'T-1301', 'T-1302', 'T-1303', 'T-1304', 'T-1305', 'T-1306', 'T-1307', 'T-1308'],
+  },
+  {
+    name: 'specs/015-front-end-level', go: /Eric's delegation/, fr: 'FR-14', lastFr: 1408, firstFr: 1400, id: 'FR-1408', lead: 'T-1400',
+    lanes: ['Lane 0: this spec', 'Lane A: the checklist', 'Lane B: the suggestion', 'Lane C: the plan and the stack round', 'Lane D: the tickets', 'Lane E: the drafting prompt', 'Lane F: the documents'],
+    tasks: ['T-1400', 'T-1401', 'T-1402', 'T-1403', 'T-1404', 'T-1405', 'T-1406', 'T-1407', 'T-1408'],
   },
 ];
 const readRepo = (p) => readFileSync(join(REPO_ROOT, p), 'utf8');
@@ -407,7 +413,7 @@ for (const S of SPECS) {
       const line = /^APPROVED: (.+)$/m.exec(spec)?.[1] || '';
       expect(line).toMatch(/\d{4}-\d{2}-\d{2}/);
       expect(line).toMatch(/Kira-prime \(product owner\)/);
-      expect(line).toMatch(/Eric's (go|request)/);
+      expect(line).toMatch(S.go || /Eric's (go|request)/);
       expect(spec).not.toMatch(/\[NEEDS CLARIFICATION/);
     });
   });
