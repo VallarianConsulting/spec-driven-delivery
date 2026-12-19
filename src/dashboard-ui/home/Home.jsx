@@ -94,6 +94,7 @@ export function Home() {
   const human = name || (specs.data && specs.data.human) || '';
   const first = String(human).split(/[ @]/)[0];
   const signedIn = !!(who.data && who.data.signedIn);
+  const signedLabel = signedIn ? (who.data.signedIn.display ? `${who.data.signedIn.display} (${who.data.signedIn.name})` : who.data.signedIn.name) : '';
   const signOut = async () => { try { await fetch('/api/signout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }); } catch { /* reload either way */ } location.replace('/'); };
   const specLink = chosen ? `/s/${chosen.id}` : '/library';
   const left = list ? missing(list) : [];
@@ -110,7 +111,8 @@ export function Home() {
           <a href="/library" data-testid="nav-library">Library</a>
           <a href="/connections" data-testid="nav-connections">Connections</a>
         </nav>
-        <div className="right">
+        <div className="right" {...(signedIn ? { 'data-signed-in': '' } : {})}>
+          {signedIn ? <span className="sr">Signed in as {signedLabel}</span> : null}
           {human ? <div className="who"><span data-testid="who-name">{human}</span><div className="avatar" aria-hidden="true">{String(human).replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'}</div></div> : null}
           {signedIn ? <button type="button" className="btn sm" data-testid="sign-out" onClick={signOut}>Sign out</button> : null}
         </div>

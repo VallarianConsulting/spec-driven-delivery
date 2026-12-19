@@ -95,7 +95,7 @@ function Progress({ frame, ctx }) {
       <>
         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
           <Ring done={c.answered || 0} total={c.total || 0} label={c.title} />
-          <div><div className="num" data-testid="progress-title">{clip(c.title, 28)}</div><p className="sub">questions answered</p></div>
+          <div style={{ minWidth: 0 }}><div className="num" data-testid="progress-title" title={c.title} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.title}</div><p className="sub">questions answered</p></div>
         </div>
         <div className="rows" data-testid="progress-rows">
           {open.slice(0, 3).map((s) => (
