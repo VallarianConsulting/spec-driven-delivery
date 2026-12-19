@@ -95,6 +95,23 @@ Inter (400, 500, 600, 700) for text, JetBrains Mono (400, 500, 700) for ids, cod
 | `--t-code` | 500 13/1.4 mono | codes, commands |
 | `--t-num` | 600 30/1 | tile numbers |
 
+## Font-size floor
+
+Floor: 11px at desktop (1440), 12px at phone (390), for every label, SVG text and pill text included. SVG text is measured as rendered size (font-size times the diagram's scale; a small inline script raises any SVG label that would render under the floor, and words are shortened rather than shrunk). Smallest rendered text per page, measured in the browser:
+
+| Page | 1440 | 390 |
+|---|---|---|
+| signin | 11.0px | 12.0px |
+| signed-out | 11.0px | 12.0px |
+| main | 11.0px | 12.0px |
+| library | 11.0px | 12.0px |
+| connections | 11.0px | 12.0px |
+| model-key | 11.0px | 12.0px |
+| closed | 11.0px | 12.0px |
+| home | 11.0px | 12.0px |
+| home-edit | 11.0px | 12.0px |
+| home-light | 11.0px | 12.0px |
+
 ## Spacing, radii, borders
 
 Spacing scale 4, 8, 12, 16, 24, 32, 48 (`--s1`..`--s7`). Page gutter 24 (16 on phone), content max-width 1280. Grid: 12 columns, 16 gap; tiles span 4, cards span 5/7/8/12; one column on phone.
