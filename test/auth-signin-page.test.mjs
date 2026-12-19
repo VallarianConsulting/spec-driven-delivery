@@ -4,6 +4,7 @@ import { AccessList } from '../src/auth/access.mjs';
 import { Links } from '../src/auth/link.mjs';
 import { PROXY_HOST } from './helpers/https-proxy.mjs';
 import { startAuth } from './helpers/auth-fixture.mjs';
+import { expectMinSize } from './helpers/min-size.mjs';
 
 // Spec 013: the sign-in page, proven in a real browser reaching the dashboard over https through a real TLS front (a stand-in for
 // `tailscale serve`), the way a person outside would. Read from the DOM and the cookie jar; no screenshot.
@@ -49,7 +50,7 @@ describe('what a person sees with no session (spec 013 FR-1250, FR-1273)', () =>
     const a = await boot(); await allow(a, 'ada');
     const { page } = await visit(a, '/', { viewport: { width: 390, height: 844 } });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    expect(await page.$eval('#go', (e) => e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expectMinSize(await page.$eval('#go', (e) => e.getBoundingClientRect().height));
     await page.focus('#go');
     expect(await page.$eval('#go', (e) => getComputedStyle(e).outlineStyle)).not.toBe('none');
   });

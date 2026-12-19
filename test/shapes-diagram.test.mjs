@@ -8,6 +8,7 @@ import { SYSTEM_PROMPTS } from '../src/discover/model.mjs';
 import { validateArch } from '../src/dashboard/arch.mjs';
 import { deriveShort, validShort } from '../src/discover/short.mjs';
 import { makeRepo } from './helpers/dash-fixture.mjs';
+import { expectMinSize } from './helpers/min-size.mjs';
 
 // T-765..T-769 (FR-764, Eric 2026-12-17): each box is drawn as its kind's shape with a one or two word label;
 // the full name, kind, why and tech stack open on tap. Proven by reading the DOM, never a screenshot. Red first.
@@ -97,7 +98,7 @@ for (const [w, h, touch, scope] of [[1280, 900, false, ''], [390, 844, true, '']
         else if (fam === 'square') expect(g.tag).toBe('rect');
         else { expect(g.tag).toBe('polygon'); expect(g.pts).toBe(POINTS[fam]); }
         expect(g.dashed).toBe(g.kind === 'unknown');
-        expect(g.side).toBeGreaterThanOrEqual(43.5);
+        expectMinSize(g.side);
         expect(words(g.label).length).toBeGreaterThan(0);
         expect(words(g.label).length).toBeLessThanOrEqual(2);
         expect(g.label.length).toBeLessThanOrEqual(16);

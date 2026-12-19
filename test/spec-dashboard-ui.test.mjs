@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { FakeModel } from '../src/discover/model.mjs';
@@ -166,38 +167,56 @@ describe('layout', () => {
 });
 
 describe('answering and animation', () => {
+  // T-1607: the fade is driven by performance.now() and requestAnimationFrame in converge.js, so the test drives that clock (Playwright's
+  // clock API) instead of racing the wall clock. Each step is exactly 50 ms of page time, however loaded the machine is.
+  const STEP = 50; const HORIZON = 3000;
+  const runConverge = async (reducedMotion) => {
+    writeFileSync(`${repo.dir}/arch.json`, JSON.stringify(ARCH1)); // each run starts from the one-box graph, so the answer adds exactly one new box
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 1100 }, reducedMotion });
+    const p = await ctx.newPage();
+    await p.clock.install();
+    await p.goto(d.url);
+    await p.waitForSelector('button[data-option]');
+    await p.clock.pauseAt(new Date(Date.now() + 60000)); // from here page time moves only when the test says so
+    await p.click('button[data-option][data-recommended="true"]');
+    await p.click('[data-action="answer"]');
+    await p.waitForSelector('[data-card="voice"][data-new="true"]'); // the answer reached the page (real network); page time has not moved
+    const out = [];
+    for (let t = 0; t <= HORIZON; t += STEP) {
+      out.push({ t, ...(await p.evaluate(() => {
+        const c = document.querySelector('canvas[data-converge]'); const n = document.querySelector('[data-card="voice"][data-new="true"]');
+        return { canvas: !!c && getComputedStyle(c).display !== 'none', op: n ? parseFloat(getComputedStyle(n).opacity) : null };
+      })) });
+      await p.clock.runFor(STEP);
+    }
+    return { ctx, p, out };
+  };
   // R: FR-674
   it('after an answer runs the convergence: a canvas, the new card fading 0 to 1 over about 1.5 s', async () => {
-    await page.setViewportSize({ width: 1600, height: 1100 });
-    await page.waitForSelector('button[data-option]');
-    const samples = page.evaluate(() => new Promise((resolve) => {
-      const out = []; const t0 = performance.now(); let seenCanvas = false;
-      const tick = () => {
-        const c = document.querySelector('canvas[data-converge]');
-        if (c && getComputedStyle(c).display !== 'none') seenCanvas = true;
-        const n = document.querySelector('[data-card][data-new="true"]');
-        if (n) out.push({ t: performance.now() - t0, op: parseFloat(getComputedStyle(n).opacity), id: n.dataset.card });
-        if (performance.now() - t0 < 2600) requestAnimationFrame(tick); else resolve({ out, seenCanvas });
-      };
-      requestAnimationFrame(tick);
-    }));
-    await page.click('button[data-option][data-recommended="true"]');
-    await page.click('[data-action="answer"]');
-    const { out, seenCanvas } = await samples;
-    expect(seenCanvas).toBe(true);
-    const mine = out.filter((s) => s.id === 'voice');
-    expect(mine.length).toBeGreaterThan(5);
-    const first = mine[0]; const last = mine[mine.length - 1];
+    const { ctx, p, out } = await runConverge('no-preference');
+    expect(out.some((s) => s.canvas)).toBe(true);
+    expect(out.every((s) => s.op !== null)).toBe(true);
+    const first = out[0]; const last = out[out.length - 1];
     expect(first.op).toBeLessThan(0.2);
     expect(last.op).toBe(1);
-    const start = mine.find((s) => s.op < 0.05)?.t ?? first.t;
-    const full = mine.find((s) => s.op >= 0.99).t;
+    const start = out.find((s) => s.op < 0.05)?.t ?? first.t;
+    const full = out.find((s) => s.op >= 0.99).t;
     expect(full - start).toBeGreaterThan(900);
     expect(full - start).toBeLessThan(2400);
-    expect(await page.$eval('canvas[data-converge]', (c) => c.width > 0 && c.height > 0)).toBe(true);
-    expect(await page.$eval('[data-card="voice"]', (e) => e.dataset.new)).toBe('true'); // T-764: new is the green state now, no +new tag
-    expect(await page.$eval('[data-card="queue"]', (e) => e.dataset.new)).toBe('false');
+    expect(out.find((s) => s.t >= 1600).canvas).toBe(false); // the 1.5 s run is over and the canvas is hidden again
+    expect(await p.$eval('canvas[data-converge]', (c) => c.width > 0 && c.height > 0)).toBe(true);
+    expect(await p.$eval('[data-card="voice"]', (e) => e.dataset.new)).toBe('true'); // T-764: new is the green state now, no +new tag
+    expect(await p.$eval('[data-card="queue"]', (e) => e.dataset.new)).toBe('false');
+    await ctx.close();
   });
+
+  // R: FR-674
+  it('under reduced motion nothing animates: no canvas, the new card is fully there on the first frame and stays there', async () => {
+    const { ctx, out } = await runConverge('reduce');
+    expect(out.some((s) => s.canvas)).toBe(false);
+    expect(out.every((s) => s.op === 1)).toBe(true);
+    await ctx.close();
+  }, 30000);
 
   // R: FR-675
   it('decodes new spec text from glyphs into the real words', async () => {

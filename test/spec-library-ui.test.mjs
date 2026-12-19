@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { chromium } from 'playwright';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { tmpRoot, makeSpec, withTrackerIds, GOAL } from './helpers/close-fixture.mjs';
+import { expectMinSize } from './helpers/min-size.mjs';
 
 // Spec 008: the All specs page and the close-out screen, read from the DOM (never a screenshot):
 // 390x844 as mocked, and 1280 wide in a centered column no wider than 920px. Red first.
@@ -181,7 +182,7 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
     await openRow(phone, 'Ready to close spec');
     await phone.waitForSelector('[data-testid="close-spec"]');
     expect(await phone.$eval('[data-testid="close-spec"]', (b) => b.getAttribute('aria-disabled'))).toBeNull(); // approved and ticketed: Close spec is live
-    expect(await phone.$eval('[data-testid="close-spec"]', (b) => b.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expectMinSize(await phone.$eval('[data-testid="close-spec"]', (b) => b.getBoundingClientRect().height));
     await phone.click('[data-testid="close-spec"]');
     await phone.waitForSelector('#croot [data-testid="closed-badge"]');
     expect(await phone.$eval('[data-testid="closed-meta"]', (e) => e.textContent)).toMatch(/^Closed \d\d-\d\d by Eric · locked$/);
