@@ -50,6 +50,7 @@ describe('spec answer --batch', () => {
     ] });
     const r = await spec(['answer', '--batch', f, '--by', 'agent'], m);
     expect(r.code).toBe(0);
+    await spec(['next'], m); // T-2070: the model work the batch owes runs once, at the next `spec next`
     expect(calls(m, 'next-question').length - before.nq).toBe(1);
     expect(calls(m, 'arch-draft').length - before.arch).toBe(1);
     expect(r.text).toMatch(/Accepted \(5\)/);
@@ -63,6 +64,7 @@ describe('spec answer --batch', () => {
     const q = aiQid();
     const f = batchFile([{ id: q, answer: 'B', reason: WHY }, { id: 'goal', answer: 'D: stop hand refunds', reason: WHY }, { id: 'who', answer: 'D: support staff', reason: WHY }]);
     await spec(['answer', '--batch', f, '--by', 'agent'], m);
+    await spec(['next'], m); // T-2070
     const input = calls(m, 'next-question').at(-1).input;
     expect(input.answers.goal).toMatch(/stop hand refunds/);
     expect(input.answers.who).toMatch(/support staff/);

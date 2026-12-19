@@ -3,6 +3,7 @@
 // The graph's boxes are mirrored into state.shapes (by draftArch) so every gate here stays pure.
 import { readFileSync } from 'node:fs';
 import { assertOpen } from './lock.mjs';
+import { isOneOff } from './scope.mjs';
 import { suggestionFor } from './level.mjs';
 
 export const SHAPES = JSON.parse(readFileSync(new URL('./shapes.json', import.meta.url), 'utf8')).kinds;
@@ -76,6 +77,7 @@ const AGENT_SOURCE = (state, id) => {
 };
 
 const itemShown = (state, id, kind, item) => {
+  if (item.operate && isOneOff(state)) return false; // T-2080: a one-off task is not asked how to operate it day to day
   const w = item.when;
   if (!w) return true;
   if (w.source && !(kind === 'agent' && AGENT_SOURCE(state, id).includes(w.source))) return false;
@@ -124,7 +126,7 @@ function itemQuestion(state, id, kind, item) {
 export function shapeQuestions(state) {
   const boxes = state.shapes?.boxes;
   if (!boxes || !Object.keys(boxes).length) return [];
-  const out = [{
+  const out = isOneOff(state) ? [] : [{
     id: RUNS_IT, group: 'shape', required: true, owner: 'human', box: null, item: 'runs-it',
     prompt: 'Who runs this day to day: a person, an agent, or a schedule?',
     options: [opt('A', 'A person runs it by hand, so the graph needs a person box'), opt('B', 'An agent runs it, so the graph needs an agent box'), opt('C', 'A schedule runs it on a timer, so the graph needs a schedule box')],
@@ -158,6 +160,7 @@ export function runnerKinds(text, keys = []) {
   return [...out].filter(Boolean);
 }
 export function wantedRunners(state) {
+  if (isOneOff(state)) return [];
   if (!(RUNS_IT in state.answers)) return [];
   return runnerKinds(state.answers[RUNS_IT], state.meta?.[RUNS_IT]?.keys || []);
 }
@@ -181,7 +184,8 @@ export const openCount = (state, id) => openByBox(state).find((x) => x.box === i
 export function shapeBlockers(state) {
   const out = [];
   if (!state.shapes?.boxes || !Object.keys(state.shapes.boxes).length) return out;
-  if (!answered(state, RUNS_IT)) out.push('who runs it is unanswered: say whether a person, an agent or a schedule runs this day to day');
+  if (isOneOff(state)) { /* T-2080: nobody runs a one-off day to day */ }
+  else if (!answered(state, RUNS_IT)) out.push('who runs it is unanswered: say whether a person, an agent or a schedule runs this day to day');
   else {
     const have = new Set(Object.keys(state.shapes.boxes).map((id) => boxKind(state, id)));
     for (const k of wantedRunners(state)) if (!have.has(k)) out.push(`who runs it says a ${k}, but the graph has no ${k} box`);

@@ -151,192 +151,239 @@ $ spec answer f-stakes <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-stakes: Customer-facing: outside users see it or rely on it
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
+Answer with: spec answer probe:FR-001:failure <A|B|C|recommended|"free text">
+  C) It stops the whole flow and asks a human to decide
+     Recommended because retry then alert avoids both silent failure and alert spam.
+  B) It retries safely and alerts after the retries are spent
+  A) It surfaces the error to the user and logs it
+[probe:FR-001:failure] What about failure for FR-001? What if it fails?
+$ spec next
+Recorded f-scope: Ongoing: it keeps running, so someone has to operate, watch and fix it day to day
+$ spec answer f-scope <the answer>
 [exit 0]
 $ spec answer fullScope <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded fullScope: Staff refund whole or partial orders from the shop admin; the customer is emailed a receipt; finance gets a report; every refund is audited and reconciled against the payment provider.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer v1slice <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded v1slice: Whole-order refunds through the payment provider with an audit row and the receipt email; partial refunds and reports are the rest of the final form.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer goal <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded goal: Stop staff leaving the admin to refund orders by hand in the payment dashboard, which loses the audit trail.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer behavior <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded behavior: When a staff member presses Refund on a paid order, the system refunds the order through the payment provider, writes an audit row and emails the customer.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer who <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded who: Support staff press the button; the shop manager approves refunds above two hundred dollars.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-done <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-done: A command whose output proves it works, and a second command that proves the off state
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-env <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-env: Staging only first, promoted to production by a human after checking
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-exists <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-exists: It does not exist: the repo, tickets and merged PRs were searched and nothing matches
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-adopt <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-adopt: An existing tool covers the core, and we write only the glue around it
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-deps <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-deps: It degrades gracefully: the core keeps working and the dependent feature reports unavailable
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-money <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-money: It moves, charges or changes money, prices or billing
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 New follow-up: money-detail
 [exit 0]
 $ spec answer money-detail <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded money-detail: Up to the original charge only; a manager approves above two hundred dollars; an environment variable kill switch disables the endpoint.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-eyes <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-eyes: Customers will see it, so the owner and a second reviewer sign off first
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-failure <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-failure: It fails safe by doing nothing and retrying, and undo is a documented rollback command
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer f-data <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded f-data: Personal data that stays inside our own systems
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 New follow-up: data-detail
 [exit 0]
 $ spec answer data-detail <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded data-detail: Order id, customer email and refund amount, kept seven years in the existing database, readable by finance and support only.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer errors <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded errors: When the payment provider rejects the refund, the system keeps the order paid, records the failure and shows the provider message.
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:failure <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:failure: It retries safely and alerts after the retries are spent
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:undo <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:undo: A documented command restores the previous state
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:scale <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:scale: It slows down gracefully and a limit is documented
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:many-users <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:many-users: Concurrent use is safe because each action is independent
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:phone <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:phone: It works on a phone with the same layout, reflowed
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:cost <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:cost: It adds a small known monthly cost with a budget alert
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:security <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:security: Role-based access with every action written to an audit log
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:observability <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:observability: A health check and an alert fire when it stops working
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:onboarding <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:onboarding: A short written guide and an in-place hint explain it
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-001:demo <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-001:demo: A live walkthrough including the failure and the undo
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:failure <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:failure: It retries safely and alerts after the retries are spent
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:undo <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:undo: A documented command restores the previous state
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:scale <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:scale: It slows down gracefully and a limit is documented
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:many-users <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:many-users: Concurrent use is safe because each action is independent
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:phone <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:phone: It works on a phone with the same layout, reflowed
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:cost <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:cost: It adds a small known monthly cost with a budget alert
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:security <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:security: Role-based access with every action written to an audit log
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:observability <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:observability: A health check and an alert fire when it stops working
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:onboarding <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 !! no AI question: the model failed (unexpected prompt for task next-question)
 Recorded probe:FR-002:onboarding: A short written guide and an in-place hint explain it
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec answer probe:FR-002:demo <the answer>
 !! diagram not redrawn: the model failed (unexpected prompt for task arch-draft)
 Recorded probe:FR-002:demo: A live walkthrough including the failure and the undo
+Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.
 [exit 0]
 $ spec ambition run
 ambition recorded: 

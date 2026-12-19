@@ -420,10 +420,25 @@ for (const C of [AnthropicModel, OpenAICompatibleModel]) {
   };
 }
 
+// T-2060 (FR-2010): an address means an openai-compatible server, whether it came from the file or from SPEC_BASE_URL.
+// A block that names no provider but has an address used to fall through to the anthropic branch and quietly resolve to no model.
+export function withProvider(mc = {}, env = {}, baseUrlFromEnv = true) {
+  if (mc.provider) return mc;
+  return mc.base_url || (baseUrlFromEnv && env.SPEC_BASE_URL) ? { ...mc, provider: 'openai-compatible' } : mc;
+}
+/** The provider a model block really uses, and where that came from, for `spec config check`. */
+export function providerSource(mc = {}, env = {}) {
+  if (mc.provider) return { provider: mc.provider, source: 'file' };
+  if (env.SPEC_BASE_URL) return { provider: 'openai-compatible', source: 'default: openai-compatible because SPEC_BASE_URL is set' };
+  if (mc.base_url) return { provider: 'openai-compatible', source: 'default: openai-compatible because model.base_url is set' };
+  return { provider: 'anthropic', source: 'default: anthropic, no base_url is set' };
+}
+
 // Builds ONE model from a model block (`config.model`, or a role's block laid over it). The key guards live here and
 // are applied to every block separately (spec 009 FR-906): the SPEC_ prefix on the key variable, https or loopback only,
 // and hosts the user (not the repo file) trusted.
-function buildModel(mc, { env, f, name = null, baseUrlFromEnv = true, who = 'model', requireKey = false }) {
+function buildModel(mc0, { env, f, name = null, baseUrlFromEnv = true, who = 'model', requireKey = false }) {
+  const mc = withProvider(mc0, env, baseUrlFromEnv);
   const timeoutMs = mc.timeout_ms ?? null;
   if (mc.provider === 'openai-compatible') {
     // spec.config.json lives in the repo, so a PR can edit it. It may only name
@@ -462,7 +477,7 @@ function buildModel(mc, { env, f, name = null, baseUrlFromEnv = true, who = 'mod
 // model it always was (FR-909).
 // ---- Spec 014: the key saved from the dashboard (a record of the connections store), used when no environment key is set ----
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
-const envKeyName = (mc, env) => (mc.provider === 'openai-compatible' ? (mc.api_key_env && env[mc.api_key_env] ? mc.api_key_env : null) : (env.ANTHROPIC_API_KEY ? 'ANTHROPIC_API_KEY' : null));
+const envKeyName = (mc0, env) => { const mc = withProvider(mc0, env); return mc.provider === 'openai-compatible' ? (mc.api_key_env && env[mc.api_key_env] ? mc.api_key_env : null) : (env.ANTHROPIC_API_KEY ? 'ANTHROPIC_API_KEY' : null); };
 // Does the saved key apply to this block? Never over an environment key, and never to an address the person did not choose: an OpenRouter key goes only
 // to openrouter.ai (the block's own address must be that one, or none) and never to an address the environment names; an Anthropic key only to Anthropic.
 function storedApplies(mc, env, stored, { baseUrlFromEnv = true } = {}) {
@@ -510,7 +525,13 @@ export function resolveModel({ env = process.env, config = {}, readFile = (p) =>
   if (env.SPEC_FAKE_MODEL) return { model: new FakeModel(JSON.parse(readFile(env.SPEC_FAKE_MODEL))), note: null };
   if (!config.roles || !Object.keys(config.roles).length) {
     const m = build(config.model || {}, { env, f, stored, name: env.SPEC_MODEL || null });
-    return m ? { model: m, note: null } : { model: null, note: NO_MODEL_MESSAGE };
+    if (m) return { model: m, note: null };
+    // T-2060 (FR-2010): an address or a name is set, so a model was meant and none could be built. Say which key is missing:
+    // the quiet "no model configured" is only for a setup that names nothing.
+    const mc = config.model || {};
+    const meant = [mc.base_url || env.SPEC_BASE_URL ? 'a base_url' : null, mc.name || env.SPEC_MODEL ? 'a model name' : null].filter(Boolean);
+    if (meant.length) throw new Error(`no model could be built although ${meant.join(' and ')} is set: the anthropic provider needs ANTHROPIC_API_KEY. Export it, or set model.provider to openai-compatible with model.base_url and model.name`);
+    return { model: null, note: NO_MODEL_MESSAGE };
   }
   const models = {};
   const failures = {};

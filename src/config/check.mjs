@@ -5,6 +5,8 @@ import { flatten, ROLE_NAMES } from './definition.mjs';
 import { roleEnvName } from './roles.mjs';
 import { effectiveCalls } from './calls.mjs';
 import { priceRow } from './price.mjs';
+import { providerSource } from '../discover/model.mjs';
+import { cwdRepoRoot } from '../discover/evidence-default.mjs';
 
 const lookup = (obj, path) => path.split('.').reduce((o, k) => (o !== null && typeof o === 'object' && k in o ? o[k] : undefined), obj);
 const show = (v) => (v === undefined ? '(not set)' : typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v));
@@ -12,7 +14,7 @@ const show = (v) => (v === undefined ? '(not set)' : typeof v === 'string' ? JSO
 // Environment variables that replace a file setting, by key path.
 const ENV_OF = { answer_mode: ['SPEC_ANSWER_MODE'], 'model.name': ['SPEC_MODEL'], 'model.base_url': ['SPEC_BASE_URL'], ...Object.fromEntries(ROLE_NAMES.map((r) => [`roles.${r}.name`, [roleEnvName(r), 'SPEC_MODEL']])) };
 
-export function resolvedSettings(config, env = process.env) {
+export function resolvedSettings(config, env = process.env, { cwd = null } = {}) {
   const rows = [];
   for (const r of flatten()) {
     if (r.path.includes('[]') || r.type === 'object' && !/^(model\.extra_body|model\.reasoning)$/.test(r.path)) continue;
@@ -27,6 +29,17 @@ export function resolvedSettings(config, env = process.env) {
       const inherited = m ? lookup(config, `model.${m[1]}`) : undefined;
       if (inherited !== undefined) { value = inherited; source = 'file (inherited from model)'; } else { value = r.default; source = 'default'; }
     }
+    // T-2060 (FR-2010): the provider a block really uses. With no provider named, an address makes it openai-compatible; say so.
+    if (/^(model|roles\.[a-z]+)\.provider$/.test(r.path) && own === undefined && source === 'default') {
+      const blk = r.path === 'model.provider' ? config.model || {} : { ...(config.model || {}), ...(lookup(config, r.path.replace(/\.provider$/, '')) || {}) };
+      const ps = providerSource(blk, env);
+      value = ps.provider; source = ps.source;
+    }
+    // T-2090 (FR-2050): in lead mode, with no evidence_roots set, the agent sees the repo it runs in.
+    if (r.path === 'evidence_roots' && own === undefined && leadMode(config, env) && cwd) {
+      const repo = cwdRepoRoot(cwd);
+      if (repo) { value = [repo]; source = `default: cwd repo ${repo}`; }
+    }
     if (r.path === 'max_model_calls' && source === 'default') { const c = effectiveCalls(config, env); value = c.value; source = c.why; }
     if (source === 'default') { const pr = priceRow(config, r.path, env); if (pr) { value = pr.value; source = pr.source; } } // T-1902: a self-hosted model charges 0
     // Secrets are named, never shown: a key variable prints as its name, and whether it is set says nothing of its value.
@@ -39,8 +52,10 @@ export function resolvedSettings(config, env = process.env) {
   return rows;
 }
 
-export function configCheckText(loaded, env = process.env) {
-  const rows = resolvedSettings(loaded.config, env);
+const leadMode = (config, env) => (env.SPEC_ANSWER_MODE || config.answer_mode) === 'lead';
+
+export function configCheckText(loaded, env = process.env, opts = {}) {
+  const rows = resolvedSettings(loaded.config, env, opts);
   const w = Math.max(...rows.map((r) => r.path.length));
   const head = loaded.safeMode ? 'SPEC_SAFE_MODE=1: spec.config.json is ignored; these are the built-in defaults.' : loaded.exists ? `Settings from ${loaded.path} (checked: no problems).` : `No spec.config.json at ${loaded.path}: every setting is a default.`;
   const extra = [];

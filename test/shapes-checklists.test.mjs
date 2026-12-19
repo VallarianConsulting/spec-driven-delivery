@@ -122,7 +122,7 @@ describe('approval waits for every box (FR-762)', () => {
     const m = mk(NO_RUNNER);
     await spec(['start', IDEA, '--stakes', 'customer'], m);
     // answering who-runs-it adds a runner box, whose own questions then appear: go until none is left
-    for (let pass = 0; pass < 4; pass++) for (const id of ids().filter((i) => i.startsWith('shape:') && !(i in read('state.json').answers))) await spec(['answer', id, 'R'], m);
+    for (let pass = 0; pass < 4; pass++) for (const id of (await spec(['next'], m), ids()).filter((i) => i.startsWith('shape:') && !(i in read('state.json').answers))) await spec(['answer', id, 'R'], m);
     expect(approvalBlockers(read('state.json')).filter((b) => /checklist|runs it/.test(b))).toEqual([]);
   });
 });
@@ -192,6 +192,7 @@ describe('who runs it (FR-765)', () => {
     const m = mk(NO_RUNNER);
     await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['answer', 'shape:runs-it', 'B'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     const a = read('arch.json');
     const box = a.components.find((c) => c.id === 'runner-agent');
     expect(box).toMatchObject({ kind: 'agent', new: true });
@@ -205,6 +206,7 @@ describe('who runs it (FR-765)', () => {
     const m = mk(NO_RUNNER);
     await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['answer', 'shape:runs-it', 'A+C'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     const kinds = read('arch.json').components.map((c) => c.kind);
     expect(kinds).toEqual(expect.arrayContaining(['person', 'schedule']));
   });

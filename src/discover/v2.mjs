@@ -25,6 +25,7 @@ import { assertOpen, isClosed, LockedError } from './lock.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { STAKES_QUESTION, STAKES_LABEL, stakesFromAnswer, setStakes, stakesOf } from './stakes.mjs';
 import { cutBlockers, cutsSection, verbatimRun } from './plain.mjs';
+import { scopeQuestion, SCOPE_ID } from './scope.mjs';
 import { shapeQuestions, shapeBlockers, RUNS_IT, rememberQuestions } from './shapes.mjs';
 import { answersForPrompt } from './prompt-context.mjs';
 
@@ -289,6 +290,7 @@ export function v2Questions(state) {
     ...(state.askStakes || 'f-stakes' in state.answers ? [{ ...STAKES_QUESTION }] : []), // spec 007 B3: the first question of every spec started by the CLI or dashboard
     req('fullScope'), { ...V1SLICE },
     req('goal'), req('behavior'), req('who'),
+    ...(state.askStakes || SCOPE_ID in state.answers ? [scopeQuestion(state)] : []), // T-2080: one-off or ongoing, asked once, early: right after the five core questions
     ...forced, ...packQs, ...optionalCore.map((q) => ({ ...q, required: false })),
   ];
   const followUps = state.pendingFollowUps.map((f) => ({ ...f, group: 'followup', required: true, owner: 'human' }));
@@ -811,6 +813,10 @@ export const TIERS = ['none', 'paragraph', 'full'];
 const MONEY_IDEA = /\b(pay|payment|payments|paying|billing|price|prices|pricing|charge|charges|invoice|refund|refunds|checkout|stripe|subscription|spend)\b/i;
 const IRREVERSIBLE = /irreversib|cannot be undone|can't be undone|no undo|permanent/i;
 
+// T-2095 (FR-2060): a free-text answer that opens with a negation (none, no, nothing, not, n/a, nobody) says "there is none of
+// this", whatever words follow ("None personal; chat goes to our model backend"). It never counts as sensitive.
+export const NEGATED = /^\s*(?:none|no|nothing|not|nope|nil|nobody|n\/a|na)\b/i;
+
 export function estimateFloor(state) {
   const reasons = [];
   let score = 0;
@@ -820,14 +826,14 @@ export function estimateFloor(state) {
   const custom = (id) => a(id) !== undefined && keys(id).length === 0;
 
   if (MONEY_IDEA.test(state.idea || '')) add(3, 'the idea touches money');
-  else if (keys('f-money').includes('C') || (custom('f-money') && !/^no\b/i.test(a('f-money')))) add(3, 'it moves money');
+  else if (keys('f-money').includes('C') || (custom('f-money') && !NEGATED.test(a('f-money')))) add(3, 'it moves money');
   else if (keys('f-money').includes('B')) add(1, 'it displays money');
 
-  if (keys('f-data').includes('C') || (custom('f-data') && !/^no\b/i.test(a('f-data')))) add(2, 'secret or regulated data');
+  if (keys('f-data').includes('C') || (custom('f-data') && !NEGATED.test(a('f-data')))) add(2, 'secret or regulated data');
   else if (keys('f-data').includes('B')) add(1, 'personal data');
 
   if (keys('f-eyes').includes('C')) add(2, 'customer-visible');
-  else if (keys('f-eyes').includes('B') || (custom('f-eyes') && !/^nobody|^no\b/i.test(a('f-eyes')))) add(1, 'user-visible');
+  else if (keys('f-eyes').includes('B') || (custom('f-eyes') && !NEGATED.test(a('f-eyes')))) add(1, 'user-visible');
 
   if (keys('f-failure').includes('C') || (custom('f-failure') && IRREVERSIBLE.test(a('f-failure')))) add(2, 'hard to undo');
 

@@ -39,7 +39,9 @@ describe('scripted end to end run with real-shaped replies (FR-635)', () => {
       ['data-detail', 'D: Order id, customer email and refund amount, kept seven years in the existing database, readable by finance and support only.'],
       ['errors', 'D: When the payment provider rejects the refund, the system keeps the order paid, records the failure and shows the provider message.'],
     ];
+    expect(await spec(['answer', 'f-scope', 'B'])).toBe(0); // T-2080: the scope question
     for (const [id, text] of answers) expect(await spec(['answer', id, text])).toBe(0);
+    expect(await spec(['next'])).toBe(0); // T-2070: answers only record; `next` runs the model work they owe
     // probes
     const dir = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);
     let st = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));

@@ -18,3 +18,12 @@ Dogfood: the spec was written through Speckter itself, in lead mode, in a scratc
 ## Lane D: batch is the default in lead mode
 
 - [x] T-2050 (FR-2000) `spec next` / `spec_next` in lead mode list every open question (up to 25) with options, recommendations and the batch instruction; a single lead answer prints a batch hint; skill, README and MCP descriptions say batch by default; one batch of N answers is one arch-draft and one review-suggest call: src/discover/v2.mjs, src/discover/spec-cli.mjs, src/connector/server.mjs; test/lead-batch-default.test.mjs.
+
+## Lane E: fixes from the first real lead-mode run (Laureline go-live)
+
+- [x] T-2060 (FR-2010) a base_url means openai-compatible (env or file); a model meant but not built fails loudly naming the key; `config check` shows the provider and its source: src/discover/model.mjs, src/config/check.mjs; test/lead-mode-fixes.test.mjs.
+- [x] T-2065 (FR-2020) a real `node src/discover/spec-cli.mjs next` process in lead mode lists several questions and the batch hint: test/lead-mode-fixes.test.mjs.
+- [x] T-2070 (FR-2030) `spec answer` and `spec answer --batch` record at once; the model work is owed in state.pendingWork and done once at the next `spec next`: src/discover/spec-cli.mjs; test/lead-mode-fixes.test.mjs.
+- [x] T-2080 (FR-2040) scope type one-off or ongoing: the `f-scope` question, the operate-it items marked in shapes.json, the checklist scaled: src/discover/scope.mjs, src/discover/shapes.mjs, src/discover/shapes.json, src/discover/v2.mjs; test/lead-mode-fixes.test.mjs.
+- [x] T-2090 (FR-2050) lead mode defaults evidence_roots to the cwd repo root: src/discover/evidence-default.mjs, src/discover/spec-cli.mjs, src/config/check.mjs; test/lead-mode-fixes.test.mjs.
+- [x] T-2095 (FR-2060) a negated free-text answer never raises the size floor: src/discover/v2.mjs; test/data-negation.test.mjs.

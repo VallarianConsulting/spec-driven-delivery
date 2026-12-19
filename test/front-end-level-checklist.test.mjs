@@ -97,6 +97,7 @@ describe('a new screen stays new when the graph is redrawn (FR-1405)', () => {
     const m = mk();
     await spec(['start', IDEA, '--stakes', 'customer'], m);
     await spec(['answer', 'shape:portal:screen:users', 'A'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     expect(m.calls.filter((c) => c.task === 'arch-draft').length).toBeGreaterThan(1);
     const ids = v2Questions(state()).map((x) => x.id).filter((i) => i.startsWith('shape:'));
     expect(ids).toContain('shape:portal:screen:signoff');

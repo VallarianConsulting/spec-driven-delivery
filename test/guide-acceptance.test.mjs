@@ -104,7 +104,9 @@ describe('the guide, followed from an empty folder to tickets in an existing epi
     expect(await spec('node scripts/spec.mjs start "a short description of what you want built"')).toBe(0);
     const ask = async (args) => { lines.push(`$ spec ${args.join(' ')}`.replace(/\$ spec answer (\S+) .*/, '$$ spec answer $1 <the answer>')); const c = await main(['--root', root, ...args], { cwd: root, env, model, connect, out: (s) => lines.push(String(s)), err: (s) => lines.push(String(s)) }); lines.push(`[exit ${c}]`); return c; };
     expect(await ask(['answer', 'f-stakes', 'B'])).toBe(0); // the stakes question: a customer sees it (the dashboard asks it first for a person)
+    expect(await ask(['answer', 'f-scope', 'B'])).toBe(0); // T-2080: the scope question
     for (const [id, text] of ANSWERS) expect(await ask(['answer', id, text])).toBe(0);
+    expect(await ask(['next'])).toBe(0); // T-2070: answers only record; `next` runs the model work they owe
     const dir = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);
     for (const q of probeQuestions(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')))) expect(await ask(['answer', q.id, 'R'])).toBe(0);
     expect(await ask(['ambition', 'run'])).toBe(0);

@@ -33,14 +33,19 @@ async function started() {
 describe('versions and undo (FR-716..718)', () => {
   // R: FR-716
   it('start and every answer each save a numbered version with the graph, the trigger and what changed', async () => {
-    await started();
+    const m = await started();
     expect(versions()).toEqual(['0001.json', '0002.json']);
     const v1 = read('versions/0001.json'); const v2 = read('versions/0002.json');
     expect(v1.n).toBe(1); expect(v1.trigger).toBe('start');
     expect(v1.arch.components.map((c) => c.id)).toEqual(['web']);
     expect(v2.trigger).toBe('answer fullScope');
-    expect(v2.changes.added).toEqual(['pay']);
-    expect(v2.changes.removed).toEqual([]);
+    expect(v2.changes.added).toEqual([]); // T-2070: an answer only records; the redraw waits for the next `spec next`
+    await spec(['next'], m);
+    expect(versions()).toEqual(['0001.json', '0002.json', '0003.json']);
+    const v3 = read('versions/0003.json');
+    expect(v3.trigger).toBe('refresh after 1 answer');
+    expect(v3.changes.added).toEqual(['pay']);
+    expect(v3.changes.removed).toEqual([]);
   });
 
   // R: FR-717
@@ -58,8 +63,9 @@ describe('versions and undo (FR-716..718)', () => {
   // R: FR-717
   it('spec undo --to N returns to any version, including forward again after an undo', async () => {
     const m = await started();
+    await spec(['next'], m); // T-2070: version 3 holds the redrawn graph
     await spec(['undo'], m);
-    await spec(['undo', '--to', '2'], m);
+    await spec(['undo', '--to', '3'], m);
     expect(read('arch.json').components.map((c) => c.id)).toEqual(['web', 'pay']);
     expect(read('state.json').answers.fullScope).toBeDefined();
   });
@@ -69,7 +75,9 @@ describe('versions and undo (FR-716..718)', () => {
     const m = await started();
     const r = await spec(['versions'], m);
     expect(r.text).toMatch(/1 .*start/);
-    expect(r.text).toMatch(/2 .*answer fullScope.*added pay/);
+    expect(r.text).toMatch(/2 .*answer fullScope/);
+    await spec(['next'], m);
+    expect((await spec(['versions'], m)).text).toMatch(/3 .*refresh after 1 answer.*added pay/);
   });
 
   // R: FR-717

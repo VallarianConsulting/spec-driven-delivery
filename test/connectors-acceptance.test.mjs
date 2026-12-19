@@ -65,7 +65,9 @@ describe('the acceptance run, on stand-in Linear and GitHub (FR-971)', () => {
 
     // 2. one spec from idea to an approved plan
     expect(await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'human'])).toBe(0);
+    expect(await spec(['answer', 'f-scope', 'B'])).toBe(0); // T-2080: the scope question
     for (const [id, text] of ANSWERS) expect(await spec(['answer', id, text])).toBe(0);
+    expect(await spec(['next'])).toBe(0); // T-2070: answers only record; `next` runs the model work they owe
     const dir = join(root, 'specs', readdirSync(join(root, 'specs'))[0]);
     for (const q of probeQuestions(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')))) expect(await spec(['answer', q.id, 'R'])).toBe(0);
     expect(await spec(['ambition', 'run'])).toBe(0);

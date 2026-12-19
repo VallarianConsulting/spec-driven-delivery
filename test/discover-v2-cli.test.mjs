@@ -77,7 +77,7 @@ describe('spec CLI (FR-614)', () => {
   // R: FR-614
   it('with no model configured, evidence answering and the ambition pass are skipped LOUDLY and the gate stays closed', async () => {
     await spec(['start', IDEA, '--stakes', 'customer', '--mode', 'evidence'], {});
-    for (const [id, v] of [['fullScope', 'C'], ['v1slice', 'A'], ['goal', 'A'], ['behavior', 'D: When a staff member presses Refund, the system refunds the order.'], ['who', 'A'], ['f-done', 'A']]) {
+    for (const [id, v] of [['fullScope', 'C'], ['v1slice', 'A'], ['goal', 'A'], ['behavior', 'D: When a staff member presses Refund, the system refunds the order.'], ['who', 'A'], ['f-scope', 'B'], ['f-done', 'A']]) {
       await spec(['answer', id, v], {});
     }
     const n = await spec(['next'], {});
@@ -115,6 +115,7 @@ describe('end to end: a scripted run of the whole engine (spec 006 proof of done
     await spec(['answer', 'goal', 'D: Stop staff leaving the admin to refund by hand in the payment dashboard; we will do the reporting later.']);
     await spec(['answer', 'behavior', 'D: When a staff member presses Refund on a paid order, the system refunds the order through the payment provider, writes an audit row and emails the customer.']);
     await spec(['answer', 'who', 'D: Support staff press the button; the shop manager approves refunds above two hundred dollars; finance reads the audit rows.']);
+    await spec(['answer', 'f-scope', 'B']);
     await spec(['answer', 'f-done', 'recommended']);
 
     // 3. next: the agent answers what it can prove, citing evidence, and stops at the first human-only question

@@ -16,6 +16,12 @@ The MCP tool spec_answer_batch and the CLI spec answer --batch file.json with th
 
 ## Requirements
 - **FR-2000**: _(needs one plain sentence: answer the follow-up question for FR-2000)_
+- **FR-2010**: When a base_url is set, from the environment or the file, and no provider is named, the provider is openai-compatible; a run that resolves to no model while a base_url or a model name is set fails loudly and names the missing key; `spec config check` shows the resolved provider and where it came from.
+- **FR-2020**: In lead mode a real `spec next` process lists every open question (up to 25) and prints the batch hint.
+- **FR-2030**: `spec answer` and `spec answer --batch` record at once and make no model call; the graph redraw, the review suggestions and the next question run once, at the next `spec next`, however many answers were recorded; a malformed or refused answer still errors at once.
+- **FR-2040**: A spec has a scope type, one-off (done once, such as a launch or a migration) or ongoing (a running system), asked once and early as its own question with a recommended answer; a one-off is not asked the operate-it questions (a schedule, who runs it, supervision, health) and keeps rollback, cutover and verification.
+- **FR-2050**: In lead mode with no evidence_roots set, evidence_roots defaults to the git repo root of the working directory, and `spec config check` shows `[default: cwd repo <path>]`; human mode is unchanged.
+- **FR-2060**: A free-text answer that opens with a negation (none, no, nothing, not) never counts as money, sensitive data or user-visible in the size floor; a chosen option key is read before any words.
 
 ## Behavior
 A lead agent sends up to 25 answers {id, answer, reason?, evidence?} in one call (MCP spec_answer_batch or CLI spec answer --batch file.json). Every answer is applied in order through the same applyAnswer under one state read and write, then coverage runs once and the model writes ONE next question from everything answered. The reply lists accepted and refused items with reasons.
