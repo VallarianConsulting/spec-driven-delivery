@@ -149,7 +149,7 @@ describe('the spec page is the React build (spec 017 FR-1600, FR-1601)', () => {
     const seen = [];
     page.on('request', (r) => { const u = new URL(r.url()); if (!/^\/fonts\//.test(u.pathname)) seen.push(`${r.method()} ${u.pathname}${u.search.replace(/t=[^&]+/, 't=*')}`); });
     await page.goto(t.d.url);
-    await page.waitForSelector('header[data-role="status"]');
+    await page.waitForSelector('header.top');
     await page.waitForFunction(() => /live/.test(document.querySelector('[data-role="live"]')?.textContent || ''));
     const api = seen.filter((x) => /\/api\//.test(x));
     expect(api.map((x) => x.replace(/\?s=.*/, ''))).toEqual(['GET /api/view', 'GET /api/events']);
@@ -199,21 +199,19 @@ describe('the security properties hold on the React spec page (spec 017 FR-1602)
 
 describe('the phone layout and reduced motion on the React spec page (spec 017 FR-1604, FR-1605)', () => {
   // R: FR-1604
-  it('at 390x844 every button, link and field is at least 44px tall, nothing scrolls sideways, and the phone page is the same page (no second script)', async () => {
+  it('at 390x844 every button, link and field is at least 44px tall, nothing scrolls sideways, and the phone page is the same page (no second script, no second root)', async () => {
     const { chromium } = await import('playwright');
     const t = await T();
     const b = await chromium.launch(); open.push(() => b.close());
     const page = await (await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
     await page.goto(t.d.url);
-    await page.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await page.waitForSelector('[data-testid="card-answer"]');
     expect(await page.$$eval('script[src]', (ss) => ss.map((x) => x.getAttribute('src')))).toEqual(['/closed.js', '/app.js']);
-    for (const id of ['ask', 'graph', 'spec', 'wrap']) {
-      await page.click(`#mroot [data-testid="tab-${id}"]`);
-      await page.waitForSelector(`#mroot main[data-testid="${id}-main"]`);
-      const small = await page.$$eval('#mroot main button, #mroot main a, #mroot main input, #mroot main textarea, #mroot main select, #mroot nav.tabs a, #mroot .stick button', (els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => `${e.tagName} ${Math.round(e.getBoundingClientRect().height)}`));
-      expect(small, id).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id).toBe(true);
-    }
+    expect(await page.$('#mroot')).toBeNull();
+    const small = await page.$$eval('button, a[href], input, textarea, select, summary', (els) => els.filter((e) => !e.closest('[data-role="diagram"]') && e.getBoundingClientRect().width && e.getBoundingClientRect().height < 43.5).map((e) => `${e.tagName} ${Math.round(e.getBoundingClientRect().height)}`));
+    expect(small).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.$eval('nav.tabbar', (n) => getComputedStyle(n).display)).not.toBe('none');
   }, 60000);
 
   // R: FR-1605

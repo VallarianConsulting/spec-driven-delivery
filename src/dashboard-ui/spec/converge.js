@@ -51,6 +51,6 @@ export function drawDots(cv, a) {
   if (!a.parts) return;
   const e = 1 - Math.pow(1 - Math.min(1, t / 0.8), 3);
   const noise = (1 - e) * 40;
-  g.fillStyle = `rgba(111,211,174,${0.85 - 0.6 * Math.max(0, (t - 0.8) / 0.2)})`;
+  g.fillStyle = `rgba(255,255,255,${0.85 - 0.6 * Math.max(0, (t - 0.8) / 0.2)})`;
   for (const p of a.parts) g.fillRect(p.sx + (p.tx - p.sx) * e + Math.sin(p.ph + t * 9) * noise, p.sy + (p.ty - p.sy) * e + Math.cos(p.ph + t * 7) * noise, 1.6, 1.6);
 }

@@ -10,13 +10,10 @@ export const withSpec = (path) => (specId ? `${path}${path.includes('?') ? '&' :
 if (location.search || (specId && location.pathname === '/')) history.replaceState(null, '', specId ? `/s/${specId}` : location.pathname);
 
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Spec 010: from 1024px up the page is the calm layout; under it, as it was. Under 760px the phone page (Phone.jsx) takes over.
-export const calmMQ = matchMedia('(min-width: 1024px)');
-export const phoneMQ = matchMedia('(max-width: 760px)');
 
 let snap = {
-  view: null, live: false, loadError: null, calm: calmMQ.matches,
-  tab: 'interview', open: new Set(['chat']), seen: new Set(), menu: false,
+  view: null, live: false, loadError: null, closed: false,
+  seg: 'answer', open: new Set(),
   selected: null, qid: null, custom: '', chat: '', pending: null, error: '', doneRefused: null, picked: null, focusChat: false,
   sig: {}, fresh: null,
 };
@@ -54,11 +51,10 @@ export function submit() {
 const sigOf = (v) => ({ arch: JSON.stringify([v.arch.components, v.arch.edges]), spec: JSON.stringify(v.spec.sections.map((x) => x.body).concat(v.spec.intro)) });
 const textsOf = (v) => new Set([v.spec.intro, ...v.spec.sections.map((x) => x.body)].join('\n').split('\n').map((l) => plain(l.trim())).filter(Boolean));
 
-// `force`: draw the view again as a first view (the layout changed under it)
-export function apply(v, force = false) {
+export function apply(v) {
   // Spec 008: a closed spec shows the close-out screen (closed.js) instead of the working page.
   if (window.__closed && window.__closed(v)) { set({ view: v, closed: true }); return; }
-  const prev = force ? null : snap.view;
+  const prev = snap.view;
   const body = (x) => JSON.stringify({ ...x, version: 0 });
   if (prev && !snap.closed && body(prev) === body(v)) return; // a push for a change this page already shows
   const sig = sigOf(v);
@@ -69,17 +65,7 @@ export function apply(v, force = false) {
   const patch = { view: v, closed: false, sig, fresh };
   // the question the person is looking at starts on the option the page recommends
   if (v.question && (snap.selected == null || snap.qid !== v.question.id)) { patch.selected = v.question.recommended; patch.qid = v.question.id; }
-  // calm layout: every written-spec section is a drop-down; the first three and any section that just changed start open, the rest stay folded
-  const seen = new Set(force ? [] : snap.seen); const open = new Set(snap.open);
-  if (calmMQ.matches) {
-    v.spec.sections.forEach((sec, i) => {
-      const key = `spec:${sec.heading}`;
-      const texts = sec.waiting ? [] : blocksOf(sec.body);
-      if (!seen.has(key)) { seen.add(key); if (i < 3) open.add(key); }
-      if (texts.some(isFresh)) open.add(key);
-    });
-  }
-  patch.seen = seen; patch.open = open; patch.calm = calmMQ.matches;
+  patch.open = snap.open;
   document.title = `spec: ${v.name}`;
   set(patch);
   if (changed && !reduced) startConverge(v.arch.layout || { width: 0, height: 0, nodes: [] });
@@ -94,7 +80,6 @@ function connect() {
 }
 
 export function start() {
-  calmMQ.addEventListener('change', () => { const v = snap.view; if (v) { set({ seen: new Set() }); apply(v, true); } else set({ calm: calmMQ.matches }); });
   // the closed.js screen asks the page for these
   window.__specDash = { get ui() { return snap; }, api, apply, withSpec, specId };
   refresh().then(connect).catch((e) => set({ loadError: e.message }));

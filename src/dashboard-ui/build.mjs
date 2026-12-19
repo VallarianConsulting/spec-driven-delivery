@@ -20,7 +20,7 @@ const PUBLIC = join(UI, '..', 'dashboard', 'public');
 const SHELL = ['styles/fonts.css', 'styles/tokens.css', 'styles/shell.css', 'styles/extra.css'];
 const PAGES = [
   { name: 'signin', entry: 'signin/main.jsx', ssr: 'signin/ssr.jsx', html: 'signin.html', js: 'signin.js', title: 'Sign in', css: SHELL },
-  { name: 'spec', entry: 'spec/main.jsx', ssr: null, html: 'index.html', js: 'app.js', title: 'spec: live', css: ['styles/fonts.css', 'styles/spec.css'], scripts: ['/closed.js'], rootStyle: 'font-family: Inter, system-ui, sans-serif; color: #E6EAF0; background: #0E1116; min-height: 100vh' },
+  { name: 'spec', entry: 'spec/main.jsx', ssr: null, html: 'index.html', js: 'app.js', title: 'spec: live', css: [...SHELL, 'styles/spec.css'], scripts: ['/closed.js'] },
 ];
 
 const read = (p) => readFileSync(join(UI, p), 'utf8');
