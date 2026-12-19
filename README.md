@@ -296,7 +296,7 @@ bug-report path, and we answer within 2 business days.
 
 ## Agent connector
 
-`spec mcp` serves the verbs as MCP tools. A person answers human questions in the CLI or the dashboard, never through the agent connector: `spec_answer` and `spec_approve` always act as the agent.
+`spec mcp` serves the verbs as MCP tools. A person answers human questions in the CLI or the dashboard, never through the agent connector: `spec_answer` and `spec_approve` always act as the agent. `spec_answer_batch` (CLI: `spec answer --batch file.json`) records up to 25 answers in one call: each goes through the same checks as a single answer, a refused one does not block the rest, and the model then writes one next question from all of them.
 ## The live spec dashboard
 
     npm run spec -- dashboard --as "<your name>"

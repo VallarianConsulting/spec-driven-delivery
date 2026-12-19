@@ -44,7 +44,7 @@ describe('connector tools (FR-640)', () => {
   it('lists every verb as a tool', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'spec_allow_thin', 'spec_ambition', 'spec_answer', 'spec_approve', 'spec_archive', 'spec_bind', 'spec_cards', 'spec_chat', 'spec_close', 'spec_compare', 'spec_cuts', 'spec_done', 'spec_graph',
+      'spec_allow_thin', 'spec_ambition', 'spec_answer', 'spec_answer_batch', 'spec_approve', 'spec_archive', 'spec_bind', 'spec_cards', 'spec_chat', 'spec_close', 'spec_compare', 'spec_cuts', 'spec_done', 'spec_graph',
       'spec_kinds', 'spec_latest', 'spec_next', 'spec_plan', 'spec_reopen', 'spec_report', 'spec_review', 'spec_reviews', 'spec_stakes', 'spec_start', 'spec_status', 'spec_tier', 'spec_undo', 'spec_versions',
     ]);
   });
@@ -161,7 +161,7 @@ describe('the connector never speaks as a human (FR-649)', () => {
   // R: FR-649
   it('neither spec_answer nor spec_approve accepts a "by" input', async () => {
     const { tools } = await client.listTools();
-    for (const n of ['spec_answer', 'spec_approve']) {
+    for (const n of ['spec_answer', 'spec_answer_batch', 'spec_approve']) {
       expect(Object.keys(tools.find((t) => t.name === n).inputSchema.properties || {})).not.toContain('by');
     }
   });
