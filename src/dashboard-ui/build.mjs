@@ -16,12 +16,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const UI = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(UI, '..', 'dashboard', 'public');
-const CSS = ['styles/fonts.css', 'styles/tokens.css', 'styles/shell.css', 'styles/extra.css'];
-
-// page name -> where it comes from and the two files it becomes
+// page name -> where it comes from, the two files it becomes, and the stylesheets that go inline in its HTML
+const SHELL = ['styles/fonts.css', 'styles/tokens.css', 'styles/shell.css', 'styles/extra.css'];
 const PAGES = [
-  { name: 'signin', entry: 'signin/main.jsx', ssr: 'signin/ssr.jsx', html: 'signin.html', js: 'signin.js', title: 'Sign in', css: [] },
-  { name: 'spec', entry: 'spec/main.jsx', ssr: null, html: 'index.html', js: 'app.js', title: 'spec: live', css: ['styles/spec.css'], scripts: ['/closed.js'] },
+  { name: 'signin', entry: 'signin/main.jsx', ssr: 'signin/ssr.jsx', html: 'signin.html', js: 'signin.js', title: 'Sign in', css: SHELL },
+  { name: 'spec', entry: 'spec/main.jsx', ssr: null, html: 'index.html', js: 'app.js', title: 'spec: live', css: ['styles/fonts.css', 'styles/spec.css'], scripts: ['/closed.js'], rootStyle: 'font-family: Inter, system-ui, sans-serif; color: #E6EAF0; background: #0E1116; min-height: 100vh' },
 ];
 
 const read = (p) => readFileSync(join(UI, p), 'utf8');
@@ -68,7 +67,7 @@ ${css.trim()}
 </style>
 </head>
 <body>
-<div id="root">${inner}</div>
+<div id="root"${page.rootStyle ? ` style="${page.rootStyle}"` : ''}>${inner}</div>
 ${scripts}
 </body>
 </html>
@@ -79,7 +78,7 @@ export async function buildAll() {
   const files = new Map();
   for (const page of PAGES.filter((p) => existsSync(join(UI, p.entry)))) {
     const { js, css } = await bundle(page);
-    const base = CSS.map(read).join('\n') + '\n' + page.css.filter((c) => existsSync(join(UI, c))).map(read).join('\n') + '\n' + css;
+    const base = page.css.map(read).join('\n') + '\n' + css;
     files.set(page.js, js);
     files.set(page.html, htmlOf(page, base, await prerender(page)));
   }
