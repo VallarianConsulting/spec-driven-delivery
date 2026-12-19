@@ -19,3 +19,6 @@
  .seg.sizes button{padding:0 4px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){.shimmer i{animation:none}}
+
+/* the source caption under a tile header (Eric's note 1): the muted caption style every tile already uses, wrapped so it never runs off the card */
+.card .sub.src{margin:-6px 0 10px;overflow-wrap:anywhere}

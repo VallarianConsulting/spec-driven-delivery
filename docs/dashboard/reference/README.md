@@ -137,7 +137,7 @@ The page background is the component's hatch: `repeating-linear-gradient(135deg,
 | Tickets (home) | Dashed connector spine with a packet |
 | Connections (home and page) | Integrations hub: viewBox 300x150, tiles at (66,34) (66,116) (234,34) (234,116), hub 34x34, one tool at a time |
 | Cost (home) | Insights chart: viewBox 300x136, pad 14, smooth cubic line, three grid lines, dashed forecast marker, scrub tooltip; the forecast part of the line is dashed 3 4 |
-| Tests (home) | bars, labelled per requirement |
+| Tests (home) | bars, one per check run on the spec’s PRs |
 
 ### Motion from the component (also in the table below)
 

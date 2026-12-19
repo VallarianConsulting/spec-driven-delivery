@@ -66,3 +66,13 @@ export function ago(iso, now = Date.now()) {
   const d = new Date(t);
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/** The number a spec carries in its folder name (the library's `name`): `020-per-spec-repository` is 020. */
+export const specNum = (spec) => { const m = /^(\d+)-/.exec(String((spec && spec.name) || '')); return m ? m[1] : null; };
+/** What a spec-bound tile says it is pointing at: `Spec 020 \u00b7 Per-spec repository`. */
+export function specLabel(spec) {
+  if (!spec) return null;
+  const n = specNum(spec);
+  const title = String(spec.title || String(spec.name || '').replace(/^\d+-/, '').replace(/-/g, ' ')).trim();
+  return n ? `Spec ${n} \u00b7 ${title}` : title;
+}

@@ -273,11 +273,16 @@ export async function activityOf({ gh, repo, spec, reason = null, cache = null, 
 // ---- layout -----------------------------------------------------------------------------------------------------------------
 export const TILE_IDS = ['spec-progress', 'open-questions', 'mini-graph', 'tickets', 'cost', 'connections', 'tests', 'activity'];
 export const SIZES = ['1x1', '2x1', '2x2'];
+// Spec 019 FR-1802, changed by Eric's notes of 2026-12-19: Activity and Connections, the two he likes best, sit in the centre, higher and larger.
+// The mini graph is not here: it is drawn from the spec's plan, so the page adds it (just before Tickets) only when the spec has one.
 export const DEFAULT_LAYOUT = [
-  { id: 'spec-progress', size: '2x1', order: 0 },
-  { id: 'open-questions', size: '1x1', order: 1 },
-  { id: 'mini-graph', size: '2x2', order: 2 },
-  { id: 'cost', size: '1x1', order: 3 },
+  { id: 'spec-progress', size: '1x1', order: 0 },
+  { id: 'activity', size: '2x1', order: 1 },
+  { id: 'connections', size: '1x1', order: 2 },
+  { id: 'open-questions', size: '1x1', order: 3 },
+  { id: 'tests', size: '1x1', order: 4 },
+  { id: 'cost', size: '1x1', order: 5 },
+  { id: 'tickets', size: '1x1', order: 6 },
 ];
 export const MAX_PEOPLE = 500;
 
