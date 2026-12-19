@@ -40,6 +40,23 @@ Values are verbatim from vallaryn-site `laureline-v2b-cards`, `vallarian/tour/to
 
 Primary button is white on black (inverted in light). Nothing else carries a hue. Red and green always come with a word ("Needs setup", "Connected"), never alone (colour is not the only signal).
 
+## Contrast (WCAG AA, 4.5:1 for all text)
+
+Computed from the verbatim token hex against each surface the text sits on. Text that a person must read (eyebrows, dates, meta, ids, captions, graph tags, placeholders) uses `--dim2`, never `--dim`; `--dim` is kept for non-text marks only.
+
+| Text token | Dark: #000 / #0E0E0E / #111 sheet | Light: #EDEDED / #F7F7F7 |
+|---|---|---|
+| `--fg` | 21.00 / 19.30 / 18.88 | 16.25 / 17.76 |
+| `--fg2` | 16.83 / 15.47 / 15.13 | 13.59 / 14.85 |
+| `--fg3` | 14.45 / 13.28 / 12.99 | 12.43 / 13.58 |
+| `--dim2` (secondary text) | 6.75 / 6.20 / 6.07 | 5.37 / 5.87 |
+| `--ph` (placeholder) | 7.74 / 7.12 / 6.96 | 5.37 / 5.87 |
+| `--grn-soft` (done text) | 16.37 / 15.05 / 14.72 | 5.68 / 6.21 |
+| `--red-soft` (error text) | 14.41 / 13.25 / 12.96 | 7.17 / 7.83 |
+| `--dim` (NOT for text) | 6.33 / 5.82 / 5.69 | 4.36 / 4.76 (fails on the light page) |
+
+Worst ratio for any text in use: 5.37:1 (`--dim2` on #EDEDED, light look). Dark worst: 6.07:1. Failure found and fixed: `--dim` on #EDEDED (4.36). Borders and diagram lines (`--rule*`) are non-text and are not held to 4.5.
+
 ## Type
 
 Inter (400, 500, 600, 700) for text, JetBrains Mono (400, 500, 700) for ids, codes, keys and labels.
@@ -71,7 +88,7 @@ Radii: card 16, control 10, pill 999, chip 6. Borders: always 1px (`--rule`; `--
 
 ## States
 
-Every control carries a `data-testid`; every region that loads, empties, errors or succeeds carries a `data-state` (spec 018). Chip kinds: neutral (gray), ok (green, "done/pass"), bad (red, "wrong/error"), live (pulsing dot, "needs you / waiting"). Empty states are one sentence and a next step. Loading shows the card with `data-state="loading"` and a single gray bar shimmer (not drawn in these static mocks); error shows a red chip and the one-line cause.
+Every control carries a `data-testid`; every region that loads, empties, errors or succeeds carries a `data-state` (spec 018). One pill style everywhere (tickets, connections, tests, state chips): outlined, 26px tall, mono caps; state is the border and text colour only, never a fill. Chip kinds: neutral (gray), ok (green, "done/pass"), bad (red, "wrong/error"), live (pulsing dot, "needs you / waiting"). Empty states are one sentence and a next step. Loading shows the card with `data-state="loading"` and a single gray bar shimmer (not drawn in these static mocks); error shows a red chip and the one-line cause.
 
 ## Motion
 
