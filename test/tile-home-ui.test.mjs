@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { loadState, saveState } from '../src/discover/store.mjs';
 import { AccessList } from '../src/auth/access.mjs';
@@ -32,7 +32,7 @@ beforeAll(async () => {
   writeFileSync(join(repo.dir, 'arch.json'), JSON.stringify({ components: COMPONENTS, edges: EDGES }));
   d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null });
   base = `http://127.0.0.1:${d.port}`;
-  browser = await chromium.launch();
+  browser = await launchBrowser();
 }, 60000);
 afterAll(async () => { await browser?.close(); await d?.close(); });
 

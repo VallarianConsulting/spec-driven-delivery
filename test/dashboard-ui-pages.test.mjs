@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startAuth } from './helpers/auth-fixture.mjs';
 import { makeRepo, req, authed } from './helpers/dash-fixture.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
@@ -142,9 +143,8 @@ describe('the spec page is the React build (spec 017 FR-1600, FR-1601)', () => {
 
   // R: FR-1601
   it('puts the same requests on the wire as the page it replaced: the view, then the event stream, and nothing else on load', async () => {
-    const { chromium } = await import('playwright');
     const t = await T();
-    const b = await chromium.launch(); open.push(() => b.close());
+    const b = await launchBrowser(); open.push(() => b.close());
     const page = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     const seen = [];
     page.on('request', (r) => { const u = new URL(r.url()); if (!/^\/fonts\//.test(u.pathname)) seen.push(`${r.method()} ${u.pathname}${u.search.replace(/t=[^&]+/, 't=*')}`); });
@@ -200,9 +200,8 @@ describe('the security properties hold on the React spec page (spec 017 FR-1602)
 describe('the phone layout and reduced motion on the React spec page (spec 017 FR-1604, FR-1605)', () => {
   // R: FR-1604
   it('at 390x844 every button, link and field is at least 44px tall, nothing scrolls sideways, and the phone page is the same page (no second script, no second root)', async () => {
-    const { chromium } = await import('playwright');
     const t = await T();
-    const b = await chromium.launch(); open.push(() => b.close());
+    const b = await launchBrowser(); open.push(() => b.close());
     const page = await (await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
     await page.goto(t.d.url);
     await page.waitForSelector('[data-testid="card-answer"]');
@@ -216,14 +215,13 @@ describe('the phone layout and reduced motion on the React spec page (spec 017 F
 
   // R: FR-1605
   it('with "reduce motion" on, an answer that adds a box shows it at once: no canvas, no fade, no decoding text', async () => {
-    const { chromium } = await import('playwright');
     const { FakeModel } = await import('../src/discover/model.mjs');
     const { writeFileSync } = await import('node:fs');
     const ARCH1 = { components: [{ id: 'intake', label: 'order intake' }, { id: 'queue', label: 'render queue', new: true }], edges: [['intake', 'queue']] };
     const ARCH2 = { components: [{ id: 'intake', label: 'order intake' }, { id: 'queue', label: 'render queue' }, { id: 'voice', label: 'voice (one take)', new: true }], edges: [['intake', 'queue'], ['queue', 'voice']] };
     const t = await T({ model: new FakeModel({ 'arch-draft': ARCH2 }) });
     writeFileSync(`${t.repo.dir}/arch.json`, JSON.stringify(ARCH1));
-    const b = await chromium.launch(); open.push(() => b.close());
+    const b = await launchBrowser(); open.push(() => b.close());
     const page = await (await b.newContext({ viewport: { width: 1600, height: 1100 }, reducedMotion: 'reduce' })).newPage();
     await page.goto(t.d.url);
     await page.waitForSelector('[data-card]');

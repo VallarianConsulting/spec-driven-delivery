@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { saveState, loadState } from '../src/discover/store.mjs';
 import { syncShapes } from '../src/discover/shapes.mjs';
@@ -28,7 +28,7 @@ beforeAll(async () => {
   writeFileSync(`${repo.dir}/arch.json`, JSON.stringify({ components: COMPONENTS, edges: EDGES }));
   saveState(repo.dir, syncShapes(loadState(repo.dir), COMPONENTS.filter((c) => OPEN_KINDS.includes(c.kind))));
   d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null });
-  browser = await chromium.launch();
+  browser = await launchBrowser();
 }, 60000);
 afterAll(async () => { await browser?.close(); await d?.close(); });
 

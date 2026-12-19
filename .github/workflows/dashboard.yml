@@ -31,8 +31,11 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
-      - name: browser for the spec dashboard UI tests (Playwright, headless, tests only)
-        run: npx playwright install --with-deps chromium
+      - name: browser for the spec dashboard UI tests (Playwright, headed under xvfb, tests only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          npx playwright install --with-deps chromium
       - name: Collect full history
         # The collector exits 1 when the check fails — that is data, not an
         # error (FR-410): the dashboard mirrors the chain, it does not gate.
@@ -50,7 +53,7 @@ jobs:
         # CAPTURED (rc=$? -> vitest.rc), never discarded.
         run: |
           rc=0
-          npx vitest run --reporter=json --outputFile=vitest-results.json --minWorkers=2 --maxWorkers=2 || rc=$?
+          xvfb-run -a npx vitest run --reporter=json --outputFile=vitest-results.json --minWorkers=2 --maxWorkers=2 || rc=$?
           echo "$rc" > vitest.rc
           test -s vitest-results.json
       - name: CI result

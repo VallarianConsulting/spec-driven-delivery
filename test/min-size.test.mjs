@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { meetsMin, expectMinSize } from './helpers/min-size.mjs';
 
 // T-1607: the 44 px check tolerates sub-pixel layout (43.99997) but a control that is really 43 px still fails.
@@ -14,7 +14,7 @@ describe('the 44 px helper', () => {
 
 describe('the 44 px helper against real layout', () => {
   let browser; let page;
-  beforeAll(async () => { browser = await chromium.launch(); page = await (await browser.newContext()).newPage(); }, 60000);
+  beforeAll(async () => { browser = await launchBrowser(); page = await (await browser.newContext()).newPage(); }, 60000);
   afterAll(async () => { await browser?.close(); });
   const heightOf = async (css) => { await page.setContent(`<button id="b" style="display:block;padding:0;border:0;height:${css}">x</button>`); return page.$eval('#b', (e) => e.getBoundingClientRect().height); };
   it('is red for a 43px button and green for a 43.99997px one', async () => {

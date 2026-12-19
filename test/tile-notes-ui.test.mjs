@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import { writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { loadState, saveState } from '../src/discover/store.mjs';
 import { makeRepo, req, authed } from './helpers/dash-fixture.mjs';
@@ -19,7 +19,7 @@ let browser; const closers = [];
 afterAll(async () => { for (const c of closers.reverse()) await c(); await browser?.close(); });
 
 async function boot({ config = {}, arch = true, usage = null, layout = null } = {}) {
-  browser = browser || await chromium.launch();
+  browser = browser || await launchBrowser();
   const made = makeRepo({ idea: 'per-spec repository' });
   const dir = join(made.root, 'specs', '020-per-spec-repository'); // a numbered spec, as the real library has them
   renameSync(made.dir, dir);
