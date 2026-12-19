@@ -31,7 +31,10 @@ export function Signin({ link = false }) {
   const done = () => { msg('Signed in.', 'ok'); location.replace('/'); };
 
   useEffect(() => {
-    if (location.search && !isLink) history.replaceState(null, '', location.pathname); // nothing of a stray token stays in the address
+    // nothing of a stray token (or of a GitHub callback's code and state) stays in the address, and a reload of an /auth/ page starts at the page itself
+    if ((location.search || location.pathname.startsWith('/auth/')) && !isLink) history.replaceState(null, '', location.pathname.startsWith('/auth/') ? '/' : location.pathname);
+    const said = document.querySelector('meta[name="signin-message"]');
+    if (said && !isLink) msg(said.content, 'bad');
     if (isLink) {
       const who = document.querySelector('meta[name="link-name"]');
       if (!who) msg('This link has expired or was already used. Ask the person who runs this dashboard for a new one.', 'bad');
@@ -95,9 +98,12 @@ export function Signin({ link = false }) {
         <Brackets />
         <Brand size={14} />
         <h1 id="h">Sign in</h1>
-        <p id="intro" className="sub" data-testid="signin-intro" hidden={isLink}>This dashboard is for people its owner has added. Sign in with your GitHub account: you will be shown a short code to type on github.com. Nothing about your repositories is read.</p>
+        <p id="intro" className="sub" data-testid="signin-intro" hidden={isLink}>This dashboard is for people its owner has added. Sign in with your GitHub account: you go to GitHub (the GitHub app, if you have it) and come straight back. Nothing about your repositories is read.</p>
         <p id="setup" className="note" role="status" data-testid="signin-setup" hidden={!setup}>Nobody has been set up to sign in yet. The person who runs this dashboard has to add people first.</p>
-        <button id="go" className="btn primary wide" type="button" data-testid="signin-go" disabled={goDisabled} hidden={isLink} onClick={start}>Sign in with GitHub</button>
+        {/* Spec 013 FR-1285: a plain link, so it works with script off and hands over to the GitHub app on a phone. */}
+        <a id="go" className="btn primary wide" href="/auth/github" data-testid="signin-go" aria-disabled={goDisabled ? 'true' : undefined} hidden={isLink} onClick={(e) => { if (goDisabled) e.preventDefault(); }}>Sign in with GitHub</a>
+        {/* The device flow stays, for a person who cannot be sent to GitHub from this browser: they type a short code on github.com instead. */}
+        <button id="go-code" className="btn wide" type="button" data-testid="signin-go-code" disabled={goDisabled} hidden={isLink} onClick={start}>Use a code instead</button>
         <p id="msg" className={`say ${say.kind}`} role="status" aria-live="polite" data-testid="signin-msg" data-state={say.kind || 'idle'}>{say.text || '\u00a0'}</p>
         <div id="step" className="step" data-testid="signin-step" data-state="code" hidden={!step}>
           <p className="eyebrow">Step 2, after you press the button</p>

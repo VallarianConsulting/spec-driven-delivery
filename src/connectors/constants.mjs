@@ -16,6 +16,7 @@ export const LINEAR_ENDPOINTS = Object.freeze({
   graphql: 'https://api.linear.app/graphql',
 });
 export const GITHUB_ENDPOINTS = Object.freeze({
+  authorize: 'https://github.com/login/oauth/authorize', // spec 013 FR-1279: the web redirect for the hosted dashboard
   device: 'https://github.com/login/device/code',
   token: 'https://github.com/login/oauth/access_token',
   api: 'https://api.github.com',

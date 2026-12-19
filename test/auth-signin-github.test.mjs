@@ -121,11 +121,11 @@ describe('the GitHub token is read once and let go (spec 013 FR-1255)', () => {
     expect(new AccessList(a.dir).find('ada').id).toBe('10');
   });
   // R: FR-1255
-  it('the cookie it sets is the session cookie of FR-1259, Secure and HttpOnly and SameSite=Strict, and it opens the dashboard', async () => {
+  it('the cookie it sets is the session cookie of FR-1259, Secure and HttpOnly and SameSite=Lax, and it opens the dashboard', async () => {
     const a = await go(); await allow(a, 'ada');
     const { res, session } = await a.signIn('ada');
     expect(res.headers['set-cookie']).toContain(sessionCookie(session));
-    expect(res.headers['set-cookie'][0]).toMatch(/^__Host-spec_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+    expect(res.headers['set-cookie'][0]).toMatch(/^__Host-spec_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax$/);
     expect((await a.pub('/api/view', { session })).status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
   });
