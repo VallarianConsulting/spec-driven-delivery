@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 //              failures belong to the PR's own commits, so they are new by nature)
 // R: FR-006  — (a) 'a new FR with no test FAILS'; (b) 'a PR changing nothing in specs PASSES
 //              with the old debt present'; (c) 'a PR adding a test for an old untested FR
-//              PASSES and reports it cleared'; (e) trunk push: fails only if the total rose
+//              PASSES and reports it cleared'; (e) trunk push: keyed like a PR, any NEW key fails (clear one + add one FAILS)
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const COLLECTOR = join(REPO_ROOT, 'scripts', 'trace', 'collect.mjs');
@@ -165,6 +165,23 @@ describe('VAL-1492 trace ratchet — a push to the trunk (no PR base)', () => {
     expect(r.json.ratchet.baselineTotal).toBe(2);
     expect(r.json.ratchet.headTotal).toBe(1);
     expect(r.stdout).toMatch(/TRUNK/);
+  });
+
+  it('clearing one failure and adding another FAILS (keyed compare, not a count)', () => {
+    const dir = baseRepo();
+    git(dir, 'checkout', '-q', 'main');
+    const prev = git(dir, 'rev-parse', 'HEAD').trim();
+    // one push: FR-002 gets its test (cleared) and FR-004 arrives untested (new); the total is unchanged
+    write(dir, 'test/two.test.mjs', tag(2));
+    write(dir, 'specs/001-fixture/spec.md', specWith([1, 2, 3, 4]));
+    write(dir, 'specs/001-fixture/tasks.md', tasksWith([1, 2, 3, 4]));
+    commit(dir, 'clear FR-002, add untested FR-004\n\nTask: T-001');
+    const r = runTrunk(dir, prev);
+    expect(r.json.ratchet.baselineTotal).toBe(r.json.ratchet.headTotal);
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.json.ratchet.new.map((f) => `${f.rule} ${f.id}`)).toEqual(['requirement-without-test FR-004']);
+    expect(r.json.ratchet.cleared.map((f) => f.id)).toEqual(['FR-002']);
+    expect(r.stdout).toMatch(/NEW failures \(1\)/);
   });
 
   it('FAILS when the total went up', () => {
