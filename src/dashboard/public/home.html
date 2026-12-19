@@ -260,8 +260,7 @@ svg.dg.diagram{width:100%;height:auto;overflow:visible}
 /* Spec 019: what the tile home needs on top of the reference's shell.css. Tokens only; no new colour. */
 .cell{display:flex;min-width:0}
 .cell>.card{flex:1;min-width:0}
-.cell.r2>.card{min-height:360px}
-.cell.r2{grid-row:span 2}
+.grid.tiles{align-items:start} /* a tile is as tall as its content; it is not stretched to the tallest in its row */
 .tb{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0}
 .card .toolbar{gap:6px}
 .mv{display:none;width:var(--tap);height:var(--tap);place-items:center;border-radius:var(--r-ctl);border:1px solid var(--rule2);background:var(--bg);color:var(--fg3);cursor:pointer;padding:0}
@@ -276,8 +275,6 @@ svg.dg.diagram{width:100%;height:auto;overflow:visible}
 @media(max-width:700px){
  .editing .mv{display:inline-grid}
  .editing .handle{display:none}
- .cell.r2,.cell{grid-row:auto}
- .cell.r2>.card{min-height:0}
  .seg.sizes button{padding:0 4px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){.shimmer i{animation:none}}

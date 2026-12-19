@@ -11,11 +11,15 @@ import { makeRepo, req, authed } from './helpers/dash-fixture.mjs';
 // Spec 019 (the tile home, in the React app of spec 017): FR-1800 to FR-1807 proven on the page. Read from the DOM, never a screenshot.
 // Layout save and restore, each tile's error state with the others still working, reduce motion, 44 px controls and no sideways scroll at 390,
 // live refresh, and the security re-proof that the public listener serves nothing new. Red first: written before the page existed.
+// the shape of the demo's graph: real box names, some of them long
+const LONG = 'trace-collector-and-ratchet-service';
 const COMPONENTS = [
-  { id: 'ui', label: 'ui', kind: 'service', new: true }, { id: 'server', label: 'server', kind: 'service' },
-  { id: 'layout', label: 'layout', kind: 'service' }, { id: 'linear', label: 'Linear', kind: 'service', external: true },
+  { id: 'ui', label: 'ui', kind: 'service', new: true }, { id: 'speckter', label: 'speckter', kind: 'service' },
+  { id: 'next', label: 'next.js', kind: 'service' }, { id: 'dash', label: 'dashboard-ui', kind: 'service' },
+  { id: 'layout', label: 'layout', kind: 'service' }, { id: 'long', label: LONG, kind: 'service' },
+  { id: 'linear', label: 'Linear', kind: 'service', external: true },
 ];
-const EDGES = [['ui', 'server'], ['server', 'layout'], ['layout', 'linear']];
+const EDGES = [['ui', 'speckter'], ['speckter', 'next'], ['next', 'dash'], ['dash', 'layout'], ['layout', 'long'], ['speckter', 'linear']];
 const ALL = ['spec-progress', 'open-questions', 'mini-graph', 'tickets', 'cost', 'connections', 'tests', 'activity'];
 const REF = { 'spec-progress': 'progress', 'open-questions': 'questions', 'mini-graph': 'graph', tickets: 'tickets', cost: 'cost', connections: 'connections', tests: 'tests', activity: 'activity' };
 const DEFAULT = ['progress', 'questions', 'graph', 'cost'];
@@ -464,4 +468,57 @@ describe('a GitHub that is not connected yet reads as a calm empty state (Kira-p
     await page.waitForSelector('[data-testid="tile-tests"][data-state="error"]');
     expect(await page.textContent('[data-testid="tests-error"]')).toMatch(/GitHub could not be read/);
   });
+});
+
+describe('tiles size to their content (Kira-prime, the reference)', () => {
+  // The biggest empty stretch in a tile, in px: walk the content top to bottom (text, controls, whole diagrams) and take the largest vertical gap
+  // between one piece and the next, counting the gap under the last piece down to the tile's padding.
+  const slack = (page) => page.$$eval('section.tile', (secs) => secs.map((sec) => {
+    const r = sec.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(sec).paddingBottom);
+    const leaves = [...sec.querySelectorAll('*')].filter((e) => !e.closest('svg:not(:scope)') || e instanceof SVGSVGElement).filter((e) => (e instanceof SVGSVGElement || !e.children.length) && !e.closest('.hd') && !e.matches('i'))
+      .map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).sort((x, y) => x.top - y.top);
+    let high = leaves.length ? leaves[0].bottom : r.top; let worst = 0;
+    for (const b of leaves.slice(1)) { worst = Math.max(worst, b.top - high); high = Math.max(high, b.bottom); }
+    worst = Math.max(worst, r.bottom - pad - high);
+    return { tile: sec.dataset.testid, slack: Math.round(worst) };
+  }));
+  // R: FR-1800
+  it('at 1440 with the default layout no tile has more than 48 px of empty space under its last content', async () => {
+    await req(d.port, { method: 'PUT', path: '/api/layout', headers: authed(d), body: { tiles: [{ id: 'spec-progress', size: '2x1', order: 0 }, { id: 'open-questions', size: '1x1', order: 1 }, { id: 'mini-graph', size: '2x2', order: 2 }, { id: 'cost', size: '1x1', order: 3 }] } });
+    const { page } = await visit();
+    await home(page);
+    await settled(page);
+    const got = await slack(page);
+    expect(got.map((g) => g.tile)).toEqual(['tile-progress', 'tile-questions', 'tile-graph', 'tile-cost']);
+    for (const g of got) expect(g.slack, g.tile).toBeLessThanOrEqual(48);
+    // and the tiles of one row are not stretched to each other: the shortest is shorter than the tallest
+    const hs = await page.$$eval('section.tile', (s) => s.map((x) => Math.round(x.getBoundingClientRect().height)));
+    expect(new Set(hs).size).toBeGreaterThan(1);
+  });
+});
+
+describe('the mini graph shows whole box names (Kira-prime)', () => {
+  const nodes = (page) => page.$$eval('[data-testid="mini-graph"] [data-testid^="graph-node-"]', (gs) => gs.map((g) => {
+    const t = g.querySelector('text'); const r = g.querySelector('rect'); const tb = t.getBBox(); const rb = r.getBBox();
+    return { id: g.dataset.testid.replace('graph-node-', ''), text: [...t.querySelectorAll('tspan')].map((x) => x.textContent).join('') || t.textContent, title: g.querySelector('title')?.textContent || null,
+      inside: tb.x >= rb.x - 0.5 && tb.x + tb.width <= rb.x + rb.width + 0.5 && tb.y >= rb.y - 0.5 && tb.y + tb.height <= rb.y + rb.height + 0.5 };
+  }));
+  for (const [width, floor, size] of [[1440, 11, '2x2'], [1440, 11, '1x1'], [390, 12, '1x1']]) {
+    // R: FR-1806
+    it(`at ${width} (${size} tile) every name up to 24 characters is shown whole, a longer one carries its full name as a title, all inside its box and at ${floor}px or more`, async () => {
+      await put({ tiles: [{ id: 'mini-graph', size, order: 0 }] });
+      const { page } = await visit({ width, height: width === 390 ? 844 : 900, touch: width === 390 });
+      await home(page);
+      await settled(page);
+      const got = await nodes(page);
+      const by = Object.fromEntries(got.map((n) => [n.id, n]));
+      for (const [id, label] of [['ui', 'ui'], ['speckter', 'speckter'], ['next', 'next.js'], ['dash', 'dashboard-ui'], ['layout', 'layout'], ['linear', 'Linear']]) expect(by[id]?.text, id).toBe(label);
+      expect(by.long.title).toBe(LONG);
+      expect(by.long.text.length).toBeGreaterThanOrEqual(14);
+      for (const n of got) expect(n.inside, n.id).toBe(true);
+      const px = await page.$$eval('[data-testid="mini-graph"] text', (ts) => Math.min(...ts.map((t) => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a)));
+      expect(px).toBeGreaterThanOrEqual(floor - 0.05);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    });
+  }
 });

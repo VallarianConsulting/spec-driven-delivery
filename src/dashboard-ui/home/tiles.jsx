@@ -13,7 +13,7 @@ const GRIP = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke=
 const CROSS = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>;
 const UP = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>;
 const DOWN = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
-const CELL = { '1x1': 'c4', '2x1': 'c8', '2x2': 'c8 r2' };
+const CELL = { '1x1': 'c4', '2x1': 'c8', '2x2': 'c8' };
 const SIZE_NAME = { '1x1': 'Small', '2x1': 'Wide', '2x2': 'Large' };
 
 /** The frame every tile shares: corner brackets, header (eyebrow, state chip or edit controls), body, optional footer. */
