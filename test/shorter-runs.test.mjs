@@ -32,6 +32,7 @@ describe('no repeated AI questions (FR-745)', () => {
     const m = mk(nq);
     await spec(['start', IDEA], m);
     await spec(['answer', 'ai-q1', 'B'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     const second = nq.inputs[1];
     expect(second.asked).toHaveLength(1);
     expect(second.asked[0].id).toBe('ai-q1');
@@ -46,6 +47,7 @@ describe('no repeated AI questions (FR-745)', () => {
     const m = mk(nq);
     await spec(['start', IDEA], m);
     await spec(['answer', 'ai-q1', 'B'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     const st = read('state.json');
     const ai = st.pendingFollowUps.filter((f) => f.id.startsWith('ai-q'));
     expect(ai.map((f) => f.prompt)).toEqual(['What is the final form of the demo builder product?', 'How should deposits be taken at booking time?']);
@@ -63,6 +65,7 @@ describe('no repeated AI questions (FR-745)', () => {
     await spec(['start', IDEA], m);
     const calls = nq.inputs.length;
     await spec(['answer', 'ai-q1', 'B'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     expect(nq.inputs.length - calls).toBe(2);
     const st = read('state.json');
     expect(st.pendingFollowUps.filter((f) => f.id.startsWith('ai-q') && !(f.id in st.answers))).toHaveLength(0);
@@ -76,6 +79,7 @@ describe('no repeated AI questions (FR-745)', () => {
     await spec(['start', IDEA], m);
     await spec(['answer', 'f-money', 'A'], m); // a person answers the checklist item directly
     await spec(['answer', 'ai-q1', 'B'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     const st = read('state.json');
     expect(st.answers['f-money']).toBeTruthy();
     const ai = st.pendingFollowUps.filter((f) => f.id.startsWith('ai-q'));
@@ -107,6 +111,7 @@ describe('reviews ask fewer, sharper questions (FR-746, FR-747)', () => {
     const m = mk(() => AIQ('How should an outage of a dependency be handled overall?'), { review: (i) => { seen = i; return { findings: [] }; } });
     await spec(['start', IDEA], m);
     await spec(['answer', 'ai-q1', 'C'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     await spec(['review', 'outage'], m);
     expect(seen.answers['ai-q1']).toMatch(/three/);
     expect(seen.asked.some((a) => a.id === 'ai-q1')).toBe(true);

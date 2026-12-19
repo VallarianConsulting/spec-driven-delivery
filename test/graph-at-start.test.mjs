@@ -50,6 +50,7 @@ describe('the graph is drawn from the first message (FR-713..715)', () => {
     const m = new FakeModel({ ...SCRIPT, 'arch-draft': () => (n++ === 0 ? FIRST : SECOND) });
     await spec(['start', IDEA], m);
     await spec(['answer', 'fullScope', 'A'], m);
+    await spec(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     const a = arch();
     expect(a.components.map((c) => c.id)).toEqual(['web', 'db', 'pay']);
     expect(a.updatedBy).toBe('fullScope');

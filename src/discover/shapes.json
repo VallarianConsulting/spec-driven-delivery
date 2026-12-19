@@ -1,5 +1,5 @@
 {
-  "comment": "Must-answer checklists per kind of box (spec 007 B2). Add a kind or a question here; no code change needed. \"when\": source=build|exists limits an item to that answer of the agent source question; isNew limits it to new boxes. \"work\" is the sentence a ticket is made from; an option with noWork produces no ticket.",
+  "comment": "Must-answer checklists per kind of box (spec 007 B2). Add a kind or a question here; no code change needed. \"when\": source=build|exists limits an item to that answer of the agent source question; isNew limits it to new boxes. \"work\" is the sentence a ticket is made from; an option with noWork produces no ticket. \"operate\": true marks a question about running the thing day to day; a one-off spec (a launch or a migration, done once) is not asked it.",
   "kinds": {
     "agent": {
       "label": "agent",
@@ -84,7 +84,8 @@
           "work": "the wake-up for {box}",
           "when": {
             "source": "build"
-          }
+          },
+          "operate": true
         },
         {
           "id": "comms",
@@ -169,7 +170,8 @@
           "work": "the offline handling for {box}",
           "when": {
             "source": "build"
-          }
+          },
+          "operate": true
         },
         {
           "id": "review",
@@ -330,7 +332,8 @@
           ],
           "recommended": "B",
           "reason": "a set period keeps the store small and the answer to \"how long\" clear",
-          "work": "the retention rule for {box}"
+          "work": "the retention rule for {box}",
+          "operate": true
         }
       ]
     },
@@ -412,7 +415,8 @@
           ],
           "recommended": "B",
           "reason": "a set period keeps the store from growing without bound",
-          "work": "the retention rule for {box}"
+          "work": "the retention rule for {box}",
+          "operate": true
         },
         {
           "id": "backup",
@@ -635,7 +639,8 @@
           ],
           "recommended": "A",
           "reason": "automatic restart is the cheapest reliability",
-          "work": "the start and restart setup for {box}"
+          "work": "the start and restart setup for {box}",
+          "operate": true
         },
         {
           "id": "reach",
@@ -672,7 +677,8 @@
           ],
           "recommended": "A",
           "reason": "a health address is simple and testable",
-          "work": "the health check for {box}"
+          "work": "the health check for {box}",
+          "operate": true
         }
       ]
     },
@@ -759,7 +765,8 @@
           ],
           "recommended": "A",
           "reason": "a fixed time is easy to reason about",
-          "work": "the run times for {box}"
+          "work": "the run times for {box}",
+          "operate": true
         },
         {
           "id": "starts",
@@ -777,7 +784,8 @@
           ],
           "recommended": "A",
           "reason": "one clear target keeps the diagram true",
-          "work": "the start action for {box}"
+          "work": "the start action for {box}",
+          "operate": true
         },
         {
           "id": "missed",
@@ -795,7 +803,8 @@
           ],
           "recommended": "A",
           "reason": "catching up once and never overlapping is the safe default",
-          "work": "the missed and overlapping run handling for {box}"
+          "work": "the missed and overlapping run handling for {box}",
+          "operate": true
         }
       ]
     },

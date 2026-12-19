@@ -53,6 +53,7 @@ import { readModelKey, modelKeyStatus } from '../connectors/model-key.mjs';
 import { connectionStatuses, statusText } from '../connectors/status.mjs';
 import { connectLinear } from '../connectors/linear-oauth.mjs';
 import { connectionClient, revokeLinear } from '../connectors/linear.mjs';
+import { cwdRepoRoot } from './evidence-default.mjs';
 import { linkTickets } from '../connectors/link.mjs';
 import { pickLinearTarget } from '../connectors/pick.mjs';
 import { connectGitHub } from '../connectors/github-device.mjs';
@@ -133,7 +134,12 @@ export async function main(argv, opts = {}) {
   const config = () => loaded.config;
   // Spec 009 FR-953: evidence citations of the form owner/name@ref:path[:line] are checked against GitHub, read only, through the stored connection.
   const remoteVerifier = makeRemoteVerifier({ clientFor: async () => githubClientFor(new ConnectionStore({ root, env }), config(), { fetch: (opts.connect || {}).fetch, endpoints: (opts.connect || {}).githubEndpoints, sessionOpts: sessionOptsOf(opts.connect || {}) }) });
-  const evidenceRoots = () => checkEvidenceRoots(root, config().evidence_roots); // FR-692: a root outside the repo is a config error
+  // FR-692: a root outside the repo is a config error. T-2090 (FR-2050): in lead mode with nothing configured, the agent sees the cwd's git repo.
+  const evidenceRoots = (mode = configMode()) => {
+    const c = config().evidence_roots;
+    if ((c === undefined || c === null) && mode === 'lead') { const repo = cwdRepoRoot(cwd); return repo ? checkEvidenceRoots(root, [repo], { strict: false }) : []; }
+    return checkEvidenceRoots(root, c);
+  };
   const notifyAbout = (event, payload) => emit(makeNotifier({ root, transports: notifyTransports, notifier }), event, payload, notifyWaitMs);
   const refuse = (dir, st, verb, reason) => {
     saveState(dir, logRefusal(st, verb, actor, reason)); // the refusal is logged
@@ -184,6 +190,22 @@ export async function main(argv, opts = {}) {
       saveState(dir, r.state);
       if (r.note) err(`!! ${r.note}`);
     } catch (e) { err(`!! no review suggestions: ${e.message}`); }
+  };
+  // T-2070 (FR-2030): answers are recorded at once; the model work they owe is written down in state.pendingWork and done by the next `spec next`.
+  const OWED = 'Recorded. The graph, the review suggestions and the next question refresh at the next `spec next`.';
+  const owe = (st, qids) => ({ ...st, pendingWork: { qids: [...new Set([...((st.pendingWork || {}).qids || []), ...qids])] } });
+  const settle = async (dir) => {
+    const pw = loadState(dir).pendingWork;
+    if (!pw || !pw.qids || !pw.qids.length) return;
+    const { model: m } = model(); // a model that was meant but cannot be built throws here: loud
+    if (!m) return; // no model at all: the work stays owed for a run that has one
+    await redraw(dir, pw.qids[pw.qids.length - 1]); // once
+    await askNext(dir); // once
+    await suggest(dir); // once
+    await rerun(dir);
+    const { pendingWork, ...rest } = loadState(dir);
+    saveState(dir, rest);
+    recordVersion(dir, { by: 'agent', trigger: `refresh after ${pw.qids.length} answer${pw.qids.length === 1 ? '' : 's'}` });
   };
   const configMode = () => (serverAnswerMode !== undefined ? serverAnswerMode : config().answer_mode || null);
   const budget = () => budgetOf(config());
@@ -339,7 +361,7 @@ export async function main(argv, opts = {}) {
         // Spec 009 FR-913: runs on a broken file too (the gate above lets this verb through) and never needs the network.
         if (rest[0] === 'check') {
           if (!loaded.ok) { err(loaded.error); return 2; }
-          out(configCheckText(loaded, env));
+          out(configCheckText(loaded, env, { cwd }));
           return 0;
         }
         if (rest[0] === 'doc') { for (const f of writeGenerated(root)) out(`wrote ${f}`); return 0; }
@@ -400,10 +422,11 @@ export async function main(argv, opts = {}) {
 
       case 'next': {
         const dir = dirOf();
+        await settle(dir); // T-2070: the model work the recorded answers owe runs here, once
         let state = loadState(dir);
         if (state.answerMode !== 'human' && !safe) {
           const { model: m, note } = model();
-          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(), save: (st) => saveState(dir, st), remoteVerifier });
+          const r = await autoAnswer(state, m, budget(), { root, evidenceRoots: evidenceRoots(state.answerMode), save: (st) => saveState(dir, st), remoteVerifier });
           state = r.state;
           for (const e of r.events) {
             if (e.type === 'agent-answered' && e.judgment) out(`[agent] ${e.qid} answered by agent (judgment), because: ${e.rationale}`);
@@ -464,7 +487,7 @@ export async function main(argv, opts = {}) {
           const by = flags.by === 'agent' || forcedBy ? 'agent' : 'human';
           const before = loadState(dir);
           // One read, every answer in memory through applyAnswer, one save.
-          const r = await applyBatch(before, items, { by, root, evidenceRoots: evidenceRoots(), verify: remoteVerifier });
+          const r = await applyBatch(before, items, { by, root, evidenceRoots: evidenceRoots(before.answerMode), verify: remoteVerifier });
           for (const n of r.notes) err(`!! evidence not counted: ${n}`);
           const report = () => {
             if (r.accepted.length) out(`Accepted (${r.accepted.length}): ${r.accepted.join(', ')}`);
@@ -474,13 +497,10 @@ export async function main(argv, opts = {}) {
           if (!r.accepted.length) { report(); return 1; }
           let cov = loadState(dir);
           for (const id of r.accepted) cov = applyCoverage(cov, id, { by }); // FR-724, one pass over the batch
-          saveState(dir, cov);
-          await redraw(dir, r.accepted[r.accepted.length - 1]); // once
-          await askNext(dir); // once
-          await suggest(dir);
-          await rerun(dir);
+          saveState(dir, owe(cov, r.accepted)); // T-2070: recorded, nothing more; the model work waits for the next `spec next`
           recordVersion(dir, { by, trigger: `answer batch (${r.accepted.length})` });
           report();
+          out(OWED);
           const after = loadState(dir);
           const reopened = after.reopened.slice(before.reopened.length);
           if (reopened.length) out(`Reopened by these answers (answer them again): ${reopened.map((x) => x.qid).join(', ')}`);
@@ -497,19 +517,19 @@ export async function main(argv, opts = {}) {
         const rv = await remoteVerifier(evidence);
         for (const n of rv.notes) err(`!! evidence not counted: ${n}`);
         try {
-          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots(), rationale: flags.reason || null, remote: rv.verified });
+          after = applyAnswer(before, qid, text.join(' '), { by: flags.by === 'agent' ? 'agent' : 'human', evidence, root, evidenceRoots: evidenceRoots(before.answerMode), rationale: flags.reason || null, remote: rv.verified });
         } catch (e) {
           if (e instanceof RefusalError) saveState(dir, e.state); // the refusal is logged (FR-604)
           throw e;
         }
         saveState(dir, after);
         saveState(dir, applyCoverage(loadState(dir), qid, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human' })); // FR-724
-        await redraw(dir, qid); // FR-714: any answer, from any surface, redraws the graph
-        await askNext(dir); // FR-723
-        await suggest(dir); // FR-726
-        await rerun(dir); // spec 007 B3: a changed stakes level re-runs the review rounds
+        // T-2070 (FR-2030): the answer is recorded and the call returns. The graph redraw (FR-714), the next question (FR-723),
+        // the review suggestions (FR-726) and the review re-runs (spec 007 B3) run ONCE at the next `spec next`, however many answers came before it.
+        saveState(dir, owe(loadState(dir), [qid]));
         recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
+        out(OWED);
         if (after.answerMode === 'lead') out('Tip: in lead mode answer every open question in one call: `spec next` lists them, then `spec answer --batch` / spec_answer_batch.');
         if (after.orphans?.[qid] && !before.orphans?.[qid]) out(`Note: ${after.orphans[qid].note}.`); // T-2040
         const reopened = after.reopened.slice(before.reopened.length);

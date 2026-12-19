@@ -90,6 +90,7 @@ describe('lead mode fills the written spec (FR-733)', () => {
     await agent(['start', IDEA], m);
     await spec(['answer', 'goal', 'Make demos without anyone pressing go'], m);
     await agent(['answer', 'ai-q1', 'A', '--reason', 'first'], m);
+    await agent(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     const second = Object.keys(read().aiMeta).find((k) => k !== 'ai-q1');
     expect(second).toBeDefined();
     await agent(['answer', second, 'Per-language versions come after the loop', '--reason', 'second'], m);
@@ -107,6 +108,7 @@ describe('lead mode fills the written spec (FR-733)', () => {
       'next-question': (() => { let n = 0; return () => ({ question: n++ ? 'Beyond version one, where does this product end up?' : 'What is the final form?', why: 'w', piece: 'web', covers: ['fullScope'], options: [{ text: 'A recipe catalogue that re-runs demos on every merge' }, { text: 'One video per product, forever' }, { text: 'Nothing beyond v1' }], recommended: 'A', reason: 'r' }); })() });
     await agent(['start', IDEA], m);
     await agent(['answer', 'ai-q1', 'A', '--reason', 'first'], m);
+    await agent(['next'], m); // T-2070: answers only record; `next` runs the model work they owe
     expect(read().answers.fullScope).toMatch(/recipe catalogue/);
     const v1 = await spec(['answer', 'v1slice', 'The single recorded loop ships first, catalogue later'], m);
     expect(v1.code).toBe(0);

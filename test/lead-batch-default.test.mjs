@@ -79,6 +79,7 @@ describe('batch cost', () => {
     writeFileSync(f, JSON.stringify(listed.map((id) => ({ id, answer: 'recommended', reason: WHY }))));
     const r = await spec(["answer", "--batch", f, "--by", "agent"], m);
     expect(r.code).toBe(0);
+    await spec(['next'], m); // T-2070: the batch owes one redraw, one review and one next question, run at the next `spec next`
     expect(calls(m, 'arch-draft').length - before.a).toBe(1);
     expect(calls(m, 'review-suggest').length - before.r).toBe(1);
     expect(calls(m, 'next-question').length - before.q).toBe(1);
