@@ -29,4 +29,5 @@ html[data-theme=light]{color-scheme:light;--acc:var(--am);--cy:#1A1A1A;--ice:#00
  --bw:1px;--tap:44px;--gutter:24px;--maxw:1280px;
  --t-display:600 28px/1.15 var(--sans);--t-h1:600 22px/1.2 var(--sans);--t-h2:600 15px/1.3 var(--sans);--t-body:400 14px/1.5 var(--sans);--t-small:400 13px/1.45 var(--sans);--t-micro:500 11px/1.2 var(--mono);--t-code:500 13px/1.4 var(--mono);--t-num:600 30px/1 var(--sans);
  --ease:cubic-bezier(.2,.7,.2,1);--d-fast:160ms;--d-med:240ms;--d-slow:600ms}
+@media(max-width:700px){:root{--t-micro:500 12px/1.2 var(--mono)}}
 @media(max-width:600px){:root{--gutter:16px;--t-display:600 24px/1.15 var(--sans)}}
