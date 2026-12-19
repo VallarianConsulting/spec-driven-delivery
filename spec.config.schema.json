@@ -25,7 +25,7 @@
     },
     "max_model_calls": {
       "type": "integer",
-      "description": "The most model calls one spec may make, counted across every role.",
+      "description": "The most model calls one spec may make, counted across every role. Left out, it is 150 for a model on your own hosts and 200 for a paid API; `spec config check` shows which one applies.",
       "minimum": 1,
       "default": 200
     },
@@ -262,6 +262,12 @@
           "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
           "pattern": "^SPEC_[A-Z0-9_]+$"
         },
+        "max_concurrent": {
+          "type": "integer",
+          "description": "How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.",
+          "minimum": 1,
+          "default": 2
+        },
         "timeout_ms": {
           "anyOf": [
             {
@@ -362,6 +368,12 @@
               "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
               "pattern": "^SPEC_[A-Z0-9_]+$"
             },
+            "max_concurrent": {
+              "type": "integer",
+              "description": "How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.",
+              "minimum": 1,
+              "default": 2
+            },
             "timeout_ms": {
               "anyOf": [
                 {
@@ -458,6 +470,12 @@
               "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
               "pattern": "^SPEC_[A-Z0-9_]+$"
             },
+            "max_concurrent": {
+              "type": "integer",
+              "description": "How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.",
+              "minimum": 1,
+              "default": 2
+            },
             "timeout_ms": {
               "anyOf": [
                 {
@@ -553,6 +571,12 @@
               "type": "string",
               "description": "The NAME of the environment variable that holds the key (never the key itself); it must start with SPEC_.",
               "pattern": "^SPEC_[A-Z0-9_]+$"
+            },
+            "max_concurrent": {
+              "type": "integer",
+              "description": "How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.",
+              "minimum": 1,
+              "default": 2
             },
             "timeout_ms": {
               "anyOf": [

@@ -23,7 +23,7 @@ describe('spec config check (FR-913)', () => {
     const r = await cli(['config', 'check'], { SPEC_MODEL_INTERVIEWER: 'env-name', SPEC_KEY: 'a-value-that-must-not-print' });
     expect(r.code).toBe(0);
     for (const row of flatten().filter((x) => !x.path.includes('[]') && x.type !== 'object')) expect(line(r.text, row.path), row.path).toBeTruthy();
-    expect(line(r.text, 'max_model_calls')).toMatch(/200\s+\[default\]/);
+    expect(line(r.text, 'max_model_calls')).toMatch(/150\s+\[default for a self-hosted model \(localhost\)\]/);
     expect(line(r.text, 'max_cost_usd')).toMatch(/0\.5\s+\[file\]/);
     expect(line(r.text, 'roles.writer.name')).toMatch(/"writer-name"\s+\[file\]/);
     expect(line(r.text, 'roles.interviewer.name')).toMatch(/"env-name"\s+\[environment \(SPEC_MODEL_INTERVIEWER\)\]/);

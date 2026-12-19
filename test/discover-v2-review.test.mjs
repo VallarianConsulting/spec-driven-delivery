@@ -1,3 +1,4 @@
+import { gate } from "../src/discover/model-gate.mjs";
 // Review-block fixes for PR #49: ownership, strict parsing, floor-bound tier
 // reasons, per-answer thin allowances, store safety, model limits.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -205,7 +206,8 @@ describe('model limits (FR-615)', () => {
   it('an API error is reduced to the status and a short reason, never the body', async () => {
     const fetch = async () => ({ ok: false, status: 429, text: async () => 'SECRET-BODY-xyz' });
     const m = new AnthropicModel({ apiKey: 'k', fetch });
-    const e = await m.run('ambition', {}).catch((x) => x);
+    const slept = gate.sleep; gate.sleep = async () => {};
+    const e = await m.run('ambition', {}).catch((x) => x).finally(() => { gate.sleep = slept; });
     expect(e.message).toMatch(/429/);
     expect(e.message).not.toMatch(/SECRET-BODY/);
   });

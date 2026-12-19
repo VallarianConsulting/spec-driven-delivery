@@ -58,7 +58,7 @@ export async function aiNextQuestion(state, { model, budget, dir }) {
   const avoid = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     let m;
-    try { m = await metered(cur, model, 'next-question', { ...base, asked, ...(avoid.length ? { dropped: avoid } : {}) }, budget); } catch (e) {
+    try { m = await metered(cur, model, 'next-question', { ...base, asked, ...(avoid.length ? { dropped: avoid } : {}) }, budget, { retry: attempt === 0 }); } catch (e) {
       if (e instanceof BudgetError) return { state: cur, questionId: null, note: `no AI question: ${e.message}` };
       throw e;
     }

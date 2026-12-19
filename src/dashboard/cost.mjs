@@ -18,7 +18,10 @@ export function isOwnHost(host) {
   const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) return false;
   if (h === 'localhost' || h === '::1' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (/\.(local|lan|internal|home\.arpa)$/.test(h)) return true;
+  if (/\.(local|lan|internal|home\.arpa|ts\.net)$/.test(h)) return true;
+  // Tailscale: the CGNAT range 100.64.0.0/10 (100.64.x through 100.127.x), not all of 100.x.
+  const ts = /^100\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
+  if (ts && +ts[1] >= 64 && +ts[1] <= 127) return true;
   return !h.includes('.') && !h.includes(':');
 }
 

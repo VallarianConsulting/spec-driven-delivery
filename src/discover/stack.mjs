@@ -181,7 +181,7 @@ export async function runStack(state, model, { maxRounds = DEFAULT_MAX_STACK_ROU
         cur = { ...cur, log: [...cur.log, { ev: 'stack-retry', component: batch[j], round: n, why: first.problems.join('; ') }] };
         const base = { ...cur, usage: pricedUsage(cur.usage, budget) };
         try {
-          const again = await metered(base, model, 'stack-challenge', inputFor(start, batch[j]), budget);
+          const again = await metered(base, model, 'stack-challenge', inputFor(start, batch[j]), budget, { retry: false });
           cur = { ...cur, usage: again.state.usage };
           settled[j] = { status: 'fulfilled', value: again };
         } catch (e) { settled[j] = { status: 'rejected', reason: e }; }

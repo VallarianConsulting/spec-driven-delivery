@@ -60,7 +60,7 @@ The name recorded when a person answers without saying who they are.
 
 ### `max_model_calls`
 
-The most model calls one spec may make, counted across every role.
+The most model calls one spec may make, counted across every role. Left out, it is 150 for a model on your own hosts and 200 for a paid API; `spec config check` shows which one applies.
 
 - Type: integer
 - Default: `200`
@@ -409,6 +409,15 @@ The NAME of the environment variable that holds the key (never the key itself); 
 - Allowed: text matching ^SPEC_[A-Z0-9_]+$
 - Example: `{"model":{"api_key_env":"SPEC_MODEL_KEY"}}`
 
+### `model.max_concurrent`
+
+How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.
+
+- Type: integer
+- Default: `2`
+- Allowed: a whole number, 1 or more
+- Example: `{"model":{"max_concurrent":2}}`
+
 ### `model.timeout_ms`
 
 How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
@@ -526,6 +535,15 @@ The NAME of the environment variable that holds the key (never the key itself); 
 - Allowed: text matching ^SPEC_[A-Z0-9_]+$
 - Example: `{"roles":{"interviewer":{"api_key_env":"SPEC_MODEL_KEY"}}}`
 
+### `roles.interviewer.max_concurrent`
+
+How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.
+
+- Type: integer
+- Default: `2`
+- Allowed: a whole number, 1 or more
+- Example: `{"roles":{"interviewer":{"max_concurrent":2}}}`
+
 ### `roles.interviewer.timeout_ms`
 
 How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
@@ -634,6 +652,15 @@ The NAME of the environment variable that holds the key (never the key itself); 
 - Allowed: text matching ^SPEC_[A-Z0-9_]+$
 - Example: `{"roles":{"writer":{"api_key_env":"SPEC_MODEL_KEY"}}}`
 
+### `roles.writer.max_concurrent`
+
+How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.
+
+- Type: integer
+- Default: `2`
+- Allowed: a whole number, 1 or more
+- Example: `{"roles":{"writer":{"max_concurrent":2}}}`
+
 ### `roles.writer.timeout_ms`
 
 How long one model call may take before it is cut off, in milliseconds: one number for every task, or an object of task name to number.
@@ -741,6 +768,15 @@ The NAME of the environment variable that holds the key (never the key itself); 
 - Default: none
 - Allowed: text matching ^SPEC_[A-Z0-9_]+$
 - Example: `{"roles":{"reviewer":{"api_key_env":"SPEC_MODEL_KEY"}}}`
+
+### `roles.reviewer.max_concurrent`
+
+How many model calls this one process may have in flight at once; the rest wait their turn, first come first served. With roles, the smallest value named anywhere is used.
+
+- Type: integer
+- Default: `2`
+- Allowed: a whole number, 1 or more
+- Example: `{"roles":{"reviewer":{"max_concurrent":2}}}`
 
 ### `roles.reviewer.timeout_ms`
 
