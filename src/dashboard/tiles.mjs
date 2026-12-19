@@ -67,9 +67,10 @@ export async function pullsOfSpec(gh, repo, spec) {
 }
 
 // ---- GET /api/tests ---------------------------------------------------------------------------------------------------------
-const PASS = new Set(['success', 'neutral', 'skipped']);
+const PASS = new Set(['success', 'neutral']);
 const FAIL = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure', 'stale']);
-export const conclusionOf = (c) => (c.status !== 'completed' ? 'pending' : PASS.has(c.conclusion) ? 'pass' : FAIL.has(c.conclusion) ? 'fail' : 'pending');
+// 'skipped' is its own answer, so the Tests tile never counts a run that did not happen as a pass
+export const conclusionOf = (c) => (c.status !== 'completed' ? 'pending' : c.conclusion === 'skipped' ? 'skipped' : PASS.has(c.conclusion) ? 'pass' : FAIL.has(c.conclusion) ? 'fail' : 'pending');
 const iso = (s) => { const t = Date.parse(s); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
 const ms = (s) => Date.parse(s || '') || 0;
 

@@ -26,7 +26,7 @@ function githubDouble({ failWith = null } = {}) {
   const checks = {
     sha1: [{ name: 'unit', status: 'completed', conclusion: 'success', completed_at: T(3), html_url: 'https://github.com/acme/app/runs/1' }, { name: 'lint', status: 'in_progress', conclusion: null, started_at: T(4), html_url: 'https://github.com/acme/app/runs/2' }, { name: 'e2e', status: 'completed', conclusion: 'failure', completed_at: T(2), html_url: 'https://github.com/acme/app/runs/3' }],
     sha2: [{ name: 'other-pr-run', status: 'completed', conclusion: 'success', completed_at: T(5), html_url: 'x' }],
-    sha3: [{ name: 'old', status: 'completed', conclusion: 'success', completed_at: T(1), html_url: 'https://github.com/acme/app/runs/4' }],
+    sha3: [{ name: 'docs', status: 'completed', conclusion: 'skipped', completed_at: '2026-12-19T01:30:00Z', html_url: 'https://github.com/acme/app/runs/5' }, { name: 'old', status: 'completed', conclusion: 'success', completed_at: T(1), html_url: 'https://github.com/acme/app/runs/4' }],
   };
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
   const fetch = async (url, opts = {}) => {
@@ -85,7 +85,7 @@ describe('GET /api/tests (spec 019 FR-1808)', () => {
     expect(r.status).toBe(200);
     const j = r.json();
     expect(j.reason).toBeNull();
-    expect(j.runs.map((x) => [x.name, x.conclusion])).toEqual([['lint', 'pending'], ['unit', 'pass'], ['e2e', 'fail'], ['old', 'pass']]);
+    expect(j.runs.map((x) => [x.name, x.conclusion])).toEqual([['lint', 'pending'], ['unit', 'pass'], ['e2e', 'fail'], ['docs', 'skipped'], ['old', 'pass']]);
     expect(j.runs[0]).toEqual({ name: 'lint', conclusion: 'pending', when: '2026-12-19T04:00:00.000Z', link: 'https://github.com/acme/app/runs/2', pr: 1 });
     expect(j.runs.some((x) => x.name === 'other-pr-run')).toBe(false); // PR 2 is not this spec's
   });

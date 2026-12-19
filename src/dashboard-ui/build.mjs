@@ -21,6 +21,8 @@ const SHELL = ['styles/fonts.css', 'styles/tokens.css', 'styles/shell.css', 'sty
 const PAGES = [
   { name: 'signin', entry: 'signin/main.jsx', ssr: 'signin/ssr.jsx', html: 'signin.html', js: 'signin.js', title: 'Sign in', css: SHELL },
   { name: 'spec', entry: 'spec/main.jsx', ssr: null, html: 'index.html', js: 'app.js', title: 'spec: live', css: [...SHELL, 'styles/spec.css'], scripts: ['/closed.js'] },
+  // Spec 019 FR-1800: the tile home, served at / after sign-in and at /home
+  { name: "home", entry: "home/main.jsx", ssr: null, html: "home.html", js: "home.js", title: "Speckter · Home", css: [...SHELL, "styles/home.css"] },
 ];
 
 const read = (p) => readFileSync(join(UI, p), 'utf8');

@@ -421,7 +421,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
     if (!res.isPublic && /^text\/html/.test(type)) { const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body); return t.includes('src="/connections.js"') ? t.replace('</body>', '<script src="/modelkey.js" defer></script>\n</body>') : body; }
     if (!res.isPublic || !/^text\/html/.test(type)) return body;
     const t = Buffer.isBuffer(body) ? body.toString('utf8') : String(body);
-    return t.includes('/signin.js') ? body : t.replace('</body>', '<script src="/signout.js" defer></script>\n</body>');
+    return t.includes('/signin.js') || t.includes('src="/home.js"') ? body : t.replace('</body>', '<script src="/signout.js" defer></script>\n</body>');
   };
   function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
     body = forPublic(res, body, type);
@@ -477,7 +477,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
 
       // Public, token-free: only the page script and the self-hosted fonts.
       if (method === 'GET' && p === '/modelkey.js') return send(res, 200, readFileSync(join(PUBLIC, 'modelkey.js')), 'text/javascript; charset=utf-8');
-      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
+      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js', 'home.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
       const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
       if (method === 'GET' && f) {
         const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
@@ -494,7 +494,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       //    it requires Secure, which plain-http loopback cannot use.
       const cookieName = `spec_token_${portHere}`;
       const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
-      const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
+      const viaQuery = method === 'GET' && (p === '/' || p === '/home' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
       const okCookie = cookie !== undefined && same(cookie, token);
       const okQuery = viaQuery !== null && same(viaQuery, token);
@@ -506,8 +506,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       // FR-790: `/?t=` is still the single-spec address; `/` on its own is the All specs page.
       if (method === 'GET' && p === '/') {
         if (okQuery) return specPage(specIdFor(dir0));
-        return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
+        // Spec 019 FR-1800: a signed-in person on the public address lands on the tile home; the local address keeps the All specs page here (FR-790) and has the home at /home.
+        return send(res, 200, readFileSync(join(PUBLIC, person ? 'home.html' : 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       }
+      if (method === 'GET' && p === '/home') return send(res, 200, readFileSync(join(PUBLIC, 'home.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       // `/library?t=<token>` opens the All specs page from a fresh browser (the token is swapped for the cookie, like `/?t=`).
       if (method === 'GET' && p === '/library') return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       // Spec 009 FR-925: the Connections view. READ ONLY by design (FR-924): it shows each connection's state and nothing secret,
