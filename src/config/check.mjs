@@ -3,6 +3,8 @@
 // variable, never its value.
 import { flatten, ROLE_NAMES } from './definition.mjs';
 import { roleEnvName } from './roles.mjs';
+import { effectiveCalls } from './calls.mjs';
+import { priceRow } from './price.mjs';
 
 const lookup = (obj, path) => path.split('.').reduce((o, k) => (o !== null && typeof o === 'object' && k in o ? o[k] : undefined), obj);
 const show = (v) => (v === undefined ? '(not set)' : typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v));
@@ -25,6 +27,8 @@ export function resolvedSettings(config, env = process.env) {
       const inherited = m ? lookup(config, `model.${m[1]}`) : undefined;
       if (inherited !== undefined) { value = inherited; source = 'file (inherited from model)'; } else { value = r.default; source = 'default'; }
     }
+    if (r.path === 'max_model_calls' && source === 'default') { const c = effectiveCalls(config, env); value = c.value; source = c.why; }
+    if (source === 'default') { const pr = priceRow(config, r.path, env); if (pr) { value = pr.value; source = pr.source; } } // T-1902: a self-hosted model charges 0
     // Secrets are named, never shown: a key variable prints as its name, and whether it is set says nothing of its value.
     let text = show(value);
     if (/\.api_key_env$|(^|\.)(host|port|user|pass)Env$/.test(r.path) && typeof value === 'string') text = `variable ${value} (${env[value] ? 'set' : 'not set'})`;

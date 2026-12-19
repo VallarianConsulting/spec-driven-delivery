@@ -20,11 +20,19 @@ If you use the tool alone on your own computer, you can stop reading: there is n
 
 4. Start the dashboard as usual (`spec dashboard --as "Your Name"`). If nobody is on the list yet, it says so and tells you the command above.
 
-Signing in uses the GitHub App you connected for `spec connect github` (it must have "Enable Device Flow" turned on; see docs/CONNECT-GITHUB.md). It asks GitHub for nothing but who the person is.
+Signing in uses the GitHub App you connected for `spec connect github`. It asks GitHub for nothing but who the person is.
+
+**The web sign-in (since 2026-12-19).** The main button sends the person to GitHub (the GitHub app, on a phone that has it) and GitHub sends them straight back, signed in. To turn it on:
+
+1. In the GitHub App's settings, add the callback URL `<dashboard.public_origin>/auth/github/callback` (exactly, with the https address you set).
+2. Put the App's client secret in the environment of the dashboard, as `SPEC_GITHUB_CLIENT_SECRET`. It is never read from `spec.config.json`, and it appears in no page, log or answer.
+3. Set `connectors.github.client_id` to the App's client id (the public `Iv23...` value).
+
+Until both are set the button says "Sign-in is not set up on this dashboard" and goes nowhere. The device flow (a short code typed on github.com, which needs "Enable Device Flow" on the App) stays as the secondary button "Use a code instead" and is what `spec connect github` uses.
 
 ## What a person sees
 
-They open your public address and choose **Sign in with GitHub**. The page shows a short code and the address `github.com/login/device`. They type the code there and the page carries on by itself. The dashboard keeps no GitHub secret, and the person is sent nowhere.
+They open your public address and tap **Sign in with GitHub**. GitHub opens (the GitHub app if they have it) and they come back to the dashboard signed in. If they choose **Use a code instead**, the page shows a short code and the address `github.com/login/device`. They type the code there and the page carries on by itself. The dashboard keeps no GitHub secret, and the person is sent nowhere.
 
 The sign-in is tied to the browser that started it. When a person presses the button, the dashboard also sets a short-lived cookie in that browser (a binding cookie, good for 15 minutes), and only that browser can finish the sign-in. So a code that was sent to someone else cannot be used by whoever sent it: they would have to be in the same browser. The page says so in one line, and you should tell people the same: only enter a code you started here yourself, and never one that someone sent you.
 

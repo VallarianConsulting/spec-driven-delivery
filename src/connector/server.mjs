@@ -24,10 +24,15 @@ const TOOLS = {
     stakes: z.enum(['internal', 'customer', 'sensitive']).optional().describe('what is at stake: internal, customer or sensitive. Allowed only where answer_mode lets the agent decide (agent or lead); left out, the first question asks it.'),
     reason: z.string().optional().describe('why this stakes level (required when the agent sets it; stored with the answer)'),
   }, (a) => ['start', [...opt('paths', a.paths), ...opt('stakes', a.stakes), ...opt('reason', a.reason)], [a.idea]]],
-  spec_next: ['Show the next open question, or what still blocks approval.', {}, () => ['next', [], []]],
-  spec_answer: ['Record an agent answer (A, B, C, recommended or free text) with evidence. Always answers as the agent: human-owned questions are refused, except in answer_mode lead, where the lead agent answers every question with a reason. A person can overrule in the CLI or the dashboard.', {
+  spec_next: ['Show the next open question, or what still blocks approval. In answer_mode lead it returns ALL open questions (up to 25) with options and recommended answers: answer them in one call with spec_answer_batch, then call spec_next again until nothing blocks approval.', {}, () => ['next', [], []]],
+  spec_answer: ['Record ONE agent answer (A, B, C, recommended or free text) with evidence. In answer_mode lead prefer spec_answer_batch: it answers every open question in one call for far fewer model calls. Always answers as the agent: human-owned questions are refused, except in answer_mode lead, where the lead agent answers every question with a reason. A person can overrule in the CLI or the dashboard.', {
     id: noDash, answer: z.string(), evidence: z.array(z.string()).optional(), reason: z.string().optional().describe('lead/agent mode: why this answer (the rationale stored with it)'),
   }, (a) => ['answer', [...opt('evidence', (a.evidence || []).join(',')), ...opt('reason', a.reason)], [a.id, a.answer]]],
+  spec_answer_batch: ['The default way to answer in lead mode: record several answers in one call (at most 25), as the agent, one graph redraw, one next question and one review suggestion for the whole batch. Each goes through the same checks as spec_answer (owner rules by answer_mode, unknown ids, a closed spec); a refused item does not block the rest. The model then writes ONE next question from everything answered, so the interview stays adaptive. The reply lists accepted and refused items with reasons.', {
+    answers: z.array(z.object({
+      id: noDash, answer: z.string(), reason: z.string().optional().describe('lead/agent mode: why this answer (the rationale stored with it)'), evidence: z.array(z.string()).optional(),
+    })).min(1).max(25).describe('the answers, applied in order'),
+  }, () => ['answer', [], []]],
   spec_graph: ['Show the current architecture graph: each piece, whether it is assumed or confirmed, why it was picked, one alternative, and the connections. The same graph a person sees on the dashboard.', {}, () => ['graph', [], []]],
   spec_versions: ['List every saved version of this spec: number, time, what triggered it, and what changed in the graph.', {}, () => ['versions', [], []]],
   spec_undo: ['Go back to an earlier version (default: one step back). The undo is saved as a new version, so it can be undone too.', { to: z.number().int().optional() }, (a) => ['undo', opt('to', a.to), []]],
@@ -115,6 +120,7 @@ export function createServer({ cwd = process.cwd(), env = process.env, notifyTra
       const [verb, flags, values] = toArgv(a);
       // Identity travels outside argv (forcedBy); user values sit after `--`.
       const exit = await main([...paths, verb, ...flags, '--', ...values], {
+        ...(tool === 'spec_answer_batch' ? { batchItems: a.answers } : {}),
         cwd, env, notifyTransports: transports, notifier, model, forcedBy: 'agent', serverAnswerMode, out: (s) => lines.push(String(s)), err: (s) => lines.push(String(s)),
       });
       const text = lines.join('\n');

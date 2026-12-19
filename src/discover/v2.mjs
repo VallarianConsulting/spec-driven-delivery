@@ -5,7 +5,8 @@
 // v2 behaviour: B1 format, B2 forced questions, B3 answer modes, B4 live spec
 // and floor, B5 five expansion steps, B8 approval. Pure: no I/O (store.mjs and
 // the CLI do the I/O; model.mjs is the only door to a language model).
-import { rolePricing } from '../config/roles.mjs';
+import { rolePricing, sharedPricing, priceNote } from '../config/price.mjs';
+import { effectiveCalls, API_CALLS } from '../config/calls.mjs';
 import { isRemoteCitation } from '../connectors/github.mjs';
 import {
   createInterview,
@@ -24,7 +25,8 @@ import { assertOpen, isClosed, LockedError } from './lock.mjs';
 import { NO_MODEL_MESSAGE } from './model.mjs';
 import { STAKES_QUESTION, STAKES_LABEL, stakesFromAnswer, setStakes, stakesOf } from './stakes.mjs';
 import { cutBlockers, cutsSection, verbatimRun } from './plain.mjs';
-import { shapeQuestions, shapeBlockers, RUNS_IT } from './shapes.mjs';
+import { shapeQuestions, shapeBlockers, RUNS_IT, rememberQuestions } from './shapes.mjs';
+import { answersForPrompt } from './prompt-context.mjs';
 
 // ---------------------------------------------------------------------------
 // B2 — the nine forced questions. `owner` decides who may answer in `evidence`
@@ -197,7 +199,7 @@ export async function ensureOptions(state, model, budget, qid) {
   let cur = state, v = null, m;
   for (let attempt = 0; attempt < 2 && !v; attempt++) {
     try {
-      m = await metered(cur, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: state.answers }, budget);
+      m = await metered(cur, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: answersForPrompt(state.answers) }, budget, { retry: attempt === 0 });
     } catch (e) {
       if (e instanceof BudgetError) return { state: cur, events: [{ type: 'budget', qid, message: e.message }] };
       throw e;
@@ -311,7 +313,7 @@ export function routeFor(state, q) {
   return 'human';
 }
 
-export function nextItem(state) {
+export function openQueue(state) {
   const qs = v2Questions(state);
   const open = qs.filter((x) => !isAnswered(state, x.id) && !state.contextAnswers.includes(x.id) && x.required);
   // A skipped question (stage 3) goes behind the others; when only skipped ones remain, the first comes back.
@@ -326,8 +328,20 @@ export function nextItem(state) {
   // Spec 007 B3: "What is at stake?" is the very first question, ahead of the AI's, the shape checklists and "who runs it".
   const stakes = open.find((x) => x.id === 'f-stakes');
   const q = stakes || queue.find((x) => !(state.skipped || []).includes(x.id)) || queue[0];
+  return { q, queue };
+}
+
+export function nextItem(state) {
+  const { q } = openQueue(state);
   if (q) return { kind: 'question', q, route: routeFor(state, q) };
   return { kind: 'done' };
+}
+
+// Lead mode (spec 022): every open question the agent can answer now, the one nextItem picks first, then the rest in queue order.
+export function openQuestions(state, max = 25) {
+  const { q, queue } = openQueue(state);
+  if (!q) return [];
+  return [q, ...queue.filter((x) => x.id !== q.id)].slice(0, max);
 }
 
 // ---------------------------------------------------------------------------
@@ -471,8 +485,16 @@ export function isCitation(e, opts = {}) {
 
 export function applyAnswer(state, qid, input, { by = 'human', evidence = [], root, evidenceRoots, rationale = null, extend = false, remote = null } = {}) {
   assertOpen(state, 'take an answer');
-  const q = findQuestion(state, qid);
-  if (!q) throw new Error(`unknown question: ${qid}`);
+  // T-2040: a question that was shown keeps its id. When its box (or requirement) has since left the graph, the answer is
+  // still taken and kept as an orphan answer; only an id that was never shown is refused.
+  let q = findQuestion(state, qid);
+  let orphan = null;
+  if (!q) {
+    const was = state.qreg?.[qid];
+    if (!was) throw new Error(`unknown question: ${qid}`);
+    q = { id: qid, group: was.group || 'shape', required: false, owner: was.owner || 'human', prompt: was.prompt, options: was.options || [], recommended: was.recommended, reason: was.reason, box: null };
+    orphan = { box: was.box || null, label: was.label || null, prompt: was.prompt };
+  }
   if (by === 'agent') {
     // FR-731: in lead mode the lead agent answers every question, person-owned ones included, with a reason.
     const judged = state.answerMode === 'agent' || state.answerMode === 'lead';
@@ -516,6 +538,15 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
     meta: { ...next.meta, [qid]: { by, evidence, ...(remote && remote.size ? { commits: Object.fromEntries([...remote].filter(([k]) => (evidence || []).some((e) => String(e).includes(k)))) } : {}), kind: parsed.kind, keys: parsed.keys, ...(by === 'agent' && (state.answerMode === 'agent' || state.answerMode === 'lead') && rationale && String(rationale).trim() ? { rationale: String(rationale) } : {}), ...(overruled ? { overruled: true } : {}) } },
     log: [...next.log, { ev: 'answer', qid, by }],
   };
+  if (orphan) {
+    const what = orphan.label ? `the box "${orphan.label}" is no longer in the graph` : 'the part this question was about is no longer in the graph';
+    next = {
+      ...next,
+      orphans: { ...(next.orphans || {}), [qid]: { ...orphan, answer: parsed.text, by, note: `${what}: the answer is kept as an orphan answer` } },
+      log: [...next.log, { ev: 'orphan-answer', qid, by, ...(orphan.label ? { box: orphan.label } : {}) }],
+    };
+  }
+  next = rememberQuestions(next, probeQuestions(next)); // the probes shown so far stay answerable if their requirement goes
   // B4: an answer that opens new ground spawns a follow-up question.
   for (const k of parsed.keys) {
     const o = q.options.find((x) => x.key === k);
@@ -535,14 +566,16 @@ export function applyAnswer(state, qid, input, { by = 'human', evidence = [], ro
 // Limits on model use (FR-615). Usage is kept in the state so the caps hold
 // across separate `spec next` runs. Cost is estimated from the token usage the
 // provider returns; the next call is estimated at the dearest call so far.
-// maxCalls 200 (was 60): graph-first adds a redraw and a next-question call per turn (FR-713, FR-723);
+// maxCalls follows where the model runs (T-1902): 150 on a self-hosted model, 200 on a paid API (unchanged); an explicit max_model_calls wins.
 // max_cost_usd stays the real guard.
-export const DEFAULT_BUDGET = { maxCalls: 200, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
+export const DEFAULT_BUDGET = { maxCalls: API_CALLS, maxCostUsd: 2.0, pricing: { in: 3, out: 15 } }; // USD per million tokens
 export class BudgetError extends Error {}
 // The budget a settings file asks for: ONE shared call cap and cost cap, with each role's own prices (FR-907).
-export function budgetOf(c = {}) {
-  const pricing = { in: c.price_in_per_mtok ?? DEFAULT_BUDGET.pricing.in, out: c.price_out_per_mtok ?? DEFAULT_BUDGET.pricing.out };
-  return { maxCalls: c.max_model_calls ?? DEFAULT_BUDGET.maxCalls, maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, pricing, rolePricing: rolePricing(c, pricing) };
+export function budgetOf(c = {}, env = process.env) {
+  // T-1902: what a model charges follows where it runs (src/config/price.mjs): 0 on our own hosts unless the settings give a price.
+  const shared = sharedPricing(c, DEFAULT_BUDGET.pricing, env);
+  const note = priceNote(c, DEFAULT_BUDGET.pricing, env);
+  return { maxCalls: effectiveCalls(c, env).value, maxCostUsd: c.max_cost_usd ?? DEFAULT_BUDGET.maxCostUsd, pricing: { in: shared.in, out: shared.out }, rolePricing: rolePricing(c, DEFAULT_BUDGET.pricing, env), ...(note ? { priceNote: note } : {}) };
 }
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
@@ -593,7 +626,8 @@ export function roleUsage(usage, budget) {
   return out;
 }
 
-export async function metered(state, model, task, input, budget) {
+// `retry: false` marks a call that is itself a retry (a content retry): its own timeout or cut-off is not retried again.
+export async function metered(state, model, task, input, budget, { retry = true } = {}) {
   const b = { ...DEFAULT_BUDGET, ...(budget || {}) };
   const pin = b.pricing?.in ?? 0; const pout = b.pricing?.out ?? 0;
   const costOf = (use) => (use ? ((use.input_tokens || 0) * pin + (use.output_tokens || 0) * pout) / 1e6 : 0);
@@ -620,6 +654,7 @@ export async function metered(state, model, task, input, budget) {
       inTok: usage.inTok + inT, outTok: usage.outTok + outT,
       maxInTok: Math.max(usage.maxInTok, inT), maxOutTok: Math.max(usage.maxOutTok, outT),
       ...(usage.byRole ? { byRole: usage.byRole } : {}),
+      ...(b.priceNote ? { priceNote: b.priceNote } : {}),
     };
     if (role !== undefined) {
       const r = (usage.byRole = usage.byRole || {})[role] || { calls: 0, inTok: 0, outTok: 0, maxInTok: 0, maxOutTok: 0 };
@@ -628,10 +663,11 @@ export async function metered(state, model, task, input, budget) {
     return { result, err };
   };
   let { result, err } = await once();
-  if (err && (err.truncated || err.timedOut) && usage.calls < b.maxCalls && usage.usd + usage.maxCall <= b.maxCostUsd && usage.usd < b.maxCostUsd) {
-    // FR-702: a reply cut off at the token limit is retried once with double the limit; FR-706: a timeout, once
-    // with 1.5 times the timeout. Both under the same caps.
-    ({ result, err } = await once(err.truncated ? { maxTokens: err.limit * 2 } : { timeoutMs: Math.round(err.timeoutMs * 1.5) }));
+  // FR-702: a reply cut off at the token limit is retried once with double the limit, under the same caps.
+  // T-1902: a TIMEOUT is never retried. The shared gate may be holding the request in its queue, and an abort-and-retry would
+  // put the work at the back of the line and stack load; the request is cancelled (closed) and the failure is shown plainly.
+  if (retry && err && err.truncated && usage.calls < b.maxCalls && usage.usd + usage.maxCall <= b.maxCostUsd && usage.usd < b.maxCostUsd) {
+    ({ result, err } = await once({ maxTokens: err.limit * 2 }));
   }
   return { state: { ...state, usage }, result, err };
 }
@@ -661,7 +697,7 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots, sa
     const judge = async (prefix = '') => {
       let jm;
       try {
-        jm = await metered(cur, model, 'judgment-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
+        jm = await metered(cur, model, 'judgment-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: answersForPrompt(cur.answers) }, budget);
       } catch (e) {
         if (e instanceof BudgetError) { decline('budget', e.message); return 'stop'; }
         throw e;
@@ -690,7 +726,7 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots, sa
     if (agentMode && q.owner === 'human') { if (await judge() === 'stop') break; continue; }
     let m;
     try {
-      m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
+      m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: answersForPrompt(cur.answers) }, budget);
     } catch (e) {
       if (e instanceof BudgetError) { decline('budget', e.message); break; }
       throw e;
@@ -759,7 +795,7 @@ export function renderV2(state) {
   };
   stepSection('Ambition pass', state.ambition, (it) => it.text);
   stepSection('Compared to the best', state.compare, (it) => `${it.product}: ${it.gap}`);
-  if (state.usage) L.push('', '## Model use', `- ${state.usage.calls} model call(s), about $${state.usage.usd.toFixed(4)} estimated from returned token usage`);
+  if (state.usage) L.push('', '## Model use', `- ${state.usage.calls} model call(s), about $${state.usage.usd.toFixed(4)} estimated from returned token usage${state.usage.priceNote ? ` (${state.usage.priceNote})` : ''}`);
   const thin = Object.entries(state.thinAllow);
   if (thin.length) L.push('', '## Thin-word allowances', ...thin.map(([, v]) => `- "${v.term}" in ${v.qid}: ${v.reason} (follow-up ${v.ticket})`));
   const open = qs.filter((q) => q.required && !(q.id in state.answers) && !state.contextAnswers.includes(q.id));

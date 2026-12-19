@@ -14,11 +14,12 @@ export async function writeRequirementSentences(state, model, budget) {
   const have = { ...(state.plainReqs || {}) };
   for (let attempt = 0; attempt < 2 && bad.length; attempt++) {
     let m;
-    try { m = await metered(cur, model, 'requirement-sentence', { ...input, again: attempt ? bad.map((id) => ({ id, problem: 'not one plain sentence "When X, the system does Y, so that Z", or it copies the idea' })) : undefined }, budget); } catch (e) {
+    try { m = await metered(cur, model, 'requirement-sentence', { ...input, again: attempt ? bad.map((id) => ({ id, problem: 'not one plain sentence "When X, the system does Y, so that Z", or it copies the idea' })) : undefined }, budget, { retry: attempt === 0 }); } catch (e) {
       if (e instanceof BudgetError) return { state: cur, note: `no plain sentences: ${e.message}` };
       throw e;
     }
     cur = m.state;
+    if (m.err) break; // a failed call is not asked again here: the model layer already made its one retry (T-1902)
     const list = !m.err && m.result && Array.isArray(m.result.requirements) ? m.result.requirements : [];
     for (const r of list) {
       if (r && bad.includes(r.id) && isSentence(r.sentence) && !plainProblems(r.sentence, state.idea).length) { have[r.id] = r.sentence.trim(); bad = bad.filter((x) => x !== r.id); }

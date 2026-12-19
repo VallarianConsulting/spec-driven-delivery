@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { main } from '../src/discover/spec-cli.mjs';
@@ -227,7 +227,7 @@ describe('Add shapes on the dashboard', () => {
   it('shows the Add shapes button only while some box lacks a kind, and pressing it draws the shapes', async () => {
     const model = new FakeModel({ 'kind-classify': KINDS_OK });
     await dash(model);
-    browser = await chromium.launch();
+    browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(d.url);
     const btn = page.locator('[data-role="add-shapes"]');
@@ -240,7 +240,7 @@ describe('Add shapes on the dashboard', () => {
   // R: FR-760
   it('shows no button when every box has a kind', async () => {
     await dash(new FakeModel({ 'kind-classify': KINDS_OK }), true);
-    browser = await chromium.launch();
+    browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(d.url);
     await page.waitForSelector('[data-card]', { timeout: 15000 });

@@ -91,6 +91,12 @@ each is testable one-to-one (the proving test is named in test/trace.test.mjs).
   with its tasks, commits and test tags, and the counts of specs, requirements,
   tasks and tests — all derived from the same repo data the check consumes,
   nothing hand-typed (spec 005, Kira-prime, 2026-12-15).
+- **FR-018**: While a task exists, when it cites an FR-### that no spec defines
+  (a `- **FR-###**:` definition line in any `specs/*/spec.md`; the FR namespace is
+  repo-wide, so an FR defined in another spec counts), the check shall fail with
+  `task-cites-unknown-requirement`, naming the task, its tasks.md and the FR, keyed
+  on that tasks.md file + task id + FR id so the ratchet applies unchanged
+  (VAL-1496; seen on PR #353 where T-2040 cited FR-752 before spec 006 defined it).
 
 ## Conventions the pipeline must follow (agreed with Archie, 2026-12-15)
 

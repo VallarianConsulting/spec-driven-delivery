@@ -19,6 +19,11 @@
 //   4. task-without-requirement a task maps to no requirement
 //   5. requirement-without-test a requirement has no tagged test
 //   6. orphan-test              a test is tagged to a requirement no spec defines
+//   7. task-cites-unknown-requirement  a task cites an FR no spec defines (VAL-1496)
+//
+// Every failure carries a STABLE KEY: rule + file + id (file is the spec, or '(commit)' /
+// '(tests)'; id is the FR / task / sha / tag). The collector's ratchet (VAL-1492) compares
+// failures at the PR head against failures at the base by this key; see failureKey().
 //
 // And one thing that is NOT a failure: a PR touching a spec'd area without
 // touching that spec is FLAGGED for a human decision (brief research item 9).
@@ -38,6 +43,9 @@ const OPEN_DECISION_RE = /status:?\s*(open|pending|blocked|unresolved)\b/i;
 // backtick code span) without carrying an open one. Code spans and fenced
 // blocks are stripped before the marker check; a real marker is prose.
 const stripCode = (t) => String(t).replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+
+/** The stable key of a failure: kind + file + id. Same debt, same key, on any branch. */
+export const failureKey = (f) => `${f.rule}|${f.file ?? ''}|${f.id ?? ''}`;
 
 /** Task lines: id + the requirement ids carried on the same line. */
 export function parseTasks(tasksText) {
@@ -142,14 +150,14 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
     for (const r of requirements) allRequirements.add(r);
 
     if (!APPROVED_RE.test(s.specText)) {
-      failures.push({ rule: 'unapproved-spec', message: `${s.name}: spec carries no APPROVED marker.` });
+      failures.push({ rule: 'unapproved-spec', file: s.name, id: '', message: `${s.name}: spec carries no APPROVED marker.` });
     }
     if (CLARIFICATION_RE.test(stripCode(s.specText))) {
-      failures.push({ rule: 'open-clarification', message: `${s.name}: an open [NEEDS CLARIFICATION] marker blocks approval.` });
+      failures.push({ rule: 'open-clarification', file: s.name, id: '', message: `${s.name}: an open [NEEDS CLARIFICATION] marker blocks approval.` });
     }
     for (const line of s.decisionsText.split('\n')) {
       if (OPEN_DECISION_RE.test(line)) {
-        failures.push({ rule: 'open-decision', message: `${s.name}: open decision blocks approval — ${line.trim().slice(0, 120)}` });
+        failures.push({ rule: 'open-decision', file: s.name, id: line.trim().slice(0, 120), message: `${s.name}: open decision blocks approval — ${line.trim().slice(0, 120)}` });
         break; // one failure per spec is enough; the report lists them all
       }
     }
@@ -158,12 +166,12 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
     for (const t of tasks) {
       allTasks.set(t.id, { requirements: t.requirements, specName: s.name });
       if (t.requirements.length === 0) {
-        failures.push({ rule: 'task-without-requirement', message: `${s.name}: task ${t.id} maps to no requirement.` });
+        failures.push({ rule: 'task-without-requirement', file: s.name, id: t.id, message: `${s.name}: task ${t.id} maps to no requirement.` });
       }
     }
     for (const r of requirements) {
       if (!tagSet.has(r)) {
-        failures.push({ rule: 'requirement-without-test', message: `${s.name}: requirement ${r} has no test.` });
+        failures.push({ rule: 'requirement-without-test', file: s.name, id: r, message: `${s.name}: requirement ${r} has no test.` });
       }
     }
   }
@@ -171,7 +179,7 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
   // -- orphan tests: a tag naming a requirement no spec defines -------------------
   for (const tag of tagSet) {
     if (!allRequirements.has(tag)) {
-      failures.push({ rule: 'orphan-test', message: `Test tagged ${tag}, which no spec defines.` });
+      failures.push({ rule: 'orphan-test', file: '(tests)', id: tag, message: `Test tagged ${tag}, which no spec defines.` });
     }
   }
 
@@ -188,7 +196,22 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
   }
   for (const [fr, names] of definitionsBy) {
     if (names.length > 1) {
-      failures.push({ rule: 'duplicate-requirement', message: `${fr} is defined in ${names.length} specs: ${names.join(', ')}.` });
+      failures.push({ rule: 'duplicate-requirement', file: names.join(','), id: fr, message: `${fr} is defined in ${names.length} specs: ${names.join(', ')}.` });
+    }
+  }
+
+  // -- tasks citing an undefined requirement (VAL-1496, spec 001 FR-018) ------------------
+  // The FR namespace is repo-wide, so a task may cite an FR defined in ANY spec; it fails
+  // only when NO spec defines the id. Every FR-### on the task's line counts (parseTasks).
+  // Key: the tasks.md file + task id + FR id.
+  const definedAnywhere = new Set(norm.flatMap((s) => extractDefinitions(s.specText)));
+  for (const s of norm) {
+    const tasksFile = /spec\.md$/.test(s.name) ? s.name.replace(/spec\.md$/, 'tasks.md') : `${s.name} (tasks.md)`;
+    for (const t of parseTasks(s.tasksText)) {
+      for (const fr of t.requirements) {
+        if (definedAnywhere.has(fr)) continue;
+        failures.push({ rule: 'task-cites-unknown-requirement', file: tasksFile, id: `${t.id}/${fr}`, message: `task ${t.id} in ${tasksFile} cites ${fr}, which no spec defines` });
+      }
     }
   }
 
@@ -229,7 +252,7 @@ export function checkTraceability({ specs, commits = [], testTags = [], changedF
       flags.push({ kind: 'docs', commit: c.sha, files: c.files });
       continue;
     }
-    failures.push({ rule: trailerRule, message: trailerMessage });
+    failures.push({ rule: trailerRule, file: '(commit)', id: c.sha, message: trailerMessage });
   }
 
   // -- the flag rule: a spec'd area touched without its spec — a comment, not a fail --

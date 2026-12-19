@@ -19,6 +19,21 @@ const sha = (x) => createHash('sha256').update(String(x)).digest('hex');
 
 const UNREACHABLE = 'GitHub could not be reached just now, so you were not signed in. Try again in a moment.';
 
+/**
+ * Spec 013 FR-1256/FR-1257 (and FR-1280): who GitHub says the person is -> the access list -> the id pin -> a session. ONE function, used by the device
+ * poll and by the web callback, so the two ways in can never disagree about who is let in. Returns { session } or { status, message }.
+ */
+export async function admit({ access, sessions, log, operator }, who, client) {
+  const login = who.login.toLowerCase();
+  const entry = access.find(login);
+  if (!entry) { log.append('sign-in refused', `${login} (not on the list)`); return { status: 'not_listed', message: notListedMessage(operator) }; }
+  const bound = await access.bind(login, who.id);
+  if (!bound.ok) { log.append('sign-in refused', `${login} (the GitHub id changed)`); return { status: 'id_changed', message: idChangedMessage(login) }; }
+  const made = await sessions.create({ login, id: who.id, display: who.name, kind: 'github', client });
+  log.append('sign-in', `${login} (github) from ${client || 'unknown'}`);
+  return { session: made.value };
+}
+
 export function createGithubSignin({ access, sessions, log, config = {}, now = () => Date.now(), fetch: fetchFn = globalThis.fetch, endpoints = GITHUB_ENDPOINTS, operator = null }) {
   // The public client id of the one GitHub App spec 009 ships, or the team's own. No secret exists to hold.
   const clientId = (config.connectors && config.connectors.github && config.connectors.github.client_id) || GITHUB_CLIENT_ID;
@@ -96,14 +111,9 @@ export function createGithubSignin({ access, sessions, log, config = {}, now = (
     }
     j = null;
     pending.delete(signinId);
-    const login = who.login.toLowerCase();
-    const entry = access.find(login);
-    if (!entry) { log.append('sign-in refused', `${login} (not on the list)`); return { http: 200, body: { status: 'not_listed', message: notListedMessage(operator) } }; }
-    const bound = await access.bind(login, who.id);
-    if (!bound.ok) { log.append('sign-in refused', `${login} (the GitHub id changed)`); return { http: 200, body: { status: 'id_changed', message: idChangedMessage(login) } }; }
-    const made = await sessions.create({ login, id: who.id, display: who.name, kind: 'github', client });
-    log.append('sign-in', `${login} (github) from ${client || 'unknown'}`);
-    return { http: 200, body: { status: 'ok' }, session: made.value, clearBind: true };
+    const out = await admit({ access, sessions, log, operator }, who, client);
+    if (out.session) return { http: 200, body: { status: 'ok' }, session: out.session, clearBind: true };
+    return { http: 200, body: { status: out.status, message: out.message } };
   }
 
   return { start, poll, hasBinding, pendingCount: () => pending.size };

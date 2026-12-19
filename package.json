@@ -5,13 +5,17 @@
   "type": "module",
   "description": "Spec-Driven Delivery system: a Spec Kit-based loop (discovery interview, approved spec, traceability, issues sync) with a Claude Code pack. Built to the constitution in .specify/memory/constitution.md.",
   "scripts": {
-    "test": "vitest run",
+    "test": "sh scripts/with-xvfb.sh vitest run --maxWorkers=2 --minWorkers=1",
     "test:watch": "vitest",
     "discover": "node src/discover/cli.mjs",
-    "spec": "node src/discover/spec-cli.mjs"
+    "spec": "node src/discover/spec-cli.mjs",
+    "build:ui": "node src/dashboard-ui/build.mjs",
+    "check:ui": "node src/dashboard-ui/build.mjs --check"
   },
   "devDependencies": {
+    "@vitejs/plugin-react": "6.3.1",
     "playwright": "1.61.1",
+    "vite": "8.4.1",
     "vitest": "^2.1.0"
   },
   "optionalDependencies": {
@@ -31,6 +35,9 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "elkjs": "^0.12.2",
+    "motion": "14.14.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "undici": "^7.30.5",
     "zod": "^4.6.7"
   },

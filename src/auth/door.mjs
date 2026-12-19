@@ -9,6 +9,7 @@ import { AccessList } from './access.mjs';
 import { AuthLog } from './log.mjs';
 import { createGithubSignin, bindCookie, clearedBind, bindValue } from './signin-github.mjs';
 import { sessionCookie, clearedCookie } from './sessions.mjs';
+import { createWebSignin, oauthCookie, clearedOauth, CALLBACK_PATH } from './signin-web.mjs';
 import { Links } from './link.mjs';
 
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
@@ -35,7 +36,13 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
   const trusted = String(env.SPEC_DASHBOARD_TRUSTED_PROXIES || '').split(',').map((x) => x.trim()).filter(Boolean);
   const operator = (config && config.human_name) || null;
   const signin = createGithubSignin({ access, sessions, log, config, now, fetch, endpoints, operator });
+  // Spec 013 FR-1279..FR-1285: the web redirect. The secret is read from the environment at the time of use and goes nowhere but the token request.
+  const web = createWebSignin({ access, sessions, log, config, env, pub, now, fetch, endpoints, operator });
   const html = () => readFileSync(join(publicDir, 'signin.html'));
+  // The sign-in page with one plain sentence in it (in the markup, so it shows with script off; the page's script also reads the meta tag).
+  const pageWith = (message) => html().toString('utf8')
+    .replace('</head>', `<meta name="signin-message" content="${escapeHtml(message)}">\n</head>`)
+    .replace('</h1>', `</h1><p class="say bad" role="alert" data-testid="signin-web-message">${escapeHtml(message)}</p>`);
   const js = () => readFileSync(join(publicDir, 'signin.js'));
 
   // FR-1272: every sign-in file is checked on every public request; one that fails the rules closes the whole public side.
@@ -59,6 +66,20 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     if (method === 'GET' && p === '/signin.js') { send(res, 200, js(), 'text/javascript; charset=utf-8'); return { handled: true }; }
     if (method === 'GET' && serveFont(res, p)) return { handled: true };
 
+    // FR-1279/FR-1280: the web sign-in. Both are GETs a browser makes by following a link and by being sent back from GitHub.
+    if (method === 'GET' && p === '/auth/github') {
+      const r = web.begin(clientKeyOf(req, trusted));
+      if (r.http === 302) send(res, 302, '', 'text/plain; charset=utf-8', { location: r.location, 'set-cookie': r.cookie });
+      else send(res, r.http, pageWith(r.message), 'text/html; charset=utf-8');
+      return { handled: true };
+    }
+    if (method === 'GET' && p === CALLBACK_PATH) {
+      const r = await web.callback(url.searchParams, req.headers.cookie, clientKeyOf(req, trusted));
+      if (r.http === 302) send(res, 302, '', 'text/plain; charset=utf-8', { location: '/home', 'set-cookie': [sessionCookie(r.session), clearedOauth()] });
+      else send(res, r.http, pageWith(r.message), 'text/html; charset=utf-8', { 'set-cookie': clearedOauth() });
+      return { handled: true };
+    }
+
     // FR-1268: opening a link shows who it signs in as and uses NOTHING up; only the POST below makes the session.
     const lk = /^\/signin\/link\/([^/]+)$/.exec(p);
     if ((method === 'GET' || method === 'HEAD') && lk) {
@@ -70,7 +91,7 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     }
     // The routes a person with no session may call: the sign-in itself.
     const jsonOnly = () => (/^application\/json/i.test(req.headers['content-type'] || '') ? true : (fail(res, 415, 'content-type must be application/json'), false));
-    if (method === 'GET' && p === '/api/signin/status') { send(res, 200, { nobodySetUp: access.isEmpty(), operator }); return { handled: true }; }
+    if (method === 'GET' && p === '/api/signin/status') { send(res, 200, { nobodySetUp: access.isEmpty(), operator, webSignin: web.configured() }); return { handled: true }; }
     if (method === 'POST' && p === '/api/signin/start') {
       if (!jsonOnly()) return { handled: true };
       await readBody(req);
@@ -137,5 +158,5 @@ export function createDoor({ publicDir, pub, realRoot, env = process.env, config
     } catch { return false; }
   };
   const hooks = { onEnd: null };
-  return { gate, signin, stillValid, hooks, dir, sessions, access, links, log, now, stateProblem };
+  return { gate, signin, web, stillValid, hooks, dir, sessions, access, links, log, now, stateProblem };
 }

@@ -8,6 +8,7 @@
 //                  and record. A gate never passes because the model was absent.
 import { readFileSync } from 'node:fs';
 import { Agent } from 'undici';
+import { processLimiter, untilNotBusy } from './model-gate.mjs';
 import { ROLES, RoleRouter, roleBlock, roleEnvName } from '../config/roles.mjs';
 
 export const NO_MODEL_MESSAGE = 'skipped: no model configured';
@@ -178,7 +179,7 @@ export const SYSTEM_PROMPTS = SYSTEM;
 
 // Timeouts per task (FR-705): a 12k-token plan takes minutes. `model.timeout_ms` is a number (all tasks) or an object (per task).
 export const DEFAULT_TIMEOUT_MS = 90000;
-const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 120000, 'kind-classify': 120000, 'card-draft': 300000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
+const TASK_TIMEOUT_MS = { plan: 300000, 'stack-challenge': 180000, 'arch-draft': 240000, 'kind-classify': 120000, 'card-draft': 300000, 'chat-turn': 120000, 'next-question': 120000, 'review-suggest': 120000, review: 180000 };
 const timeoutOf = (task, t) => {
   if (typeof t === 'number' && t > 0) return t;
   const o = t && typeof t === 'object' ? Number(t[task]) : 0;
@@ -192,6 +193,20 @@ export class TimeoutError extends Error {
 // undici's own timeout errors, from the fetch failure's cause (FR-706: a
 // timeout — whichever layer reports it — is one plain, retryable failure).
 const UNDICI_TIMEOUT_CODES = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+// T-1902: the endpoint cannot be reached at all (refused, no such name, no route, a failed TLS handshake). Said plainly, with the host,
+// and never answered by trying another address: the configured base_url is the only one this tool ever calls.
+const DOWN_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNRESET', 'EPIPE', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'ERR_SSL_WRONG_VERSION_NUMBER']);
+const downCode = (e) => {
+  const c = e && e.cause;
+  if (!c) return null;
+  if (DOWN_CODES.has(c.code)) return c.code;
+  const inner = Array.isArray(c.errors) ? c.errors.find((x) => DOWN_CODES.has(x.code)) : null;
+  return inner ? inner.code : (/^ERR_SSL_|^CERT_/.test(c.code || '') ? c.code : null);
+};
+export class EndpointDownError extends Error {
+  constructor(host, code) { super(`the model endpoint ${host} is down (${code}): nothing answered at the configured address, and no other address is tried. Start it or fix model.base_url.`); this.endpointDown = true; this.host = host; }
+}
+const hostOf = (url) => { try { return new URL(url).host; } catch { return String(url); } };
 const isTimeout = (e) => e && (e.name === 'TimeoutError' || e.name === 'AbortError'
   || e.name === 'HeadersTimeoutError' || e.name === 'BodyTimeoutError'
   || (e.cause && UNDICI_TIMEOUT_CODES.has(e.cause.code)));
@@ -216,7 +231,27 @@ export const DEFAULT_ANTHROPIC_MODEL = 'claude-fable-5-2';
 // Only the HTTP status and a short fixed reason ever leave this module in an
 // error: never the response body (it can echo prompts) and never a key.
 const REASONS = { 400: 'bad request', 401: 'unauthorized', 403: 'forbidden', 404: 'not found', 408: 'request timeout', 413: 'request too large', 429: 'rate limited' };
-const httpError = (who, status) => new Error(`${who} request failed: HTTP ${status} (${REASONS[status] || (status >= 500 ? 'server error' : 'error')})`);
+const httpError = (who, status, res = null) => {
+  const e = new Error(`${who} request failed: HTTP ${status} (${REASONS[status] || (status >= 500 ? 'server error' : 'error')})`);
+  e.status = status;
+  e.retryAfter = res?.headers?.get?.('retry-after') ?? null;
+  return e;
+};
+
+// One request, with a real abort (T-1902). The call's own timer aborts the request, which makes undici close the connection so the
+// server can drop the work; when anything fails the dispatcher is destroyed and AWAITED, so the caller knows the request is closed
+// before it may retry. (Timers, not AbortSignal.timeout, so a fake clock can drive them.)
+async function oneRequest(timeout, limits, send) {
+  const agent = new Agent(limits || { headersTimeout: timeout, bodyTimeout: timeout });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), timeout);
+  let failed = true;
+  try { const r = await send(ctl.signal, agent); failed = false; return r; } finally {
+    clearTimeout(timer);
+    if (failed) { ctl.abort(); await agent.destroy().catch(() => {}); } else agent.close().catch(() => {});
+  }
+}
+const refuse = async (who, res) => { if (res.status === 429) { try { await res.body?.cancel?.(); } catch { /* it is closing anyway */ } } throw httpError(who, res.status, res); };
 
 // Reads the model's JSON reply. A real model writes prose and fences around it, and may show a
 // draft before the final answer, so: the LAST fenced json block when any exists, else the last
@@ -273,11 +308,10 @@ export class AnthropicModel {
     this.lastUsage = null;
     const limit = maxTokens || limitFor(task, this.maxTokens);
     const timeout = timeoutMs || this.timeoutFor(task);
-    const agent = new Agent(this.limits || { headersTimeout: timeout, bodyTimeout: timeout });
-    try {
+    return oneRequest(timeout, this.limits, async (signal, agent) => {
       const res = await this.fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        signal: AbortSignal.timeout(timeout),
+        signal,
         dispatcher: agent,
         headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
         body: JSON.stringify({
@@ -287,14 +321,12 @@ export class AnthropicModel {
           messages: [{ role: 'user', content: JSON.stringify(input) }],
         }),
       });
-      if (!res.ok) throw httpError('anthropic', res.status);
+      if (!res.ok) await refuse('anthropic', res);
       const body = await res.json();
       if (body.usage) this.lastUsage = { input_tokens: body.usage.input_tokens || 0, output_tokens: body.usage.output_tokens || 0 };
       if (body.stop_reason === 'max_tokens') throw new CutOffError(task, limit, { output_tokens: body.usage?.output_tokens, content_chars: (body.content || []).map((c) => c.text || '').join('').length });
       return readReply(task, 'anthropic', (body.content || []).map((c) => c.text || '').join(''));
-    } finally {
-      agent.close().catch(() => {});
-    }
+    });
   }
 }
 
@@ -345,11 +377,10 @@ export class OpenAICompatibleModel {
     const timeout = timeoutMs || this.timeoutFor(task);
     const headers = { 'content-type': 'application/json' };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
-    const agent = new Agent(this.limits || { headersTimeout: timeout, bodyTimeout: timeout });
-    try {
+    return oneRequest(timeout, this.limits, async (signal, agent) => {
       const res = await this.fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
-        signal: AbortSignal.timeout(timeout),
+        signal,
         dispatcher: agent,
         headers,
         body: JSON.stringify({
@@ -360,16 +391,14 @@ export class OpenAICompatibleModel {
           messages: [{ role: 'system', content: SYSTEM[task] || 'Reply with JSON only.' }, { role: 'user', content: JSON.stringify(input) }],
         }),
       });
-      if (!res.ok) throw httpError('model server', res.status);
+      if (!res.ok) await refuse('model server', res);
       const body = await res.json();
       if (body.usage) this.lastUsage = { input_tokens: body.usage.prompt_tokens || 0, output_tokens: body.usage.completion_tokens || 0 };
       if (body.choices?.[0]?.finish_reason === 'length') {
         throw new CutOffError(task, limit, { completion_tokens: body.usage?.completion_tokens, reasoning_tokens: body.usage?.completion_tokens_details?.reasoning_tokens, content_chars: String(body.choices[0].message?.content ?? '').length });
       }
       return readReply(task, 'model server', body.choices?.[0]?.message?.content ?? '');
-    } finally {
-      agent.close().catch(() => {});
-    }
+    });
   }
 }
 
@@ -378,7 +407,16 @@ for (const C of [AnthropicModel, OpenAICompatibleModel]) {
   const inner = C.prototype.run;
   C.prototype.run = async function run(task, input = {}, opts = {}) {
     const timeout = opts.timeoutMs || this.timeoutFor(task);
-    try { return await inner.call(this, task, input, opts); } catch (e) { if (isTimeout(e)) throw new TimeoutError(task, timeout); throw e; }
+    // T-1902: one process never has more than model.max_concurrent calls in flight (first come, first served); a 429 is
+    // "wait your turn" (back off with jitter, about ten minutes at most) and is not a model call, so the caller's count is unchanged.
+    return (this.limiter || processLimiter).run(async () => {
+      try { return await untilNotBusy(() => inner.call(this, task, input, opts)); } catch (e) {
+        if (isTimeout(e)) throw new TimeoutError(task, timeout);
+        const code = downCode(e);
+        if (code) throw new EndpointDownError(hostOf(this.baseUrl || 'https://api.anthropic.com'), code);
+        throw e;
+      }
+    });
   };
 }
 
@@ -466,6 +504,9 @@ export function keySource({ env = process.env, config = {}, stored = null } = {}
 export const shownLast4 = (key) => (String(key).length >= 20 ? String(key).slice(-4) : null);
 
 export function resolveModel({ env = process.env, config = {}, readFile = (p) => readFileSync(p, 'utf8'), fetch: f, stored = null } = {}) {
+  // T-1902: model.max_concurrent (default 2; the smallest value named on the model or a role) is the process-wide limit.
+  const caps = [config.model, ...Object.values(config.roles || {})].map((b) => b && b.max_concurrent).filter((n) => Number.isInteger(n) && n >= 1);
+  processLimiter.setMax(caps.length ? Math.min(...caps) : 2);
   if (env.SPEC_FAKE_MODEL) return { model: new FakeModel(JSON.parse(readFile(env.SPEC_FAKE_MODEL))), note: null };
   if (!config.roles || !Object.keys(config.roles).length) {
     const m = build(config.model || {}, { env, f, stored, name: env.SPEC_MODEL || null });

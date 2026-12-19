@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ const DOC = readFileSync(join(HERE, '..', 'docs', 'LOGIN-PROOF.md'), 'utf8');
 // answer a question and see it recorded under that person, be refused as a person not on the list, sign out, be signed in by a link while
 // GitHub is unreachable, and lose access when the operator removes the person; the operator gets in locally throughout.
 let browser;
-beforeAll(async () => { browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
+beforeAll(async () => { browser = await launchBrowser({ args: [`--host-resolver-rules=MAP ${PROXY_HOST} 127.0.0.1`] }); }, 60000);
 afterAll(async () => { await browser?.close(); });
 
 describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {
@@ -50,7 +50,7 @@ describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {
       const ada = await person('ada'); ctxs.push(ada.ctx);
       await ada.page.goto(`${a.PUB}/`);
       say2(ada, `opens ${norm(a.PUB)}/ -> the page "${await ada.page.title()}" with the button "${await ada.page.textContent('#go')}", address ${norm(ada.page.url())}`);
-      await ada.page.click('#go'); await ada.page.waitForSelector('#step:not([hidden])');
+      await ada.page.click('#go-code'); await ada.page.waitForSelector('#step:not([hidden])');
       say2(ada, `presses it -> the code ${await ada.page.textContent('#code')} and the address ${norm(await ada.page.textContent('#where'))}`);
       a.approve('ada');
       say(`(at github.com, ada types the code and approves)`);
@@ -58,7 +58,7 @@ describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {
       say2(ada, `the page carries on by itself -> "${await ada.page.title()}", "${await ada.page.textContent('[data-signed-in] span')}", address ${norm(ada.page.url())}`);
       const c = await cookie(ada);
       say2(ada, `cookie ${c.name}: Secure=${c.secure} HttpOnly=${c.httpOnly} SameSite=${c.sameSite} Path=${c.path}, script can read it: ${(await ada.page.evaluate(() => document.cookie)) !== ''}`);
-      expect(c).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Strict', path: '/' });
+      expect(c).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
       await operatorIsIn('while ada is signed in');
 
       // 2. she answers a question and it is recorded under her
@@ -71,7 +71,7 @@ describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {
 
       // 3. a person who is not on the list is refused
       const mallory = await person('mallory'); ctxs.push(mallory.ctx);
-      await mallory.page.goto(`${a.PUB}/`); await mallory.page.click('#go'); await mallory.page.waitForSelector('#step:not([hidden])'); a.approve('mallory');
+      await mallory.page.goto(`${a.PUB}/`); await mallory.page.click('#go-code'); await mallory.page.waitForSelector('#step:not([hidden])'); a.approve('mallory');
       await mallory.page.waitForFunction(() => /not on the list/.test(document.getElementById('msg').textContent), null, { timeout: 20000 });
       say2(mallory, `signs in with GitHub as mallory -> "${await mallory.page.textContent('#msg')}"; cookie: ${(await cookie(mallory)) ? 'yes' : 'none'}`);
       expect(await cookie(mallory)).toBeUndefined();
@@ -85,7 +85,7 @@ describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {
       // 5. GitHub is unreachable: sign-in says so; a link signs a person in
       net.down = true;
       const down = await person('visitor'); ctxs.push(down.ctx);
-      await down.page.goto(`${a.PUB}/`); await down.page.click('#go');
+      await down.page.goto(`${a.PUB}/`); await down.page.click('#go-code');
       await down.page.waitForFunction(() => /could not be reached/.test(document.getElementById('msg').textContent));
       say2(down, `presses Sign in with GitHub while GitHub is unreachable -> "${await down.page.textContent('#msg')}"`);
       const made = await cli('link', 'Visitor Vi');
@@ -99,7 +99,7 @@ describe('the acceptance steps, against stand-ins (spec 013 FR-1278)', () => {
       net.down = false;
 
       // 6. the operator removes the person, and access ends at once
-      await ada.page.goto(`${a.PUB}/`); await ada.page.click('#go'); await ada.page.waitForSelector('#step:not([hidden])'); a.approve('ada');
+      await ada.page.goto(`${a.PUB}/`); await ada.page.click('#go-code'); await ada.page.waitForSelector('#step:not([hidden])'); a.approve('ada');
       await ada.page.waitForSelector('[data-signed-in]', { timeout: 20000 });
       say2(ada, 'signs in again');
       await cli('remove', 'ada');

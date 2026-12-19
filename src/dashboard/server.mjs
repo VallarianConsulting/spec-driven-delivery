@@ -5,7 +5,7 @@
 // identity comes from the server (--as or config), never from the request.
 import http from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, realpathSync, existsSync, watch, openSync, closeSync, fstatSync, mkdirSync, unlinkSync, constants as fsc } from 'node:fs';
 import { join, resolve, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,7 @@ import { layoutDiagram } from './layout.mjs';
 import { makeNotifier, emit } from '../discover/events.mjs';
 import { basename } from 'node:path';
 import { buildView } from './view.mjs';
+import { Layouts, TileCache, specFrom, repoOf, testsRead, activityOf, validateLayout } from './tiles.mjs';
 import { setKind } from '../discover/shapes.mjs';
 import { classifyKinds } from '../discover/kinds.mjs';
 import { recordVersion, undo as undoTo } from '../discover/versions.mjs';
@@ -102,6 +103,26 @@ export async function startDashboard({ root, specDir, as = null, config: configI
   let chain = Promise.resolve();
   const serial = (fn) => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
   const layoutCache = new Map();
+  // Spec 019: the tile home's per-person layouts, in the sign-in state folder.
+  const layouts = new Layouts(stateDir(realRoot, env));
+  // The read-only GitHub client of the stored connection, or why there is none. The reasons are fixed sentences: nothing from the network or the token store is repeated.
+  // T-1820: the tile routes' cache lives here, in memory only. `conn` names the stored connection (a one-way hash, so no token is kept) and is part of every cache key.
+  const tileCache = new TileCache({ now: authOpts.tilesNow || undefined });
+  const githubForTiles = () => {
+    try {
+      const store = new ConnectionStore({ root: realRoot, env });
+      const gh = githubClientFor(store, config, { fetch: authOpts.githubFetch, sessionOpts: { retries: 1, ...(authOpts.githubSessionOpts || {}) } });
+      let conn = null;
+      try { const rec = store.read('github'); if (rec && rec.accessToken) conn = createHash('sha256').update(`github\u0000${realRoot}\u0000${rec.accessToken}`).digest('hex').slice(0, 16); } catch { conn = null; }
+      return { gh, conn, reason: null };
+    } catch (e) {
+      const msg = String((e && e.message) || '');
+      const reason = e && e.code === 'not_connected' ? 'GitHub is not connected: connect it with `spec connect github`'
+        : /needs to be made again|revoked/.test(msg) ? 'the GitHub connection needs to be made again: run `spec connect github`'
+          : 'the GitHub connection could not be read';
+      return { gh: null, conn: null, reason };
+    }
+  };
 
   // FR-732: an optional https origin a private proxy (e.g. tailscale serve) fronts the loopback server with,
   // so a person can watch from a phone. The token is still required; only that exact origin is added.
@@ -198,7 +219,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       if (r.pending) pending = true;
       return r.value ? { ...s, tickets: { ...s.tickets, done: summarize(local, r.value).done } } : s;
     });
-    return { specs, counts: l.counts, human: humanNow() || null, pending };
+    return { specs, counts: l.counts, human: humanNow() || null, pending, repo: repoOf(config) || null };
   }
   async function postLifecycle(dir, verb) {
     return serial(async () => {
@@ -464,7 +485,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
 
       // Public, token-free: only the page script and the self-hosted fonts.
       if (method === 'GET' && p === '/modelkey.js') return send(res, 200, readFileSync(join(PUBLIC, 'modelkey.js')), 'text/javascript; charset=utf-8');
-      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
+      for (const f of ['app.js', 'mobile.js', 'library.js', 'closed.js', 'connections.js', 'home.js']) if (method === 'GET' && p === `/${f}`) return send(res, 200, readFileSync(join(PUBLIC, f)), 'text/javascript; charset=utf-8');
       const f = /^\/fonts\/((?:inter|jetbrains-mono)-latin-(?:400|500|600|700)-normal\.woff2)$/.exec(p);
       if (method === 'GET' && f) {
         const pkg = Object.entries(FONT_PKGS).find(([k]) => f[1].startsWith(k + '-'))[1];
@@ -481,7 +502,7 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       //    it requires Secure, which plain-http loopback cannot use.
       const cookieName = `spec_token_${portHere}`;
       const cookie = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
-      const viaQuery = method === 'GET' && (p === '/' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
+      const viaQuery = method === 'GET' && (p === '/' || p === '/home' || p === '/library' || p === '/connections' || p.startsWith('/s/')) ? url.searchParams.get('t') : null;
       const okHeader = req.headers['x-spec-token'] !== undefined && same(req.headers['x-spec-token'], token);
       const okCookie = cookie !== undefined && same(cookie, token);
       const okQuery = viaQuery !== null && same(viaQuery, token);
@@ -493,8 +514,10 @@ export async function startDashboard({ root, specDir, as = null, config: configI
       // FR-790: `/?t=` is still the single-spec address; `/` on its own is the All specs page.
       if (method === 'GET' && p === '/') {
         if (okQuery) return specPage(specIdFor(dir0));
-        return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
+        // Spec 019 FR-1800: a signed-in person on the public address lands on the tile home; the local address keeps the All specs page here (FR-790) and has the home at /home.
+        return send(res, 200, readFileSync(join(PUBLIC, person ? 'home.html' : 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       }
+      if (method === 'GET' && p === '/home') return send(res, 200, readFileSync(join(PUBLIC, 'home.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       // `/library?t=<token>` opens the All specs page from a fresh browser (the token is swapped for the cookie, like `/?t=`).
       if (method === 'GET' && p === '/library') return send(res, 200, readFileSync(join(PUBLIC, 'library.html'), 'utf8'), 'text/html; charset=utf-8', setCookie);
       // Spec 009 FR-925: the Connections view. READ ONLY by design (FR-924): it shows each connection's state and nothing secret,
@@ -562,6 +585,41 @@ export async function startDashboard({ root, specDir, as = null, config: configI
         clients.add(rec);
         req.on('close', () => clients.delete(rec));
         return undefined;
+      }
+      // Spec 019 FR-1808/FR-1809/FR-1802: the routes the tile home adds. They sit behind the same door and token as /api/view (both checks ran above), and
+      // `spec` names a spec only by an id this server lists or by the plain name of a folder under specs/ (never a path).
+      if (method === 'GET' && (p === '/api/tests' || p === '/api/activity')) {
+        const spec = specFrom({ param: url.searchParams.get('spec'), root: realRoot, dir0, listed: (id) => resolveSpecId(library(), id) });
+        if (!spec) return fail(res, 404, 'no such spec');
+        const repo = repoOf(config);
+        const g = githubForTiles();
+        // Cached per route, spec, repo and connection (see TileCache): a fresh answer costs no GitHub call, a stale one is served while one read refreshes it,
+        // and identical requests that arrive together share one read. Without a connection key nothing is cached.
+        const key = g.conn ? [p, spec.name, spec.dir, repo, g.conn].join('\u0000') : null;
+        const cached = (fetch) => (key ? tileCache.route(key, fetch) : fetch().then((r) => r.value));
+        const scoped = { cache: tileCache, scope: g.conn };
+        if (p === '/api/tests') {
+          if (!g.gh || !repo) return send(res, 200, { runs: [], reason: g.gh ? 'no repository is configured: list one in evidence_repos or tracker.repo' : g.reason });
+          let out;
+          try { out = await cached(async () => { const r = await testsRead({ gh: g.gh, repo, spec, ...scoped }); return { value: { runs: r.runs, reason: r.reason }, store: !r.reason }; }); } catch { return fail(res, 502, 'GitHub could not be read'); }
+          return send(res, 200, out);
+        }
+        let out;
+        try { out = await cached(async () => { const r = await activityOf({ gh: g.gh, repo, spec, reason: g.gh ? null : g.reason, ...scoped }); return { value: { entries: r.entries, reason: r.reason }, store: !!g.gh && !r.reason }; }); } catch { out = await activityOf({ gh: null, repo, spec, reason: 'the pull request events could not be read from GitHub' }); }
+        return send(res, 200, { entries: out.entries, reason: out.reason });
+      }
+      if (p === '/api/layout') {
+        // keyed by the signed-in identity only (spec 013 FR-1262): the request never says who it is
+        const key = person ? `${person.kind}:${person.login}` : `local:${humanBase || ''}`;
+        if (method === 'GET') return send(res, 200, layouts.get(key));
+        if (method === 'PUT') {
+          if (!/^application\/json/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'content-type must be application/json');
+          const v = validateLayout(await readBody(req));
+          if (!v.ok) return fail(res, 400, v.why);
+          if (!(await layouts.put(key, v.tiles))) return fail(res, 409, 'too many people have saved a layout on this dashboard');
+          return send(res, 200, { tiles: v.tiles, saved: true });
+        }
+        return fail(res, 405, 'method not allowed');
       }
       const dir = specFor();
       const JSON_ONLY = () => (/^application\/json/i.test(req.headers['content-type'] || '') ? null : fail(res, 415, 'content-type must be application/json'));

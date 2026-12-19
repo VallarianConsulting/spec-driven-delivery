@@ -9,6 +9,7 @@ import { safeWrite } from '../discover/safe-write.mjs';
 import { metered, BudgetError } from '../discover/v2.mjs';
 import { NO_MODEL_MESSAGE } from '../discover/model.mjs';
 import { validShort, shortOf } from '../discover/short.mjs';
+import { answersForPrompt, chatForPrompt } from '../discover/prompt-context.mjs';
 import { KINDS, isKind, syncShapes, runnerBoxes } from '../discover/shapes.mjs';
 import { ensureLevelSuggestions } from '../discover/level.mjs';
 
@@ -46,7 +47,7 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const prev = readArch(dir);
   let m; let input0;
   try {
-    input0 = { idea: state.idea, answers: state.answers, chat: (state.chat || []).slice(-20).map(({ from, text }) => ({ from, text })), previous: prev ? { components: prev.components.map(({ id, label, kind }) => ({ id, label, kind })), edges: prev.edges } : null };
+    input0 = { idea: state.idea, answers: answersForPrompt(state.answers), chat: chatForPrompt((state.chat || []).slice(-20).map(({ from, text }) => ({ from, text }))), previous: prev ? { components: prev.components.map(({ id, label, kind }) => ({ id, label, kind })), edges: prev.edges } : null };
     m = await metered(state, model, 'arch-draft', input0, budget);
   } catch (e) {
     if (e instanceof BudgetError) return { state, note: `diagram not redrawn: ${e.message}` };
@@ -58,7 +59,7 @@ export async function draftArch({ state, dir, model, budget, qid }) {
   const noKind = (r) => r.components.filter((c) => !c.kind).map((c) => c.id);
   if (ok && noKind(ok).length) {
     try {
-      const again = await metered(m.state, model, 'arch-draft', { ...input0, retry: { problem: 'these boxes have no valid kind', boxes: noKind(ok), kinds: KINDS } }, budget);
+      const again = await metered(m.state, model, 'arch-draft', { ...input0, retry: { problem: 'these boxes have no valid kind', boxes: noKind(ok), kinds: KINDS } }, budget, { retry: false });
       m = again;
       const ok2 = !again.err && validateArch(again.result);
       if (ok2) ok = ok2;

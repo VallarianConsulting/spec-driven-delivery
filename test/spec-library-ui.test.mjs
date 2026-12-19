@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { tmpRoot, makeSpec, withTrackerIds, GOAL } from './helpers/close-fixture.mjs';
+import { expectMinSize } from './helpers/min-size.mjs';
 
 // Spec 008: the All specs page and the close-out screen, read from the DOM (never a screenshot):
 // 390x844 as mocked, and 1280 wide in a centered column no wider than 920px. Red first.
@@ -23,7 +24,7 @@ beforeAll(async () => {
   A.archived = makeSpec(a, { idea: 'Old archived idea', tasks: 3, closed: { at: '2026-11-01T10:00:00.000Z' }, archived: {} });
   d = await startDashboard({ root: a, specDir: A.needs.dir, as: 'Eric', config: { dashboard: { spec_roots: [b] }, tracker: { kind: 'linear', team: 't' } }, env: { LINEAR_API_KEY: 'k' }, model: null, trackerStates });
   base = `http://127.0.0.1:${d.port}`;
-  browser = await chromium.launch();
+  browser = await launchBrowser();
   phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
   wide = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   for (const p of [phone, wide]) await p.goto(d.url); // the legacy address sets the cookie
@@ -40,32 +41,30 @@ describe('All specs at 390x844 (FR-789, FR-792)', () => {
   // R: FR-789
   it('the legacy single-spec address moves to /s/<id> so a bookmark carries the id', async () => {
     await phone.goto(d.url);
-    await phone.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await phone.waitForSelector('[data-testid="card-answer"]');
     expect(phone.url()).toMatch(/\/s\/[0-9a-f]{8}\.001-shapes-for-the-spec-tool$/);
     await phone.reload();
-    await phone.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await phone.waitForSelector('[data-testid="card-answer"]');
   });
 
   // R: FR-789, FR-792
   it('shows the title, the new-spec button, the filters, live rows first and then Recently closed', async () => {
     await home(phone);
-    expect(await phone.$eval('#lib h1', (e) => e.textContent)).toBe('Specs');
-    expect(await phone.$eval('[data-testid="new-spec"]', (e) => e.textContent)).toBe('+ New spec');
-    expect(await phone.$$eval('#lib [data-filter]', (bs) => bs.map((b) => [b.dataset.filter, b.textContent.trim(), b.getAttribute('aria-pressed')]))).toEqual([['live', 'Live 3', 'true'], ['closed', 'Closed 4', 'false'], ['archived', 'Archived 1', 'false']]);
+    expect(await phone.$eval('#lib h1', (e) => e.textContent)).toBe('All specs'); // reference pagehead; was 'Specs'
+    expect(await phone.$eval('[data-testid="new-spec"]', (e) => e.textContent)).toBe('New spec'); // reference button; was '+ New spec'
+    expect(await phone.$$eval('#lib [data-filter]', (bs) => bs.map((b) => [b.dataset.filter, b.textContent.trim(), b.getAttribute('aria-pressed')]))).toEqual([['live', 'Open · 3', 'true'], ['closed', 'Closed · 4', 'false'], ['archived', 'Archived · 1', 'false']]); // reference seg labels; was 'Live 3'/'Closed 4'/'Archived 1'; data-filter kept
     const rs = await rows(phone);
+    // reference: the live view holds live rows only; the closed ones live under the Closed filter (moved below)
     expect(rs.map((r) => [r.title, r.status])).toEqual([
       ['Shapes for the spec tool', 'needs-you'], ['Automated demo builder', 'interview-running'], ['Ready to close spec', 'approved'],
-      ['Review reasons in the invoice report', 'closed'], ['Podcast clip maker', 'closed'], ['To archive and back', 'closed'],
     ]);
     expect(await phone.$eval('[data-testid="recently-closed"]', (e) => e.textContent)).toBe('Recently closed');
     expect(rs[0].text).toMatch(/Needs you · \d+ questions?/);
-    expect(rs[0].text).toMatch(/\d+ of \d+ answered · Internal/);
+    expect(rs[0].text).toMatch(/\d+ of \d+ answered/); // reference row carries answered + relative time; the stakes/mode/tickets blob went with the old row (stakes are pinned by closed-facts, tickets by the done card)
     expect(rs[0].text).toMatch(/2 h ago/);
     expect(rs[1].text).toMatch(/Interview running/);
-    expect(rs[1].text).toMatch(/3 tickets/);
     expect(rs[1].text).toMatch(/yesterday/);
-    expect(rs[3].text).toMatch(/Closed 12-10 · 3 tickets/);
-    expect(await phone.$eval('#lib [data-spec-row][data-status="needs-you"] [data-role="bar"] > div', (e) => e.style.width)).toMatch(/%$/);
+    expect(await phone.$eval('#lib [data-spec-row][data-status="needs-you"] [data-role="bar"] > i', (e) => e.style.width)).toMatch(/%$/); // reference bar fill is <i>; was > div
   });
 
   // R: FR-792
@@ -79,7 +78,12 @@ describe('All specs at 390x844 (FR-789, FR-792)', () => {
   it('the filters switch the list: Closed shows every closed spec, Archived the archived ones', async () => {
     await home(phone);
     await phone.click('[data-filter="closed"]');
-    expect((await rows(phone)).map((r) => r.status)).toEqual(['closed', 'closed', 'closed', 'closed']);
+    const rs = await rows(phone);
+    expect(rs.map((r) => [r.title, r.status])).toEqual([
+      ['Review reasons in the invoice report', 'closed'], ['Podcast clip maker', 'closed'], ['To archive and back', 'closed'], ['To reopen as two', 'closed'],
+    ]); // the closed rows moved here from the live view (reference: done rows live under the filter)
+    expect(rs[0].text).toMatch(/Closed 12-10 · 3 tickets/); // moved from the live-view row test; the done card keeps the old 'Closed MM-DD · tickets' contract
+    expect(rs.map((r) => r.status)).toEqual(['closed', 'closed', 'closed', 'closed']);
     expect(await phone.$('[data-testid="recently-closed"]')).toBeNull();
     await phone.click('[data-filter="archived"]');
     expect((await rows(phone)).map((r) => [r.title, r.status])).toEqual([['Old archived idea', 'archived']]);
@@ -96,8 +100,8 @@ describe('All specs at 390x844 (FR-789, FR-792)', () => {
     await phone.fill('[data-testid="new-idea"]', 'A tool that renames photos by date');
     await phone.click('[data-testid="new-start"]');
     await phone.waitForURL(/\/s\/[0-9a-f]{8}\.\d+-a-tool-that-renames/);
-    await phone.waitForSelector('#mroot [data-testid="question-text"]');
-    expect(await phone.$eval('#mroot [data-testid="question-text"]', (e) => e.textContent)).toMatch(/at stake/i);
+    await phone.waitForSelector('[data-testid="question-text"]');
+    expect(await phone.$eval('[data-testid="question-text"]', (e) => e.textContent)).toMatch(/at stake/i);
     await home(phone);
     expect((await rows(phone))[0].title).toMatch(/renames photos/i); // newest change first among the same status
   });
@@ -122,7 +126,7 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
     expect(await phone.$$eval('#croot footer button', (bs) => bs.map((b) => [b.textContent, b.getBoundingClientRect().height]))).toEqual([['Reopen as v2', 48], ['Archive', 48]]);
     expect(await phone.$eval('[data-testid="back"]', (e) => e.textContent.trim())).toBe('All specs');
     expect(await phone.$('#mroot')).toBeNull();
-    expect(await phone.evaluate(() => getComputedStyle(document.getElementById('root')).display)).toBe('none');
+    expect(await phone.evaluate(() => document.getElementById('root').childElementCount)).toBe(0); // the working page is not drawn under the close-out screen
   });
 
   // R: FR-792
@@ -168,7 +172,7 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
     const closedUrl = phone.url();
     await phone.click('[data-testid="reopen"]');
     await phone.waitForURL((u) => /\/s\//.test(u.href) && u.href !== closedUrl);
-    await phone.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await phone.waitForSelector('[data-testid="card-answer"]');
     expect(phone.url()).toMatch(/-v2$/);
     expect(await phone.$('#croot')).toBeNull();
     await phone.goto(closedUrl);
@@ -176,33 +180,33 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
   });
 
   // R: FR-780
-  it('the Close this spec button on Wrap-up closes an approved, ticketed spec and shows the close-out screen', async () => {
+  it('the Close spec button in the page head closes an approved, ticketed spec and shows the close-out screen', async () => {
     await home(phone);
     await openRow(phone, 'Ready to close spec');
-    await phone.waitForSelector('#mroot [data-testid="tab-wrap"]');
-    await phone.click('#mroot [data-testid="tab-wrap"]');
-    await phone.waitForSelector('#mroot [data-testid="close-spec"]');
-    expect(await phone.$eval('#mroot [data-testid="close-spec"]', (b) => b.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
-    await phone.click('#mroot [data-testid="close-spec"]');
+    await phone.waitForSelector('[data-testid="close-spec"]');
+    expect(await phone.$eval('[data-testid="close-spec"]', (b) => b.getAttribute('aria-disabled'))).toBeNull(); // approved and ticketed: Close spec is live
+    expectMinSize(await phone.$eval('[data-testid="close-spec"]', (b) => b.getBoundingClientRect().height));
+    await phone.click('[data-testid="close-spec"]');
     await phone.waitForSelector('#croot [data-testid="closed-badge"]');
     expect(await phone.$eval('[data-testid="closed-meta"]', (e) => e.textContent)).toMatch(/^Closed \d\d-\d\d by Eric · locked$/);
   });
 });
 
 describe('desktop at 1280 (FR-792)', () => {
-  const column = (p, sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { w: r.width, left: r.left, right: innerWidth - r.right }; });
+  const column = (p, sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { w: r.width, left: r.left, right: document.documentElement.clientWidth - r.right }; });
 
   // R: FR-792
   it('All specs sits in a centered column no wider than 920px with no overflow', async () => {
     await home(wide);
-    const c = await column(wide, '#lib [data-testid="column"]');
-    expect(c.w).toBeLessThanOrEqual(920);
+    // reference: the page is main.wrap, max-width var(--maxw)=1280, centered; the old 920 column and its testid went with the old design
+    const c = await column(wide, '#lib');
+    expect(c.w).toBeLessThanOrEqual(1280);
     expect(c.w).toBeGreaterThan(600);
     expect(Math.abs(c.left - c.right)).toBeLessThanOrEqual(2);
     expect(await overflow(wide)).toBeLessThanOrEqual(0);
-    expect(await wide.$eval('#lib h1', (e) => e.textContent)).toBe('Specs');
-    expect((await rows(wide)).length).toBeGreaterThanOrEqual(5);
-    expect(await wide.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(15, 17, 21)');
+    expect(await wide.$eval('#lib h1', (e) => e.textContent)).toBe('All specs');
+    expect((await rows(wide)).length).toBeGreaterThanOrEqual(3); // the live view holds the 3 live rows; the closed ones are under the filter
+    expect(await wide.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)'); // Graphite --bg; was the old #0f1115
   });
 
   // R: FR-792
@@ -212,7 +216,7 @@ describe('desktop at 1280 (FR-792)', () => {
     await openRow(wide, 'Review reasons in the invoice report');
     await wide.waitForSelector('#croot [data-testid="closed-badge"]');
     const c = await column(wide, '#croot [data-testid="column"]');
-    expect(c.w).toBeLessThanOrEqual(920);
+    expect(c.w).toBeLessThanOrEqual(1280); // reference --maxw; was the old 920 column
     expect(Math.abs(c.left - c.right)).toBeLessThanOrEqual(2);
     expect(await overflow(wide)).toBeLessThanOrEqual(0);
     expect(await wide.$eval('[data-testid="closed-summary"]', (e) => e.textContent)).toBe(GOAL);

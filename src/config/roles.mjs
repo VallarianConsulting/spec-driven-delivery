@@ -18,15 +18,7 @@ export function roleBlock(config, role) {
   return { ...(config.model || {}), ...((config.roles && config.roles[role]) || {}) };
 }
 
-/** What each role charges (FR-907): its own price, else model's, else the file's top-level price, else the built-in one. */
-export function rolePricing(config, dflt) {
-  const out = {};
-  for (const role of ROLES) {
-    const b = roleBlock(config, role);
-    out[role] = { in: b.price_in_per_mtok ?? config.price_in_per_mtok ?? dflt.in, out: b.price_out_per_mtok ?? config.price_out_per_mtok ?? dflt.out };
-  }
-  return out;
-}
+// What each role charges (FR-907) lives in price.mjs (rolePricing), the one price function.
 
 /** Sends each task to the model of the role that owns it. It has the same run(task, input, opts) the callers already use. */
 export class RoleRouter {

@@ -85,6 +85,7 @@ describe('the kit never fetches from the registry at run time (FR-650)', () => {
     }
     const trace = readFileSync(join(dir, '.github/workflows/trace.yml'), 'utf8');
     expect(trace).toMatch(/node_modules\/@vallarian\/spec-driven-delivery\/scripts\/trace\/collect\.mjs/);
+    expect(trace, 'the installed trace.yml is a ratchet (VAL-1492)').toContain('--baseline');
     expect(readFileSync(join(dir, 'scripts/spec.mjs'), 'utf8')).toMatch(/@vallarian\/spec-driven-delivery\/cli/);
   });
 });

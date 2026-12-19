@@ -12,7 +12,10 @@ export const isKind = (k) => KINDS.includes(k);
 
 const opt = (key, text) => ({ key, text });
 const qid = (box, kind, item) => `shape:${box}:${kind}:${item}`;
-export const kindQid = (box) => `shape:${box}:kind`;
+export const kindQid = (box) => `shape:${box}:kind`; // `box` is the box KEY (see keyOf), never a raw graph id
+// T-2040: a box has a stable KEY that survives a redraw (the model may rename ids or reorder boxes). Every question id
+// is built from the key. A state saved before keys existed has none, and its key is the id it was asked under.
+export const keyOf = (state, id) => state.shapes?.boxes?.[id]?.key || id;
 export const RUNS_IT = 'shape:runs-it';
 
 const answered = (state, id) => id in state.answers || (state.contextAnswers || []).includes(id);
@@ -35,9 +38,10 @@ export function kindFromText(text) {
 export function boxKind(state, id) {
   const b = state.shapes?.boxes?.[id];
   if (!b) return 'unknown';
-  if (isKind(state.kindSet?.[id])) return state.kindSet[id];
+  const key = keyOf(state, id);
+  if (isKind(state.kindSet?.[key])) return state.kindSet[key];
   if (isKind(b.kind)) return b.kind;
-  return kindFromText(state.answers?.[kindQid(id)]) || 'unknown';
+  return kindFromText(state.answers?.[kindQid(key)]) || 'unknown';
 }
 
 // Plain keyword guess so the kind question can lead with the likeliest kind.
@@ -55,7 +59,7 @@ function guessKind(label) {
 }
 
 const AGENT_SOURCE = (state, id) => {
-  const sid = qid(id, 'agent', 'source');
+  const sid = qid(keyOf(state, id), 'agent', 'source');
   if (!(sid in state.answers)) return [];
   const keys = state.meta?.[sid]?.keys || [];
   const modes = new Set();
@@ -99,7 +103,7 @@ function levelCheck(item) {
 function itemQuestion(state, id, kind, item) {
   const b = state.shapes.boxes[id];
   const base = {
-    id: qid(id, kind, item.id), group: 'shape', required: true, owner: 'human', box: id, boxKind: kind, item: item.id,
+    id: qid(keyOf(state, id), kind, item.id), group: 'shape', required: true, owner: 'human', box: id, boxKind: kind, item: item.id,
     prompt: `${b.label} (${SHAPES[kind].label}): ${item.ask}`,
     options: item.options.map((o, i) => opt('ABC'[i], o.text)),
     recommended: item.recommended, reason: item.reason,
@@ -133,7 +137,7 @@ export function shapeQuestions(state) {
       const g = guessKind(boxes[id].label);
       const rest = ['service', 'outside_service', 'database', 'agent'].filter((k) => k !== g).slice(0, 2);
       out.push({
-        id: kindQid(id), group: 'shape', required: true, owner: 'human', box: id, boxKind: 'unknown', item: 'kind',
+        id: kindQid(keyOf(state, id)), group: 'shape', required: true, owner: 'human', box: id, boxKind: 'unknown', item: 'kind',
         prompt: `${boxes[id].label}: what kind of box is this? (the draft did not say)`,
         options: [g, ...rest].map((k, i) => opt('ABC'[i], `${k}: ${SHAPES[k].description}`)),
         recommended: 'A', reason: 'the name of the box points to it',
@@ -189,14 +193,16 @@ export function shapeBlockers(state) {
 }
 
 const dropBoxAnswers = (state, id) => {
+  const key = keyOf(state, id);
   const answers = { ...state.answers }; const meta = { ...state.meta };
-  for (const k of Object.keys(answers)) if (k.startsWith(`shape:${id}:`) && k !== kindQid(id)) { delete answers[k]; delete meta[k]; }
-  return { ...state, answers, meta, askedOrder: (state.askedOrder || []).filter((x) => answers[x] !== undefined || !String(x).startsWith(`shape:${id}:`)) };
+  for (const k of Object.keys(answers)) if (k.startsWith(`shape:${key}:`) && k !== kindQid(key)) { delete answers[k]; delete meta[k]; }
+  return { ...state, answers, meta, askedOrder: (state.askedOrder || []).filter((x) => answers[x] !== undefined || !String(x).startsWith(`shape:${key}:`)) };
 };
 
 // A box changed kind: its checklist is asked afresh and approval is withdrawn.
 function reopen(state, id, from, to, by) {
-  const had = Object.keys(state.answers).some((k) => k.startsWith(`shape:${id}:`) && k !== kindQid(id));
+  const key = keyOf(state, id);
+  const had = Object.keys(state.answers).some((k) => k.startsWith(`shape:${key}:`) && k !== kindQid(key));
   const next = dropBoxAnswers(state, id);
   return { ...next, approved: false, reopened: [...(next.reopened || []), { qid: `shape:${id}`, because: `kind ${from} -> ${to}` }], log: [...next.log, { ev: 'kind-changed', box: id, from, to, by, ...(had ? { reopened: true } : {}) }] };
 }
@@ -207,21 +213,68 @@ export function setKind(state, id, kind, by = 'human') {
   if (!state.shapes?.boxes?.[id]) throw new Error(`no box "${id}" in the graph`);
   if (!isKind(kind)) throw new Error(`kind must be one of: ${KINDS.join(', ')}`);
   const from = boxKind(state, id);
-  const next = { ...state, kindSet: { ...(state.kindSet || {}), [id]: kind } };
+  const next = { ...state, kindSet: { ...(state.kindSet || {}), [keyOf(state, id)]: kind } };
   return from === kind ? next : reopen(next, id, from, kind, by);
+}
+
+const slug = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// T-2040: give each drawn box its stable key. A box the model redraws under a new id or in a new place keeps the key
+// it was first asked under: matched by its name first (the model reuses ids for other boxes), then by its id (a
+// renamed box). A box seen before and dropped keeps its key too, so it finds its answers again if it returns.
+function assignKeys(state, components) {
+  const known = { ...(state.shapes?.known || {}) }; // key -> { label }
+  const idKey = {}; // previous graph id -> key
+  for (const [id, b] of Object.entries(state.shapes?.boxes || {})) { idKey[id] = b.key || id; known[b.key || id] = { label: b.label }; }
+  const taken = new Set(); const out = {};
+  const claim = (c, key) => { taken.add(key); out[c.id] = key; };
+  for (const c of components) {
+    const hit = Object.keys(known).find((k) => !taken.has(k) && slug(known[k].label) === slug(c.label));
+    if (hit) claim(c, hit);
+  }
+  for (const c of components) {
+    if (c.id in out) continue;
+    if (idKey[c.id] && !taken.has(idKey[c.id])) claim(c, idKey[c.id]);
+  }
+  for (const c of components) {
+    if (c.id in out) continue;
+    let k = c.id; let n = 2;
+    while (taken.has(k) || known[k]) k = `${c.id}-${n++}`;
+    claim(c, k);
+  }
+  return { keys: out, known };
+}
+
+// Remember every graph-derived question by id with what is needed to take an answer later (T-2040): an answer to a
+// question that was shown still lands after its box left the graph. `qs` defaults to the box checklists.
+export function rememberQuestions(state, qs = shapeQuestions(state)) {
+  const reg = { ...(state.qreg || {}) };
+  let changed = false;
+  for (const q of qs) {
+    if (!q.id || reg[q.id]) continue;
+    reg[q.id] = { prompt: q.prompt, group: q.group, owner: q.owner, options: (q.options || []).map(({ key, text }) => ({ key, text })), recommended: q.recommended, reason: q.reason, box: q.box ? keyOf(state, q.box) : null, label: q.box ? state.shapes?.boxes?.[q.box]?.label || null : null };
+    changed = true;
+  }
+  return changed ? { ...state, qreg: reg } : state;
 }
 
 // Mirrors the drawn graph's boxes into the state. A box whose kind changed has its checklist re-opened.
 export function syncShapes(state, components) {
+  const { keys, known } = assignKeys(state, components);
+  const old = rememberQuestions(state); // what the old graph asked stays answerable
   const boxes = {};
-  for (const c of components) boxes[c.id] = { label: c.label, why: c.why || null, kind: isKind(c.kind) ? c.kind : null, new: (c.isNewBuild ?? c.new) === true, external: c.external === true };
-  let cur = { ...state, shapes: { boxes } };
+  for (const c of components) {
+    boxes[c.id] = { label: c.label, why: c.why || null, kind: isKind(c.kind) ? c.kind : null, new: (c.isNewBuild ?? c.new) === true, external: c.external === true, key: keys[c.id] };
+    known[keys[c.id]] = { label: c.label };
+  }
+  let cur = { ...old, shapes: { boxes, known } };
   for (const id of Object.keys(boxes)) {
-    const before = state.shapes?.boxes?.[id] ? boxKind(state, id) : null;
+    const oldId = Object.keys(old.shapes?.boxes || {}).find((o) => keyOf(old, o) === keys[id]);
+    const before = oldId ? boxKind(old, oldId) : null;
     const after = boxKind(cur, id);
     if (before && before !== after) cur = reopen(cur, id, before, after, 'draft');
   }
-  return cur;
+  return rememberQuestions(cur);
 }
 
 // The runner box the "who runs it" answer asks for, when the graph has none of that kind (B5).

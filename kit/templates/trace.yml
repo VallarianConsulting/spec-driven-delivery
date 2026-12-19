@@ -2,9 +2,16 @@ name: trace
 
 # Every requirement FR-### needs a test tagged `R: FR-###`; every commit carries
 # a `Task: T-###` trailer. This fails the pull request when the chain breaks.
+#
+# It is a ratchet (VAL-1492): old failures already on the base branch are carried
+# and reported, never failed; only NEW failures fail. A push to the trunk is
+# compared the same way against the push's before-sha. The baseline is always
+# derived from git; there is no allowlist.
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -23,4 +30,9 @@ jobs:
       - name: trace check
         # Runs the copy installed in this repo (a devDependency). A missing copy fails
         # loudly here; CI never fetches the tool from the registry.
-        run: node node_modules/@vallarian/spec-driven-delivery/scripts/trace/collect.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node node_modules/@vallarian/spec-driven-delivery/scripts/trace/collect.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}" --baseline "${{ github.event.pull_request.base.sha }}"
+          else
+            node node_modules/@vallarian/spec-driven-delivery/scripts/trace/collect.mjs --base "${{ github.event.before }}" --head "${{ github.sha }}" --baseline "${{ github.event.before }}" --trunk
+          fi

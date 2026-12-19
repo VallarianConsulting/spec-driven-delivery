@@ -1,0 +1,35 @@
+/* The close-out screen (spec 008 FR-785, ported to React by spec 017), in the Graphite reference look: the pure black hatched page,
+   the reference card anatomy, one pill for state. No new colours: only tokens from tokens.css. */
+#croot{position:fixed;inset:0;overflow:auto;background-color:var(--bg);background-image:repeating-linear-gradient(135deg,var(--cy-a05) 0 1px,transparent 1px 10px);color:var(--fg);font:var(--t-body);z-index:50;-webkit-font-smoothing:antialiased}
+#croot,#croot *{box-sizing:border-box}
+#croot a{color:var(--dim2)}
+#croot .col{width:100%;max-width:var(--maxw);margin:0 auto;min-height:100%;display:flex;flex-direction:column;position:relative}
+#croot header{padding:16px 20px 12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--rule);position:relative}
+#croot .back{font:var(--t-small);text-decoration:none;display:flex;align-items:center;gap:6px;min-height:44px;align-self:flex-start;padding-right:12px;transition:color var(--d-fast) var(--ease)}
+#croot .back:hover{color:var(--fg2)}
+#croot .line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#croot .when{font:var(--t-micro);color:var(--dim2)}
+#croot h1{margin:0;font:var(--t-h1);line-height:1.3;overflow-wrap:anywhere}
+#croot main{flex-grow:1;padding:16px 20px;display:flex;flex-direction:column;gap:14px;position:relative}
+#croot h2{margin:0;font:var(--t-small);color:var(--dim2)}
+#croot .sum{margin:0;font:var(--t-body);color:var(--fg);overflow-wrap:anywhere}
+#croot .facts{margin:0;font:var(--t-small);color:var(--dim2)}
+#croot .prog{display:flex;flex-direction:column;gap:12px}
+#croot .bar{height:4px;background:var(--track);border-radius:2px;overflow:hidden}
+#croot .bar>div{display:block;height:100%;background:var(--grn);border-radius:2px}
+#croot .tk{display:flex;flex-direction:column;gap:8px;font:var(--t-small)}
+#croot .tk>div{display:flex;justify-content:space-between;gap:12px}
+#croot .tk [data-role="name"]{overflow-wrap:anywhere;min-width:0}
+#croot .tk [data-role="status"]{flex:none}
+#croot .all{font:var(--t-small);min-height:44px;display:flex;align-items:center;background:none;border:0;padding:0;color:var(--dim2);cursor:pointer;font-family:inherit;text-decoration:underline}
+#croot ul.alltk{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font:var(--t-small)}
+#croot ul.alltk li{display:flex;justify-content:space-between;gap:12px}
+#croot .links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#croot .links a{text-decoration:none;color:var(--fg2);border:1px solid var(--rule);border-radius:var(--r-ctl);padding:14px;font:var(--t-small);min-height:44px;display:flex;align-items:center;transition:border-color var(--d-fast) var(--ease)}
+#croot .links a:hover{border-color:var(--rule3)}
+#croot .note{margin:0;font:var(--t-small);color:var(--dim2);line-height:1.4}
+#croot footer{padding:12px 20px 24px;display:flex;gap:10px;position:relative}
+#croot footer button{flex:1;height:48px}
+@media (min-width:760px){#croot .links{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* the working page is not drawn under the close-out screen */
+body.closed-view #root,body.closed-view #mroot{display:none!important}

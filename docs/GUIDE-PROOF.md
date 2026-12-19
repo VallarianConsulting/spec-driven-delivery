@@ -8,7 +8,7 @@ The real run has not been done. It needs:
 
 - a person who did not write the tool, on a machine (or machine account) with only Node 20 and git, with only the guide in front of them (Eric's recommendation: one friendly team lead, run on a call);
 - a Linear workspace where they can add an app, with an epic that already exists, and a GitHub repo they can read;
-- the two apps Vallarian publishes, registered and their client ids in the tool (they are placeholders today), or the team's own through `connectors.linear.client_id` and `connectors.github.client_id`;
+- the two apps Vallarian publishes, registered and their client ids in the tool (registered 2026-12-19), or the team's own through `connectors.linear.client_id` and `connectors.github.client_id`;
 - the install command working for them: from GitHub today (`npx --yes github:VallarianConsulting/spec-driven-delivery install`), or from npm once the package is published.
 
 Not decided by Eric yet, and needed before this run: whether the package is published to npm (the build does not publish; it only makes sure it could be), and who the outside team lead is.
@@ -101,7 +101,7 @@ ada  (has not signed in yet; added <date>)
 [exit 0]
 $ spec connect linear
 Open this address to connect Linear (it asks for read access and permission to create issues, as you):
-http://<local>/oauth/authorize?client_id=PLACEHOLDER-vallarian-linear-client-id&redirect_uri=http%3A%2F%2F127.0.0.1%3A47231%2Foauth%2Flinear%2Fcallback&response_type=code&scope=read%2Cissues%3Acreate&state=<state>&actor=user&code_challenge=<challenge>&code_challenge_method=S256
+http://<local>/oauth/authorize?client_id=abc4d0f94b46ff98df80b0dcb62557b6&redirect_uri=http%3A%2F%2F127.0.0.1%3A47231%2Foauth%2Flinear%2Fcallback&response_type=code&scope=read%2Cissues%3Acreate&state=<state>&actor=user&code_challenge=<challenge>&code_challenge_method=S256
 Waiting up to ten minutes for the answer on <local> ...
 Connected to Linear workspace "Acme Inc" as Ada. Granted: read, issues:create.
 Linear workspace: Acme Inc

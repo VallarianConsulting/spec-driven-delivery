@@ -6,6 +6,7 @@
 //   spec start "<idea>" [--mode human|evidence|agent] [--pack file] [--paths p]
 //   spec next                       auto-answers agent-routed questions, shows the next one
 //   spec answer <id> <A|B|C|text>   [--by agent --evidence a,b]
+//   spec answer --batch <file.json>  several answers in one call (at most 25), then one next question
 //   spec status | spec approve --by "<name>" | spec tier <tier> [--reason r]
 //   spec ambition run|add <text>|decide <n> <accepted|rejected> <why>
 //   spec compare  run|decide <n> <accepted|rejected> <why>
@@ -21,6 +22,7 @@ import { draftArch, graphText } from '../dashboard/arch.mjs';
 import { recordVersion, undo as undoTo, versionsText } from './versions.mjs';
 import { chatTurn, latestText } from './chat.mjs';
 import { aiNextQuestion, applyCoverage } from './ai-question.mjs';
+import { applyBatch, parseBatch, checkBatchSize, MAX_BATCH } from './batch.mjs';
 import { suggestReviews, runReview, reviewsText, reviewKind, rerunReviews } from './reviews.mjs';
 import { STAKES, STAKES_LABEL, stakesOf } from './stakes.mjs';
 import { classifyKinds } from './kinds.mjs';
@@ -31,7 +33,7 @@ import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
-  nextItem, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
+  nextItem, openQuestions, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
   RefusalError, DEFAULT_BUDGET, budgetOf, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
@@ -68,14 +70,14 @@ function saveState(dir, state) {
 
 const sessionOptsOf = (co = {}) => Object.fromEntries(['now', 'sleep', 'retries', 'backoffMs', 'lockWaitMs'].filter((k) => co[k] !== undefined).map((k) => [k, co[k]]));
 
-export const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discard-edits] [--connections]|start|next|answer|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset|auth allow|remove|list|sessions|revoke|link|reset|status';
+export const USAGE = 'usage: spec doctor|uninstall [--yes] [--dry-run] [--discard-edits] [--connections]|start|next|answer [--batch file.json]|status|chat|latest|graph|reviews|review <kind>|cards [--show]|bind <piece> <where>|report|tickets [--push|--link [--repo owner/name]] [--epic <id or key>|--epic-parent <id>|--project <id>|--epic-project <id>] [--use-api-key]|done|close|reopen|archive|unarchive|versions|undo [--to N]|stakes [level]|kinds|cuts [id accept|reject]|tier|ambition|compare|allow-thin|approve|plan [--redraft]|stack run|status|resolve|dashboard|mcp|config check|config doc|connect status|linear|github|revoke|reset|auth allow|remove|list|sessions|revoke|link|reset|status';
 
 // `no-open` was never in either list: it was silently dropped into the positionals,
 // which is why the dashboard checks `argv.includes('--no-open')` as well as
 // `pos.includes(...)`. Making unknown flags an error surfaced it. Listed here now,
 // so the flag is parsed rather than smuggled.
 export const BOOL_FLAGS = ['push', 'show', 'redraft', 'no-open', 'use-api-key', 'link', 'yes', 'dry-run', 'discard-edits', 'connections', 'rotate-token'];
-export const VALUE_FLAGS = ['stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
+export const VALUE_FLAGS = ['batch', 'stakes', 'to', 'mode', 'pack', 'paths', 'root', 'spec', 'by', 'evidence', 'reason', 'ticket', 'answer', 'as', 'epic-parent', 'epic-project', 'epic', 'project', 'repo'];
 
 function parse(argv) {
   const pos = [];
@@ -98,7 +100,7 @@ function parse(argv) {
 }
 
 export async function main(argv, opts = {}) {
-  const { checkExec = undefined, nodeVersion = undefined, cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null, exit = (c) => process.exit(c) } = opts;
+  const { checkExec = undefined, nodeVersion = undefined, cwd = process.cwd(), env = process.env, out = (s) => console.log(s), err = (s) => console.error(s), model: injected = null, notifyTransports = {}, notifier = null, startMcp = null, forcedBy = null, batchItems = null, serverAnswerMode, notifyWaitMs = 3000, onServer = null, exit = (c) => process.exit(c) } = opts;
   // A bad flag is answered, not thrown: an uncaught parse error surfaces as a
   // rejected promise, which is a crash rather than a message an operator can read.
   let pos;
@@ -426,6 +428,16 @@ export async function main(argv, opts = {}) {
             if (r.state !== state) { state = r.state; saveState(dir, state); item = nextItem(state); }
           }
         }
+        if (item.kind === 'question' && state.answerMode === 'lead' && !safe) {
+          // Spec 022: the lead agent answers in batches, so it gets every open question (up to 25) in one call.
+          const open = openQuestions(state, MAX_BATCH);
+          out(`\n${open.length} open question${open.length === 1 ? '' : 's'} (answer them all in one call):\n`);
+          for (const q of open) out(`${renderQuestion(q, { noModel })}\n`);
+          out('Answer them with ONE call: spec_answer_batch / spec answer --batch <file.json>, each item {id, answer: A|B|C|recommended|"free text", reason}.');
+          out('Then run `spec next` again until it says nothing blocks approval.');
+          await notifyAbout('question', { id: item.q.id, text: item.q.ask || item.q.id, spec: basename(dir) });
+          return 0;
+        }
         if (item.kind === 'question') {
           out(`\n${renderQuestion(item.q, { noModel })}\n`);
           out(`Answer with: spec answer ${item.q.id} <A|B|C|recommended|"free text">`);
@@ -443,6 +455,39 @@ export async function main(argv, opts = {}) {
 
       case 'answer': {
         const dir = dirOf();
+        if (flags.batch !== undefined || batchItems) {
+          if (flags.by !== undefined && !['human', 'agent'].includes(flags.by)) { err(`unknown --by "${flags.by}": human or agent`); return 2; }
+          let items;
+          try { items = batchItems || parseBatch(readFileSync(resolve(cwd, String(flags.batch)), 'utf8')); } catch (e) { err(`spec answer --batch: ${e.message}`); return 2; }
+          const tooMany = checkBatchSize(items);
+          if (tooMany) { err(`Refused: ${tooMany}`); return 1; }
+          const by = flags.by === 'agent' || forcedBy ? 'agent' : 'human';
+          const before = loadState(dir);
+          // One read, every answer in memory through applyAnswer, one save.
+          const r = await applyBatch(before, items, { by, root, evidenceRoots: evidenceRoots(), verify: remoteVerifier });
+          for (const n of r.notes) err(`!! evidence not counted: ${n}`);
+          const report = () => {
+            if (r.accepted.length) out(`Accepted (${r.accepted.length}): ${r.accepted.join(', ')}`);
+            if (r.refused.length) out(`Refused (${r.refused.length}):\n${r.refused.map((x) => `  - ${x.id}: ${x.why}`).join('\n')}`);
+          };
+          saveState(dir, r.state); // refusals are logged even when nothing was accepted
+          if (!r.accepted.length) { report(); return 1; }
+          let cov = loadState(dir);
+          for (const id of r.accepted) cov = applyCoverage(cov, id, { by }); // FR-724, one pass over the batch
+          saveState(dir, cov);
+          await redraw(dir, r.accepted[r.accepted.length - 1]); // once
+          await askNext(dir); // once
+          await suggest(dir);
+          await rerun(dir);
+          recordVersion(dir, { by, trigger: `answer batch (${r.accepted.length})` });
+          report();
+          const after = loadState(dir);
+          const reopened = after.reopened.slice(before.reopened.length);
+          if (reopened.length) out(`Reopened by these answers (answer them again): ${reopened.map((x) => x.qid).join(', ')}`);
+          const spawned = after.pendingFollowUps.filter((f) => !before.pendingFollowUps.some((b) => b.id === f.id));
+          if (spawned.length) out(`New follow-up: ${spawned.map((f) => f.id).join(', ')}`);
+          return 0;
+        }
         const [qid, ...text] = rest;
         if (!qid || !text.length) { err('usage: spec answer <id> <A|B|C|text>'); return 2; }
         if (flags.by !== undefined && !['human', 'agent'].includes(flags.by)) { err(`unknown --by "${flags.by}": human or agent`); return 2; }
@@ -465,6 +510,8 @@ export async function main(argv, opts = {}) {
         await rerun(dir); // spec 007 B3: a changed stakes level re-runs the review rounds
         recordVersion(dir, { by: flags.by === 'agent' || forcedBy ? 'agent' : 'human', trigger: `answer ${qid}` }); // FR-716
         out(`Recorded ${qid}: ${after.answers[qid]}`);
+        if (after.answerMode === 'lead') out('Tip: in lead mode answer every open question in one call: `spec next` lists them, then `spec answer --batch` / spec_answer_batch.');
+        if (after.orphans?.[qid] && !before.orphans?.[qid]) out(`Note: ${after.orphans[qid].note}.`); // T-2040
         const reopened = after.reopened.slice(before.reopened.length);
         if (reopened.length) out(`Reopened by this answer (answer them again): ${reopened.map((r) => r.qid).join(', ')}`);
         const spawned = after.pendingFollowUps.filter((f) => !before.pendingFollowUps.some((b) => b.id === f.id));
@@ -480,6 +527,7 @@ export async function main(argv, opts = {}) {
         out(`idea: ${state.idea}`);
         out(`answer_mode: ${state.answerMode}   status: ${state.closed ? `CLOSED by ${state.closed.by === 'agent' ? 'the agent' : state.closed.name} on ${String(state.closed.at).slice(0, 10)}${state.archived ? ' (archived)' : ''}` : state.approved ? `APPROVED by ${state.approvedBy}` : 'DRAFT'}`);
         out(`required questions answered: ${done}/${qs.length}`);
+        for (const [oq, o] of Object.entries(state.orphans || {})) out(`orphan answer ${oq}: ${o.note}`); // T-2040
         out(`size: floor ${f.tier} (${f.reasons.join('; ') || 'nothing raises it'}); chosen ${effectiveTier(state)}`);
         const blockers = approvalBlockers(state);
         out(stackStatus(state));

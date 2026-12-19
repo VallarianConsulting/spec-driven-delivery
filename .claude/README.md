@@ -8,6 +8,7 @@ What `.claude/` adds on top of the Spec Kit `speckit-*` skills (spec 004).
 | Test command | `settings.json` `permissions.allow` | `npm test` and `npx vitest run ...` run without a prompt |
 | Subagents | `agents/spec-compliance.md`, `agents/reviewer.md` | Read-only checks of a diff against the approved spec, and a code review |
 | Skills | `skills/discover/`, `skills/trace-check/` | Point at the discovery engine and the trace check |
+| Speckter MCP | `../.mcp.json`, `skills/speckter/` | Registers the `spec` MCP server (`node src/discover/spec-cli.mjs mcp`) so agents developing Speckter get its tools, and a short skill on running a spec as the lead agent |
 | GitHub MCP | `../.mcp.json` | The official GitHub MCP server; token from `GITHUB_PERSONAL_ACCESS_TOKEN` |
 
 ## The active spec

@@ -3,9 +3,18 @@ name: trace
 # VAL-1419 Principle II — the traceability gate. Runs on every pull request:
 # the offline unit suite (each failure class proven by a fixture), then the
 # derived trace check over the PR's own commits. Flags are comments, not fails.
+#
+# VAL-1492: the check is a RATCHET. It runs the checker on the PR head and on the
+# merge base with the PR's base branch, and fails only on failures that are new
+# (present at head, absent at base). Old debt is carried, reported, never failed.
+# On a push to the trunk (no base) it uses the same keyed compare against the
+# push's before-sha: a NEW key fails, cleared and carried keys are reported. The baseline is always derived
+# from git; there is no allowlist file and no exemption list.
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -25,19 +34,36 @@ jobs:
 
       - name: install
         run: npm ci
-      - name: browser for the spec dashboard UI tests (Playwright, headless, tests only)
-        run: npx playwright install --with-deps chromium
+      - name: browser for the spec dashboard UI tests (Playwright, headed under xvfb, tests only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          npx playwright install --with-deps chromium
+
+      - name: the committed dashboard build matches its source (spec 017 FR-1600)
+        run: npm run check:ui
 
       - name: unit suite (every failure class has a fixture)
-        run: npx vitest run
+        run: xvfb-run -a npx vitest run --maxWorkers=2 --minWorkers=1
 
-      - name: trace check (derived report, never typed)
+      - name: trace check (derived report, never typed; ratchet against the base)
         run: |
-          node scripts/trace/collect.mjs \
-            --base "${{ github.event.pull_request.base.sha }}" \
-            --head "${{ github.event.pull_request.head.sha }}" \
-            --report-out trace-report.txt \
-            --json-out trace-result.json
+          set +e
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/trace/collect.mjs \
+              --base "${{ github.event.pull_request.base.sha }}" \
+              --head "${{ github.event.pull_request.head.sha }}" \
+              --baseline "${{ github.event.pull_request.base.sha }}" \
+              --report-out trace-report.txt \
+              --json-out trace-result.json
+          else
+            node scripts/trace/collect.mjs \
+              --base "${{ github.event.before }}" \
+              --head "${{ github.sha }}" \
+              --baseline "${{ github.event.before }}" --trunk \
+              --report-out trace-report.txt \
+              --json-out trace-result.json
+          fi
           rc=$?
           if [ -f trace-report.txt ]; then
             {
@@ -50,7 +76,7 @@ jobs:
           exit $rc
 
       - name: comment area flags (a human decision, never a fail)
-        if: always()
+        if: always() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |

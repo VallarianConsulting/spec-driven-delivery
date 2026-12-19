@@ -59,7 +59,7 @@ describe('a link is single use, stored as a hash, and good for 15 minutes (spec 
     const a = await go();
     const { code } = await issue(a, 'Visitor Vi');
     const r = await useLink(a, code);
-    expect(r.headers['set-cookie'][0]).toMatch(/^__Host-spec_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+    expect(r.headers['set-cookie'][0]).toMatch(/^__Host-spec_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax$/);
     expect(sessionsOf(a)).toHaveLength(1);
     expect(sessionsOf(a)[0]).toMatchObject({ login: 'Visitor Vi', kind: 'link', id: null });
     expect((await a.pub('/api/view', { session: a.sessionValue(r) })).json().header.human).toBe('Visitor Vi (by link)');

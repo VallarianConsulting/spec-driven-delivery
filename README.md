@@ -163,6 +163,8 @@ If the call fails, hits a cap or returns a bad shape, the generic options stay. 
 configured the question shows the generic options and the label
 `(generic options: no model configured)`. The forced questions keep their fixed options.
 
+**Lead mode answers in batches.** With `answer_mode: lead` the lead agent answers every question with a reason, and `spec next` / `spec_next` return ALL the open questions (up to 25) in one reply, each with its id, text, options and recommended answer, plus an instruction line to answer them with `spec_answer_batch` (CLI: `spec answer --batch file.json`). The loop is `next -> answer --batch -> next`, repeated until `next` says "Nothing blocks approval". One batch costs one graph redraw, one next-question call and one review-suggest call however many answers it holds, where one answer per call cost about 3.3 model calls per answer (a ~96-question spec was ~310 calls against a cap of 150; batched it took 63). A single `spec answer` still works in lead mode and prints a hint to batch. Other modes keep one question at a time.
+
 **Agent mode.** With `answer_mode: agent` the agent answers every question and a human approves the
 finished spec. A question evidence cannot prove (core, forced and probe questions) goes to the
 `judgment-answer` model task: the agent picks an option letter or gives a custom answer, with a
@@ -296,7 +298,7 @@ bug-report path, and we answer within 2 business days.
 
 ## Agent connector
 
-`spec mcp` serves the verbs as MCP tools. A person answers human questions in the CLI or the dashboard, never through the agent connector: `spec_answer` and `spec_approve` always act as the agent.
+`spec mcp` serves the verbs as MCP tools. A person answers human questions in the CLI or the dashboard, never through the agent connector: `spec_answer` and `spec_approve` always act as the agent. `spec_answer_batch` (CLI: `spec answer --batch file.json`) records up to 25 answers in one call: each goes through the same checks as a single answer, a refused one does not block the rest, and the model then writes one next question from all of them.
 ## The live spec dashboard
 
     npm run spec -- dashboard --as "<your name>"

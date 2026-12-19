@@ -20,13 +20,13 @@ const mode = (p) => statSync(p).mode & 0o777;
 
 describe('a session is 32 random bytes, kept only as a hash (spec 013 FR-1259)', () => {
   // R: FR-1259
-  it('the cookie is __Host-spec_session with Secure, HttpOnly, SameSite=Strict and Path=/, and no Domain', () => {
+  it('the cookie is __Host-spec_session with Secure, HttpOnly, SameSite=Lax and Path=/, and no Domain', () => {
     const c = sessionCookie('v'.repeat(43));
-    expect(c.split('; ')).toEqual([`${COOKIE}=${'v'.repeat(43)}`, 'Path=/', 'Secure', 'HttpOnly', 'SameSite=Strict']);
+    expect(c.split('; ')).toEqual([`${COOKIE}=${'v'.repeat(43)}`, 'Path=/', 'Secure', 'HttpOnly', 'SameSite=Lax']);
     expect(COOKIE).toBe('__Host-spec_session');
     expect(c).not.toMatch(/Domain=/i);
     expect(clearedCookie()).toMatch(/Max-Age=0/);
-    expect(clearedCookie()).toMatch(/Secure; HttpOnly; SameSite=Strict/);
+    expect(clearedCookie()).toMatch(/Secure; HttpOnly; SameSite=Lax/);
   });
   // R: FR-1259
   it('the value is 32 random bytes (43 base64url characters, different every time) and the server stores only its SHA-256', async () => {

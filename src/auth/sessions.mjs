@@ -13,10 +13,15 @@ const REFRESH_EVERY_MS = 60 * 1000; // lastSeen is written at most once a minute
 
 const hashOf = (value) => createHash('sha256').update(String(value)).digest('hex');
 
-/** The Set-Cookie value for a session: Secure, HttpOnly, SameSite=Strict, Path=/, and no Domain (which is what `__Host-` demands). */
-export const sessionCookie = (value) => `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict`;
+/**
+ * The Set-Cookie value for a session: Secure, HttpOnly, SameSite=Lax, Path=/, and no Domain (which is what `__Host-` demands).
+ * Spec 013 FR-1281 (amended 2026-12-19): Lax, not Strict. A browser that arrives from GitHub (or from a link in another app) is a cross-site navigation, and
+ * for the whole redirect chain a Strict cookie is withheld, so the person would land on /home with no session. Lax still withholds the cookie on every
+ * cross-site POST and sub-request; state-changing requests also need Origin == public origin (FR-1264), so Lax opens no CSRF hole.
+ */
+export const sessionCookie = (value) => `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax`;
 /** The Set-Cookie value that ends it in the browser. */
-export const clearedCookie = () => `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+export const clearedCookie = () => `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
 /** The session value out of a Cookie header, or null. Only the `__Host-` name is read. */
 export const cookieValue = (header) => {
   const part = String(header || '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`));

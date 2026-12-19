@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { launchBrowser } from './helpers/browser.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
 import { saveState, loadState } from '../src/discover/store.mjs';
 import { syncShapes } from '../src/discover/shapes.mjs';
@@ -8,6 +8,7 @@ import { SYSTEM_PROMPTS } from '../src/discover/model.mjs';
 import { validateArch } from '../src/dashboard/arch.mjs';
 import { deriveShort, validShort } from '../src/discover/short.mjs';
 import { makeRepo } from './helpers/dash-fixture.mjs';
+import { expectMinSize } from './helpers/min-size.mjs';
 
 // T-765..T-769 (FR-764, Eric 2026-12-17): each box is drawn as its kind's shape with a one or two word label;
 // the full name, kind, why and tech stack open on tap. Proven by reading the DOM, never a screenshot. Red first.
@@ -27,7 +28,7 @@ beforeAll(async () => {
   writeFileSync(`${repo.dir}/arch.json`, JSON.stringify({ components: COMPONENTS, edges: EDGES }));
   saveState(repo.dir, syncShapes(loadState(repo.dir), COMPONENTS.filter((c) => OPEN_KINDS.includes(c.kind))));
   d = await startDashboard({ root: repo.root, specDir: repo.dir, as: 'Eric', config: {}, env: {}, model: null });
-  browser = await chromium.launch();
+  browser = await launchBrowser();
 }, 60000);
 afterAll(async () => { await browser?.close(); await d?.close(); });
 
@@ -73,15 +74,11 @@ describe('short labels (FR-764)', () => {
 const open = async (w, h, touch) => {
   const page = await (await browser.newContext({ viewport: { width: w, height: h }, hasTouch: !!touch })).newPage();
   await page.goto(d.url);
-  if (w < 760) {
-    await page.waitForSelector('#mroot [data-testid="tab-bar"]');
-    await page.click('#mroot [data-testid="tab-graph"]');
-    await page.waitForSelector('#mroot [data-testid="graph-diagram"]');
-  } else await page.waitForSelector('[data-card]');
+  await page.waitForSelector('[data-card]');
   return page;
 };
 
-for (const [w, h, touch, scope] of [[1280, 900, false, ''], [390, 844, true, '#mroot ']]) {
+for (const [w, h, touch, scope] of [[1280, 900, false, ''], [390, 844, true, '']]) {
   describe(`diagram shapes at ${w}`, () => {
     // R: FR-764
     it('draws each kind as its family geometry (circle, rect, 6/4/3-point polygon) with a short label of at most 2 words', async () => {
@@ -101,7 +98,7 @@ for (const [w, h, touch, scope] of [[1280, 900, false, ''], [390, 844, true, '#m
         else if (fam === 'square') expect(g.tag).toBe('rect');
         else { expect(g.tag).toBe('polygon'); expect(g.pts).toBe(POINTS[fam]); }
         expect(g.dashed).toBe(g.kind === 'unknown');
-        expect(g.side).toBeGreaterThanOrEqual(43.5);
+        expectMinSize(g.side);
         expect(words(g.label).length).toBeGreaterThan(0);
         expect(words(g.label).length).toBeLessThanOrEqual(2);
         expect(g.label.length).toBeLessThanOrEqual(16);
@@ -113,17 +110,19 @@ for (const [w, h, touch, scope] of [[1280, 900, false, ''], [390, 844, true, '#m
     });
 
     // R: FR-764
-    it('colours by state: new is green, existing is grey, and any open question makes it amber', async () => {
+    it('colours by state: new is green, existing is grey, and any open question makes it white (Graphite: state is the stroke, never a hue but green)', async () => {
       const page = await open(w, h, touch);
       const got = await page.$$eval(`${scope}[data-card]`, (cs) => cs.map((c) => {
         const g = c.querySelector('svg[data-role="shape"] [data-part="geometry"]');
-        return { kind: c.dataset.kind, isNew: c.dataset.new === 'true', open: Number(c.dataset.open), state: c.dataset.state, stroke: g ? getComputedStyle(g).stroke : '' };
+        return { kind: c.dataset.kind, isNew: c.dataset.new === 'true', open: Number(c.dataset.open), state: c.dataset.state, stroke: g ? getComputedStyle(g).stroke : '', fill: g ? getComputedStyle(g).fill : '' };
       }));
-      const COLOUR = { new: 'rgb(111, 211, 174)', existing: 'rgb(90, 100, 114)', open: 'rgb(227, 167, 59)' };
+      const COLOUR = { new: 'rgb(52, 211, 153)', existing: 'rgb(111, 111, 111)', open: 'rgb(255, 255, 255)' }; // Graphite: --grn, --rule4, --fg
+      const FILL = { new: 'rgba(52, 211, 153, 0.18)', existing: 'rgb(14, 14, 14)', open: 'rgba(255, 255, 255, 0.07)' }; // --grn-a18, --panel, --cy-a07
       for (const g of got) {
         const want = g.open > 0 ? 'open' : (g.isNew ? 'new' : 'existing');
         expect(g.state).toBe(want);
         expect(g.stroke).toBe(COLOUR[want]);
+        expect(g.fill).toBe(FILL[want]);
       }
       expect(new Set(got.map((g) => g.state))).toEqual(new Set(['new', 'existing', 'open']));
       expect(got.find((g) => g.kind === 'agent')).toMatchObject({ isNew: true, state: 'open' });
@@ -154,10 +153,10 @@ for (const [w, h, touch, scope] of [[1280, 900, false, ''], [390, 844, true, '#m
       const page = await open(w, h, touch);
       const id = 'b-database';
       if (touch) await page.tap(`${scope}[data-card="${id}"]`); else await page.click(`[data-card="${id}"]`);
-      const sel = touch ? '#mroot [data-testid="contract-sheet"] [data-role="sheet-title"]' : '[data-role="piece-card"] [data-role="sheet-title"]';
+      const sel = '[data-role="piece-card"] [data-role="sheet-title"]';
       await page.waitForSelector(sel);
       expect(await page.$eval(sel, (e) => e.textContent)).toBe(LONG('database'));
-      expect(await page.$eval(touch ? '#mroot [data-testid="contract-sheet"]' : '[data-role="piece-card"]', (e) => e.textContent)).toContain('why database');
+      expect(await page.$eval('[data-role="piece-card"]', (e) => e.textContent)).toContain('why database');
       await page.context().close();
     });
   });
