@@ -99,7 +99,7 @@ Same components, reflowed. Top bar keeps the brand and Sign out; the page nav mo
 
 ## Tile home
 
-Tiles (each is a card, 4 columns wide on desktop): Spec progress (ring), Open questions (list), Mini graph, Tickets, Tests (bars, failing in red), Cost (sparkline), Activity, Connections. Edit layout turns on drag handles and a remove cross on every tile; Add tile opens the picker (Closed specs, Model key, Library, Approvals); a removed tile returns to the picker. Changes save as made; Reset layout restores the default eight. Nothing here is a new data source: each tile reads what a page already reads, except Cost and Tests, which the build must source from existing data or leave out of the picker (open question for Eric).
+Tiles (each is a card, 4 columns wide on desktop): Spec progress (ring), Open questions (list), Mini graph, Tickets, Tests (bars, failing in red), Cost (sparkline), Activity, Connections. Edit layout turns on drag handles and a remove cross on every tile; Add tile opens the picker (Closed specs, Model key, Library, Approvals); a removed tile returns to the picker. Changes save as made; Reset layout restores the default set (spec 019 FR-1802 decides which; this mock shows all eight). Data: Cost reads `GET /api/view` (`usage.usd` against `maxUsd`, calls against `maxCalls`), as today's spend meter does. Tests and Activity have NO data source today (`/api/events` only signals a change and keeps no history); spec 019 carries both as open questions for Eric.
 
 ## Security properties shown
 
