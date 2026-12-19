@@ -181,11 +181,13 @@ off at the limit is retried once with double the limit under the same `max_model
 `max_cost_usd` caps; if it is cut off again the error reads "reply cut off at the token limit (task X)".
 In agent mode the state is saved after every answer, so a crash or a cap loses nothing.
 
-**Timeouts.** Each model task has its own default timeout: plan 300 s, stack-challenge 180 s,
-arch-draft 120 s, everything else 90 s. `model.timeout_ms` in `spec.config.json` overrides it: a
-number sets every task, an object sets some, for example `"timeout_ms": {"plan": 600000}`. A call
-that times out is retried once with 1.5 times the timeout, under the same caps; a second timeout
-reads "model timed out after Ns (task X)".
+**Timeouts.** One function decides each task's timeout. A `timeout_ms` in `spec.config.json` always wins: a
+number sets every task, an object sets some (for example `"timeout_ms": {"plan": 600000}`), and a role's own
+`timeout_ms` wins for that role. With none set, each task has its own default (plan 300 s, card-draft 300 s,
+arch-draft 240 s, stack-challenge 180 s, review 180 s, next-question, review-suggest, chat-turn and kind-classify
+120 s, everything else 90 s), and a model on your own hosts (the same test as the call cap and the $0 price) waits at
+least 240 s for every task. `spec config check` lists `timeout.<task>` with the value and where it came from. A call that
+times out is never retried; the error reads "model timed out after Ns (task X)".
 
 **Reasoning models.** A model that reasons can spend its whole token limit before it writes the JSON.
 When a reply is cut off, the error shows what the provider returned, for example

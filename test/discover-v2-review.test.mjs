@@ -290,7 +290,7 @@ describe('bring your own model (FR-615)', () => {
     const fetch = (u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason)));
     const m = new OpenAICompatibleModel({ baseUrl: 'http://x/v1', name: 'n', fetch, timeoutMs: 20 });
     await expect(m.run('ambition', {})).rejects.toThrow();
-    expect(new OpenAICompatibleModel({ baseUrl: 'http://x/v1', name: 'n' }).timeoutFor('ambition')).toBe(90000);
+    expect(new OpenAICompatibleModel({ baseUrl: 'https://x.example.com/v1', name: 'n' }).timeoutFor('ambition')).toBe(90000); // a paid API keeps 90 s; a bare host name is one of ours (FR-2070)
   });
 
   // R: FR-615

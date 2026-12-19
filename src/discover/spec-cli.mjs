@@ -34,7 +34,7 @@ import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
   nextItem, openQuestions, ensureOptions, checkEvidenceRoots, OPTION_IDS, applyAnswer, autoAnswer, approve, approvalBlockers, setTier, estimateFloor, effectiveTier,
-  RefusalError, DEFAULT_BUDGET, budgetOf, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions,
+  RefusalError, DEFAULT_BUDGET, budgetOf, runAmbition, addAmbition, runCompare, decideItem, allowThin, v2Questions, mergeBranches,
 } from './v2.mjs';
 import { renderQuestion } from './answer-format.mjs';
 import { resolveModel, keySource, NO_MODEL_MESSAGE } from './model.mjs';
@@ -170,6 +170,21 @@ export async function main(argv, opts = {}) {
       if (r.note) err(`!! ${r.note}`);
     } catch (e) { err(`!! no AI question: ${e.message}`); }
   };
+  // FR-2080: the next question and the review suggestions both read the redrawn graph and nothing the other writes, so they run together
+  // (the shared gate allows two calls at once) and their two states are put back into one. Same calls, same messages, in the same order.
+  const askAndSuggest = async (dir) => {
+    const { model: m } = model();
+    if (!m) return;
+    const base = loadState(dir);
+    const run = async (step, say) => { try { return { r: await step(), say: null }; } catch (e) { return { r: null, say: `!! ${say}: ${e.message}` }; } };
+    const [a, s] = await Promise.all([
+      run(() => aiNextQuestion(base, { model: m, budget: budget(), dir }), 'no AI question'),
+      run(() => suggestReviews(base, { model: m, budget: budget(), dir, force: false }), 'no review suggestions'),
+    ]);
+    const next = mergeBranches(base, a.r ? a.r.state : base, s.r ? s.r.state : base, ['reviews']);
+    saveState(dir, next);
+    for (const x of [a, s]) { if (x.say) err(x.say); else if (x.r && x.r.note) err(`!! ${x.r.note}`); }
+  };
   // Spec 007 B3: review rounds queued by a stakes change run again.
   const rerun = async (dir) => {
     const { model: m } = model();
@@ -200,8 +215,7 @@ export async function main(argv, opts = {}) {
     const { model: m } = model(); // a model that was meant but cannot be built throws here: loud
     if (!m) return; // no model at all: the work stays owed for a run that has one
     await redraw(dir, pw.qids[pw.qids.length - 1]); // once
-    await askNext(dir); // once
-    await suggest(dir); // once
+    await askAndSuggest(dir); // once each, together: both need only the redrawn graph (FR-2080)
     await rerun(dir);
     const { pendingWork, ...rest } = loadState(dir);
     saveState(dir, rest);
@@ -413,8 +427,7 @@ export async function main(argv, opts = {}) {
         // the same start path the dashboard's "+ New spec" uses; who set the stakes is recorded, an agent must give its reason
         const { dir, name } = beginSpec(root, { idea, answerMode, packText, paths: flags.paths || null, stakes: flags.stakes !== undefined ? String(flags.stakes) : null, rationale: flags.reason || null, by: actor, name: actor === 'human' ? (flags.as || config().human_name || null) : null });
         await redraw(dir, 'start'); // FR-713: the graph exists from the first message
-        await askNext(dir); // FR-723
-        await suggest(dir); // FR-726
+        await askAndSuggest(dir); // FR-723, FR-726: the first question and the review suggestions, together
         recordVersion(dir, { by: forcedBy ? 'agent' : 'human', trigger: 'start' }); // FR-716
         out(`Started specs/${name} (answer_mode=${answerMode}). The spec is live at specs/${name}/spec.md and grows with every answer.`);
         return await main(['next', '--spec', dir], opts);

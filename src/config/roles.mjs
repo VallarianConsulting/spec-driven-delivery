@@ -45,7 +45,7 @@ export class RoleRouter {
   async run(task, input = {}, opts = {}) {
     const { role, model } = this.modelFor(task);
     this.lastUsage = null;
-    this.lastRole = role;
-    try { return await model.run(task, input, opts); } finally { this.lastUsage = model.lastUsage ?? null; }
+    // FR-2080: two calls may be in flight at once, so the role and the usage are set when THIS call ends, not when it starts.
+    try { return await model.run(task, input, opts); } finally { this.lastRole = role; this.lastUsage = model.lastUsage ?? null; }
   }
 }

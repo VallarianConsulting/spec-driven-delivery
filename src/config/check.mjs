@@ -2,10 +2,11 @@
 // environment). Offline: it reads the file and the environment and nothing else. A secret is shown as the NAME of its
 // variable, never its value.
 import { flatten, ROLE_NAMES } from './definition.mjs';
-import { roleEnvName } from './roles.mjs';
-import { effectiveCalls } from './calls.mjs';
+import { roleEnvName, roleOf } from './roles.mjs';
+import { effectiveCalls, blockOf } from './calls.mjs';
+import { taskTimeout, showSeconds } from './timeouts.mjs';
 import { priceRow } from './price.mjs';
-import { providerSource } from '../discover/model.mjs';
+import { providerSource, withProvider, SYSTEM_PROMPTS } from '../discover/model.mjs';
 import { cwdRepoRoot } from '../discover/evidence-default.mjs';
 
 const lookup = (obj, path) => path.split('.').reduce((o, k) => (o !== null && typeof o === 'object' && k in o ? o[k] : undefined), obj);
@@ -46,6 +47,17 @@ export function resolvedSettings(config, env = process.env, { cwd = null } = {})
     let text = show(value);
     if (/\.api_key_env$|(^|\.)(host|port|user|pass)Env$/.test(r.path) && typeof value === 'string') text = `variable ${value} (${env[value] ? 'set' : 'not set'})`;
     rows.push({ path: r.path, value: text, source });
+  }
+  // FR-2070: the timeout each task will really get, and where it came from. The block is the one the task's model is built from
+  // (the role's own block laid over model, SPEC_BASE_URL laid over the address), judged by the one function in timeouts.mjs.
+  for (const task of Object.keys(SYSTEM_PROMPTS)) {
+    const role = Object.keys(config.roles || {}).length ? roleOf(task) : null;
+    let b = withProvider(blockOf(config, role, env), env);
+    const ownUrl = !!(role && config.roles[role] && config.roles[role].base_url);
+    if (env.SPEC_BASE_URL && !ownUrl && b.provider === 'openai-compatible') b = { ...b, base_url: env.SPEC_BASE_URL };
+    const t = taskTimeout(task, b);
+    const fromRole = role && config.roles[role] && config.roles[role].timeout_ms !== undefined;
+    rows.push({ path: `timeout.${task}`, value: showSeconds(t.ms), source: fromRole && t.source.startsWith('file') ? t.source.replace('timeout_ms', `roles.${role}.timeout_ms`) : t.source });
   }
   const notify = Array.isArray(config.notify) ? config.notify : null;
   if (notify) rows.push({ path: 'notify (entries)', value: `${notify.length} plug-in(s): ${notify.map((n) => n.type).join(', ') || 'none'}`, source: 'file' });
