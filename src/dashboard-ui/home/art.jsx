@@ -1,6 +1,6 @@
 // The small live diagrams of the tiles, drawn as the approved reference draws them (docs/dashboard/reference/home.html, from ink-orbit-features.tsx):
 // same viewBoxes, same classes (their CSS is in styles/shell.css), same motion values. Only the numbers and words come from the dashboard's data.
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 
 const EASE = [0.2, 0.7, 0.2, 1];
@@ -23,44 +23,102 @@ export function Ring({ done, total, label }) {
   );
 }
 
-/** Mini graph: the boxes of the architecture in their stages, one column per stage (viewBox 300x150). */
+// ---- Mini graph ----------------------------------------------------------------------------------------------------------
+const CHAR = 6.7; // one 11px mono character, in px; the diagram is drawn at the tile's own width so 1 unit is 1 px and text never needs scaling
+const NODE_H = 34; const GAP = 14;
+
+/** A box name as at most two lines of at most `cpl` characters, broken after - _ . / or a space where it can; { lines, whole }. */
+export function wrapLabel(name, cpl) {
+  const t = String(name ?? '');
+  if (t.length <= cpl) return { lines: [t], whole: true };
+  const parts = t.match(/[^-_./ ]+[-_./ ]?|[-_./ ]/g) || [t];
+  const lines = ['']; let whole = true;
+  for (let p of parts) {
+    while (p.length) {
+      const cur = lines[lines.length - 1];
+      if (cur.length + p.length <= cpl) { lines[lines.length - 1] = cur + p; p = ''; } else if (!cur && p.length > cpl) { lines[lines.length - 1] = p.slice(0, cpl); p = p.slice(cpl); if (lines.length === 2 && p) { whole = false; p = ''; } else if (p) lines.push(''); } else if (lines.length === 1) { lines.push(''); } else { whole = false; p = ''; }
+    }
+  }
+  if (!whole) { const l = lines[1] || lines[0]; lines[lines.length - 1] = `${l.slice(0, Math.max(1, cpl - 1))}\u2026`; }
+  return { lines: lines.filter((x) => x !== '' ), whole };
+}
+
+function useWidth(ref) {
+  const [w, setW] = useState(300);
+  useEffect(() => {
+    const el = ref.current; if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const set = () => { const x = Math.floor(el.getBoundingClientRect().width); if (x > 0) setW((o) => (o === x ? o : x)); };
+    set();
+    const ro = new ResizeObserver(set); ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
+/** Mini graph: the boxes of the architecture in their stages. Drawn at the tile's own width: left to right when every stage fits with its names
+ *  whole (two lines at most), otherwise top to bottom, so names are never cut to a few letters; a name that is still too long carries a title. */
 export function MiniGraph({ arch, label }) {
+  const holder = useRef(null);
+  const W = useWidth(holder);
+  const reduced = useReducedMotion();
   const comps = (arch && arch.components) || [];
   const byId = new Map(comps.map((c) => [c.id, c]));
-  const stages = (arch && arch.stages && arch.stages.length ? arch.stages : [{ ids: comps.map((c) => c.id) }]).slice(0, 5)
-    .map((s) => s.ids.filter((id) => byId.has(id)).slice(0, 4)).filter((s) => s.length);
-  const cols = Math.max(1, stages.length);
-  const gap = 16;
-  const w = Math.min(62, Math.floor((300 - 4 - (cols - 1) * gap) / cols));
-  const x0 = (300 - (cols * w + (cols - 1) * gap)) / 2;
+  const stages = (arch && arch.stages && arch.stages.length ? arch.stages : [{ ids: comps.map((c) => c.id) }])
+    .map((s) => s.ids.filter((id) => byId.has(id))).filter((s) => s.length);
+  const longest = Math.max(4, ...comps.map((c) => String(c.label || c.id).length));
+  const cpl = Math.max(6, Math.min(12, Math.ceil(longest / 2)));
+  const nodeW = Math.round(cpl * CHAR + 14);
   const pos = new Map();
-  stages.forEach((ids, c) => ids.forEach((id, r) => {
-    const cy = ids.length === 1 ? 77 : 28 + r * ((122 - 28) / (ids.length - 1));
-    pos.set(id, { x: x0 + c * (w + gap), y: cy });
-  }));
-  const edges = ((arch && arch.edges) || []).filter(([a, b]) => pos.has(a) && pos.has(b) && pos.get(a).x < pos.get(b).x);
-  const reduced = useReducedMotion();
+  let H; let lr = stages.length * nodeW + (stages.length - 1) * GAP <= W - 4;
+  const tallest = Math.max(1, ...stages.map((s) => Math.min(s.length, 4)));
+  if (lr) {
+    const w = Math.min(120, Math.floor((W - 4 - (stages.length - 1) * GAP) / stages.length));
+    const x0 = Math.round((W - (stages.length * w + (stages.length - 1) * GAP)) / 2);
+    H = Math.max(110, tallest * (NODE_H + 10) + 10);
+    stages.forEach((ids, c) => ids.slice(0, 4).forEach((id, r) => { const n = Math.min(ids.length, 4); pos.set(id, { x: x0 + c * (w + GAP), y: Math.round(H / 2 + (r - (n - 1) / 2) * (NODE_H + 10)), w }); }));
+  } else {
+    const per = Math.max(1, Math.floor((W - 4 + GAP) / (nodeW + GAP)));
+    const w = Math.min(160, Math.floor((W - 4 - (per - 1) * GAP) / per));
+    let row = 0;
+    stages.forEach((ids) => { for (let i = 0; i < ids.length; i += per) { const chunk = ids.slice(i, i + per); const x0 = Math.round((W - (chunk.length * w + (chunk.length - 1) * GAP)) / 2); chunk.forEach((id, k) => pos.set(id, { x: x0 + k * (w + GAP), y: 4 + row * (NODE_H + 22) + NODE_H / 2, w })); row += 1; } });
+    H = 4 + row * (NODE_H + 22) - 22 + 4;
+  }
+  const edges = ((arch && arch.edges) || []).filter(([a, b]) => pos.has(a) && pos.has(b) && a !== b);
+  const path = (a, b) => {
+    const p = pos.get(a); const q = pos.get(b);
+    if (lr && q.x > p.x) { const x1 = p.x + p.w; const mx = (q.x - x1) / 2; return `M${x1} ${p.y} C${x1 + mx} ${p.y} ${x1 + mx} ${q.y} ${q.x} ${q.y}`; }
+    if (!lr && q.y > p.y) { const y1 = p.y + NODE_H / 2; const y2 = q.y - NODE_H / 2; const my = (y2 - y1) / 2; return `M${p.x + p.w / 2} ${y1} C${p.x + p.w / 2} ${y1 + my} ${q.x + q.w / 2} ${y1 + my} ${q.x + q.w / 2} ${y2}`; }
+    return null;
+  };
+  const w2 = (id) => pos.get(id).w;
   return (
-    <svg className="dg diagram" viewBox="0 0 300 150" role="img" aria-label={label} data-testid="mini-graph" data-state="ready">
-      {edges.map(([a, b], i) => {
-        const p = pos.get(a); const q = pos.get(b);
-        const x1 = p.x + w; const x2 = q.x; const mx = (x2 - x1) / 2;
-        const d = `M${x1} ${p.y} C${x1 + mx} ${p.y} ${x1 + mx} ${q.y} ${x2} ${q.y}`;
-        const live = byId.get(a).new || byId.get(b).new;
-        return (
-          <g key={`${a}-${b}`}>
-            <path className={`e${live ? ' flow' : ''}`} d={d} />
-            {live && !reduced ? <circle r="2.2" className="pkt"><animateMotion dur={`${2.5 + (i % 2) * 0.3}s`} repeatCount="indefinite" path={d} /></circle> : null}
-          </g>
-        );
-      })}
-      {[...pos.entries()].map(([id, p]) => (
-        <motion.g key={id} className="n2" data-testid={`graph-node-${id}`} initial={reduced ? false : { opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: reduced ? 0 : 0.6, ease: EASE }} style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
-          <rect x={p.x} y={p.y - 16} width={w} height="32" rx="6" className={`node ${byId.get(id).new ? 'ok' : ''}`} />
-          <text x={p.x + w / 2} y={p.y} textAnchor="middle" dominantBaseline="central" fontSize="11" fontFamily="var(--mono)" fill="var(--fg2)">{clip(byId.get(id).label || id, Math.max(4, Math.floor(w / 7)))}</text>
-        </motion.g>
-      ))}
-    </svg>
+    <div ref={holder} style={{ width: '100%' }}>
+      <svg className="dg diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} data-testid="mini-graph" data-state="ready" data-layout={lr ? 'across' : 'down'}>
+        {edges.map(([a, b], i) => {
+          const d = path(a, b); if (!d) return null;
+          const live = byId.get(a).new || byId.get(b).new;
+          return (
+            <g key={`${a}-${b}`}>
+              <path className={`e${live ? ' flow' : ''}`} d={d} />
+              {live && !reduced ? <circle r="2.2" className="pkt"><animateMotion dur={`${2.5 + (i % 2) * 0.3}s`} repeatCount="indefinite" path={d} /></circle> : null}
+            </g>
+          );
+        })}
+        {[...pos.entries()].map(([id, p]) => {
+          const full = String(byId.get(id).label || id);
+          const { lines, whole } = wrapLabel(full, Math.max(4, Math.floor((p.w - 14) / CHAR)));
+          return (
+            <motion.g key={id} className="n2" data-testid={`graph-node-${id}`} initial={reduced ? false : { opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: reduced ? 0 : 0.6, ease: EASE }} style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+              {whole ? null : <title>{full}</title>}
+              <rect x={p.x} y={p.y - NODE_H / 2} width={p.w} height={NODE_H} rx="6" className={`node ${byId.get(id).new ? 'ok' : ''}`} />
+              <text x={p.x + p.w / 2} y={p.y} textAnchor="middle" dominantBaseline="central" fontSize="11" fontFamily="var(--mono)" fill="var(--fg2)">
+                {lines.map((l, i) => <tspan key={i} x={p.x + p.w / 2} y={p.y + (i - (lines.length - 1) / 2) * 13}>{l}</tspan>)}
+              </text>
+            </motion.g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
