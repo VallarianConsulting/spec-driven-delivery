@@ -22,8 +22,9 @@
 // when it is at the base and gone at head; CARRIED when it is on both (old debt, reported
 // with a pointer to VAL-1492, never failed). The baseline is always derived from git, never
 // written by hand; there is no allowlist. Every failure kind is ratcheted.
-// With --trunk (a push to the trunk, no PR base) <ref> is the previous trunk commit: the
-// totals are reported and the run fails only if the total went UP. Without --baseline the
+// With --trunk (a push to the trunk, no PR base) <ref> is the previous trunk commit (the push's
+// before-sha) and the compare is the SAME keyed one: a NEW key fails, cleared and carried keys
+// are reported, and an all-zero before-sha (first push) reports the totals and passes. Without --baseline the
 // collector behaves exactly as before (every failure fails; the dashboard workflow uses that).
 
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
@@ -336,11 +337,14 @@ if (!baselineRef) {
       const carried = headF.length - fresh.length;
       const sha7 = baseSha.slice(0, 7);
       if (trunk) {
-        const ok = headF.length <= baseF.length;
+        const ok = fresh.length === 0;
         ratchet = { mode: 'trunk', baselineRef, baselineSha: baseSha, baselineTotal: baseF.length, headTotal: headF.length, new: fresh, cleared, carried, ok };
-        lines.push(`TRUNK — ${headF.length} failure(s) now, ${baseF.length} on the previous trunk commit ${sha7}: ${ok ? 'the total did not go up' : 'the total WENT UP'}.`);
-        if (!ok) for (const f of fresh) lines.push(`  new on trunk: [${f.rule}] ${f.message}`);
-        lines.push(`  cleared: ${cleared.length}; carried over: ${carried} old failure(s), tracked in Linear VAL-1492.`);
+        lines.push(`TRUNK (VAL-1492) — ${headF.length} failure(s) now, ${baseF.length} on the previous trunk commit ${sha7}; keyed compare, only NEW failures fail.`);
+        lines.push(`  NEW failures (${fresh.length}):${fresh.length ? '' : ' none'}`);
+        for (const f of fresh) lines.push(`    [${f.rule}] ${f.message}`);
+        lines.push(`  CLEARED (${cleared.length}):${cleared.length ? '' : ' none'}`);
+        for (const f of cleared) lines.push(`    [${f.rule}] ${f.message}`);
+        lines.push(`  carried over: ${carried} old failure(s), tracked in Linear VAL-1492.`);
       } else {
         ratchet = { mode: 'pr', baselineRef, baselineSha: baseSha, baselineTotal: baseF.length, headTotal: headF.length, new: fresh, cleared, carried, ok: fresh.length === 0 };
         lines.push(`TRACE RATCHET (VAL-1492) — head compared with its merge base ${sha7} (base ${baselineRef}); only NEW failures fail.`);
@@ -370,7 +374,7 @@ if (!exitOk) {
     console.error(`\nTRACE CHECK FAILED — ${ratchet.new.length} NEW failure(s) (${ratchet.carried} carried-over old failure(s) not counted, VAL-1492):`);
     for (const f of ratchet.new) console.error(`  [${f.rule}] ${f.message}`);
   } else if (ratchet) {
-    console.error(`\nTRACE CHECK FAILED — the trunk total went up (${ratchet.baselineTotal} -> ${ratchet.headTotal}):`);
+    console.error(`\nTRACE CHECK FAILED — the push added ${ratchet.new.length} NEW failure(s) on the trunk (${ratchet.carried} carried over, VAL-1492):`);
     for (const f of ratchet.new) console.error(`  [${f.rule}] ${f.message}`);
   } else {
     console.error(`\nTRACE CHECK FAILED — ${result.failures.length} failure(s):`);

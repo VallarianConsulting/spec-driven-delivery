@@ -7,8 +7,8 @@ name: trace
 # VAL-1492: the check is a RATCHET. It runs the checker on the PR head and on the
 # merge base with the PR's base branch, and fails only on failures that are new
 # (present at head, absent at base). Old debt is carried, reported, never failed.
-# On a push to the trunk (no base) it reports the totals and fails only if the
-# total went up from the previous trunk commit. The baseline is always derived
+# On a push to the trunk (no base) it uses the same keyed compare against the
+# push's before-sha: a NEW key fails, cleared and carried keys are reported. The baseline is always derived
 # from git; there is no allowlist file and no exemption list.
 
 on:
