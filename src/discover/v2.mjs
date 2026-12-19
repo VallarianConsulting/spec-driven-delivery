@@ -25,6 +25,7 @@ import { NO_MODEL_MESSAGE } from './model.mjs';
 import { STAKES_QUESTION, STAKES_LABEL, stakesFromAnswer, setStakes, stakesOf } from './stakes.mjs';
 import { cutBlockers, cutsSection, verbatimRun } from './plain.mjs';
 import { shapeQuestions, shapeBlockers, RUNS_IT } from './shapes.mjs';
+import { answersForPrompt } from './prompt-context.mjs';
 
 // ---------------------------------------------------------------------------
 // B2 — the nine forced questions. `owner` decides who may answer in `evidence`
@@ -197,7 +198,7 @@ export async function ensureOptions(state, model, budget, qid) {
   let cur = state, v = null, m;
   for (let attempt = 0; attempt < 2 && !v; attempt++) {
     try {
-      m = await metered(cur, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: state.answers }, budget);
+      m = await metered(cur, model, 'options', { idea: state.idea, question: { id: q.id, prompt: q.prompt }, answers: answersForPrompt(state.answers) }, budget);
     } catch (e) {
       if (e instanceof BudgetError) return { state: cur, events: [{ type: 'budget', qid, message: e.message }] };
       throw e;
@@ -661,7 +662,7 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots, sa
     const judge = async (prefix = '') => {
       let jm;
       try {
-        jm = await metered(cur, model, 'judgment-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
+        jm = await metered(cur, model, 'judgment-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: answersForPrompt(cur.answers) }, budget);
       } catch (e) {
         if (e instanceof BudgetError) { decline('budget', e.message); return 'stop'; }
         throw e;
@@ -690,7 +691,7 @@ export async function autoAnswer(state, model, budget, { root, evidenceRoots, sa
     if (agentMode && q.owner === 'human') { if (await judge() === 'stop') break; continue; }
     let m;
     try {
-      m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: cur.answers }, budget);
+      m = await metered(cur, model, 'evidence-answer', { idea: cur.idea, question: { id: q.id, prompt: q.prompt, options: q.options, recommended: q.recommended }, answered: answersForPrompt(cur.answers) }, budget);
     } catch (e) {
       if (e instanceof BudgetError) { decline('budget', e.message); break; }
       throw e;
