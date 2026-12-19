@@ -40,10 +40,10 @@ describe('All specs at 390x844 (FR-789, FR-792)', () => {
   // R: FR-789
   it('the legacy single-spec address moves to /s/<id> so a bookmark carries the id', async () => {
     await phone.goto(d.url);
-    await phone.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await phone.waitForSelector('[data-testid="card-answer"]');
     expect(phone.url()).toMatch(/\/s\/[0-9a-f]{8}\.001-shapes-for-the-spec-tool$/);
     await phone.reload();
-    await phone.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await phone.waitForSelector('[data-testid="card-answer"]');
   });
 
   // R: FR-789, FR-792
@@ -96,8 +96,8 @@ describe('All specs at 390x844 (FR-789, FR-792)', () => {
     await phone.fill('[data-testid="new-idea"]', 'A tool that renames photos by date');
     await phone.click('[data-testid="new-start"]');
     await phone.waitForURL(/\/s\/[0-9a-f]{8}\.\d+-a-tool-that-renames/);
-    await phone.waitForSelector('#mroot [data-testid="question-text"]');
-    expect(await phone.$eval('#mroot [data-testid="question-text"]', (e) => e.textContent)).toMatch(/at stake/i);
+    await phone.waitForSelector('[data-testid="question-text"]');
+    expect(await phone.$eval('[data-testid="question-text"]', (e) => e.textContent)).toMatch(/at stake/i);
     await home(phone);
     expect((await rows(phone))[0].title).toMatch(/renames photos/i); // newest change first among the same status
   });
@@ -122,7 +122,7 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
     expect(await phone.$$eval('#croot footer button', (bs) => bs.map((b) => [b.textContent, b.getBoundingClientRect().height]))).toEqual([['Reopen as v2', 48], ['Archive', 48]]);
     expect(await phone.$eval('[data-testid="back"]', (e) => e.textContent.trim())).toBe('All specs');
     expect(await phone.$('#mroot')).toBeNull();
-    expect(await phone.evaluate(() => getComputedStyle(document.getElementById('root')).display)).toBe('none');
+    expect(await phone.evaluate(() => document.getElementById('root').childElementCount)).toBe(0); // the working page is not drawn under the close-out screen
   });
 
   // R: FR-792
@@ -168,7 +168,7 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
     const closedUrl = phone.url();
     await phone.click('[data-testid="reopen"]');
     await phone.waitForURL((u) => /\/s\//.test(u.href) && u.href !== closedUrl);
-    await phone.waitForSelector('#mroot [data-testid="tab-bar"]');
+    await phone.waitForSelector('[data-testid="card-answer"]');
     expect(phone.url()).toMatch(/-v2$/);
     expect(await phone.$('#croot')).toBeNull();
     await phone.goto(closedUrl);
@@ -176,14 +176,13 @@ describe('Closed spec at 390x844 (FR-785, FR-792)', { timeout: 40000 }, () => {
   });
 
   // R: FR-780
-  it('the Close this spec button on Wrap-up closes an approved, ticketed spec and shows the close-out screen', async () => {
+  it('the Close spec button in the page head closes an approved, ticketed spec and shows the close-out screen', async () => {
     await home(phone);
     await openRow(phone, 'Ready to close spec');
-    await phone.waitForSelector('#mroot [data-testid="tab-wrap"]');
-    await phone.click('#mroot [data-testid="tab-wrap"]');
-    await phone.waitForSelector('#mroot [data-testid="close-spec"]');
-    expect(await phone.$eval('#mroot [data-testid="close-spec"]', (b) => b.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
-    await phone.click('#mroot [data-testid="close-spec"]');
+    await phone.waitForSelector('[data-testid="close-spec"]');
+    expect(await phone.$eval('[data-testid="close-spec"]', (b) => b.getAttribute('aria-disabled'))).toBeNull(); // approved and ticketed: Close spec is live
+    expect(await phone.$eval('[data-testid="close-spec"]', (b) => b.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await phone.click('[data-testid="close-spec"]');
     await phone.waitForSelector('#croot [data-testid="closed-badge"]');
     expect(await phone.$eval('[data-testid="closed-meta"]', (e) => e.textContent)).toMatch(/^Closed \d\d-\d\d by Eric · locked$/);
   });

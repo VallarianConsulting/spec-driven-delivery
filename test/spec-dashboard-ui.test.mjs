@@ -8,7 +8,8 @@ import { makeRepo } from './helpers/dash-fixture.mjs';
 
 // Spec 006 stage 3: the page, proven by reading the DOM and computed styles
 // (never a screenshot). Red first.
-const T = { bg: 'rgb(14, 17, 22)', header: 'rgb(11, 14, 18)', panel: 'rgb(21, 26, 33)', border: 'rgb(38, 45, 55)', cardBorder: 'rgb(47, 55, 67)', text: 'rgb(230, 234, 240)', muted: 'rgb(139, 149, 163)', body: 'rgb(182, 191, 203)', accent: 'rgb(111, 211, 174)', accentLight: 'rgb(155, 229, 200)', newBg: 'rgb(18, 37, 31)', amber: 'rgb(227, 167, 59)' };
+// Graphite (spec 017 phase 1, docs/dashboard/reference/tokens.css): pure black, neutral grays, white; green is state only.
+const T = { bg: 'rgb(0, 0, 0)', panel: 'rgb(14, 14, 14)', rule: 'rgb(45, 45, 45)', rule3: 'rgb(78, 78, 78)', fg: 'rgb(255, 255, 255)', fg2: 'rgb(230, 230, 230)', fg3: 'rgb(214, 214, 214)', dim2: 'rgb(146, 146, 146)', grn: 'rgb(52, 211, 153)', grnSoft: 'rgb(167, 243, 208)', grnA18: 'rgba(52, 211, 153, 0.18)', a05: 'rgba(255, 255, 255, 0.05)' };
 const ARCH1 = { components: [{ id: 'intake', label: 'order intake' }, { id: 'queue', label: 'render queue', new: true }], edges: [['intake', 'queue']] };
 const ARCH2 = { components: [{ id: 'intake', label: 'order intake' }, { id: 'queue', label: 'render queue' }, { id: 'voice', label: 'voice (one take)', new: true }], edges: [['intake', 'queue'], ['queue', 'voice']] };
 
@@ -37,52 +38,62 @@ const css = (sel, prop) => page.$eval(sel, (el, p) => getComputedStyle(el)[p], p
 
 describe('tokens and fonts', () => {
   // R: FR-672
-  it('uses the approved colors on body, header, panels and text', async () => {
+  it('uses the Graphite tokens on the page, the top bar, the cards and the text (hatch on pure black, 2px cards with four corner brackets)', async () => {
     expect(await css('body', 'backgroundColor')).toBe(T.bg);
-    expect(await css('header', 'backgroundColor')).toBe(T.header);
-    expect(await css('header', 'borderBottomColor')).toBe(T.border);
+    expect(await css('body', 'backgroundImage')).toMatch(/repeating-linear-gradient\(135deg/);
+    expect(await css('header.top', 'position')).toBe('sticky');
+    expect(await css('header.top', 'height')).toBe('64px');
+    expect(await css('header.top', 'borderBottomColor')).toBe('rgba(0, 0, 0, 0)');
+    expect(await css('[data-testid="card-answer"]', 'backgroundColor')).toBe(T.panel);
+    expect(await css('[data-testid="card-answer"]', 'borderTopColor')).toBe(T.rule);
+    expect(await css('[data-testid="card-answer"]', 'borderTopLeftRadius')).toBe('2px');
+    expect(await page.$$eval('[data-testid="card-answer"] > .ibc', (b) => b.length)).toBe(4);
     expect(await css('[data-card]', 'backgroundColor')).toBe(T.panel);
-    expect(await css('[data-card]', 'borderTopColor')).toBe(T.cardBorder);
-    expect(await css('h1', 'color')).toBe(T.text);
-    expect(await css('section[aria-label="Written spec"] p', 'color')).toBe(T.body);
+    expect(await css('[data-card]', 'borderTopColor')).toBe(T.rule3);
+    expect(await css('h1', 'color')).toBe(T.fg);
+    expect(await css('[data-testid="card-spec"] .doc p', 'color')).toBe(T.fg3);
+    expect(await css('[data-testid="card-spec"] .eyebrow', 'color')).toBe(T.dim2);
   });
 
   // R: FR-672
-  it('uses JetBrains Mono for labels and code, Inter for body', async () => {
-    expect(await css('header', 'fontFamily')).toMatch(/Inter/); // spec 010: sans for reading, mono only for ids and paths
-    expect(await css('header span[style*="JetBrains"]', 'fontFamily')).toMatch(/JetBrains Mono/);
+  it('uses JetBrains Mono for labels and code, Inter for body, and no serif fallback', async () => {
+    expect(await css('header.top', 'fontFamily')).toMatch(/Inter/);
+    expect(await css('.eyebrow', 'fontFamily')).toMatch(/JetBrains Mono/);
     expect(await css('[data-card]', 'fontFamily')).toMatch(/JetBrains Mono/);
     expect(await css('h1', 'fontFamily')).toMatch(/Inter/);
-    expect(await css('section[aria-label="Written spec"] p', 'fontFamily')).toMatch(/Inter/);
+    expect(await css('[data-testid="card-spec"] .doc p', 'fontFamily')).toMatch(/Inter/);
+    expect(await css('body', 'fontFamily')).not.toMatch(/Times/);
     const loaded = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '')); });
     expect(loaded).toEqual(expect.arrayContaining(['Inter', 'JetBrains Mono']));
   });
 
   // R: FR-672
-  it('highlights the recommended option, the lit new card and the amber needs-you label', async () => {
-    expect(await css('button[data-option][data-recommended="true"]', 'borderTopColor')).toBe(T.accent);
-    expect(await css('button[data-option][data-recommended="true"]', 'backgroundColor')).toBe(T.newBg);
-    expect(await css('button[data-option]:not([data-recommended="true"])', 'borderTopColor')).toBe(T.border);
-    expect(await css('[data-card][data-new="true"]', 'borderTopColor')).toBe(T.accent);
-    expect(await css('[data-card][data-new="true"]', 'backgroundColor')).toBe(T.newBg);
-    expect(await css('[data-card][data-new="true"]', 'color')).toBe(T.accentLight);
-    expect(await css('[data-card][data-new="true"]', 'boxShadow')).toMatch(/111, 211, 174/);
+  it('marks the chosen option, the new box and the waiting state with Graphite state: a white choice border, a green new box, a Needs you chip', async () => {
+    expect(await css('button[data-option][data-recommended="true"]', 'borderTopColor')).toBe(T.fg);
+    expect(await css('button[data-option][data-recommended="true"]', 'backgroundColor')).toBe(T.a05);
+    expect(await page.$eval('button[data-option][data-recommended="true"]', (e) => e.getAttribute('aria-checked'))).toBe('true');
+    expect(await css('button[data-option]:not([data-recommended="true"])', 'borderTopColor')).toBe(T.rule);
+    expect(await css('[data-card][data-new="true"]', 'borderTopColor')).toBe(T.grn);
+    expect(await css('[data-card][data-new="true"]', 'backgroundColor')).toBe(T.grnA18);
+    expect(await css('[data-card][data-new="true"]', 'color')).toBe(T.grnSoft);
     expect(await page.$eval('[data-card][data-new="true"]', (e) => e.textContent)).toContain('+new');
-    expect(await css('[data-needs-you]', 'color')).toBe(T.amber);
-    expect(await page.$eval('[data-needs-you]', (e) => e.textContent)).toMatch(/needs you/i);
-    expect(await css('[data-waiting]', 'color')).toBe(T.amber);
-    expect(await page.$eval('[data-waiting]', (e) => e.textContent)).toMatch(/waiting on you/);
+    expect(await css('[data-needs-you]', 'color')).toBe(T.dim2);
+    expect(await page.$eval('[data-needs-you]', (e) => e.textContent)).toMatch(/question \d+ of \d+/i);
+    expect(await css('[data-testid="needs-you"]', 'color')).toBe(T.fg3);
+    expect(await page.$eval('[data-testid="needs-you"]', (e) => e.textContent)).toMatch(/needs you/i);
+    expect(await css('p[data-waiting]', 'color')).toBe(T.dim2);
+    expect(await page.$eval('p[data-waiting]', (e) => e.textContent)).toMatch(/waiting on you/);
   });
 
   // R: FR-672
-  it('draws an external service as the mock does: dashed #2F3743 border, #B6BFCB text, narrow card', async () => {
+  it('draws an external service as the reference does: dashed rule3 border, fg2 text, narrow card', async () => {
     const { writeFileSync } = await import('node:fs');
     writeFileSync(`${repo.dir}/arch.json`, JSON.stringify({ components: [{ id: 'intake', label: 'order intake' }, { id: 'copy-bot', label: 'copy bot', external: true }], edges: [['copy-bot', 'intake']] }));
     await page.reload();
     await page.waitForSelector('[data-card="copy-bot"]');
     expect(await css('[data-card="copy-bot"]', 'borderTopStyle')).toBe('dashed');
-    expect(await css('[data-card="copy-bot"]', 'borderTopColor')).toBe(T.cardBorder);
-    expect(await css('[data-card="copy-bot"]', 'color')).toBe(T.body);
+    expect(await css('[data-card="copy-bot"]', 'borderTopColor')).toBe(T.rule3);
+    expect(await css('[data-card="copy-bot"]', 'color')).toBe(T.fg2);
     expect(await page.$eval('[data-card="copy-bot"]', (e) => e.getBoundingClientRect().width)).toBe(128);
     writeFileSync(`${repo.dir}/arch.json`, JSON.stringify(ARCH1));
     await page.reload();
@@ -118,30 +129,39 @@ describe('token hygiene', () => {
 });
 
 describe('layout', () => {
-  const boxes = () => page.evaluate(() => ['Questions', 'Written spec', 'Shape graph'].map((l) => { const r = document.querySelector(`section[aria-label="${l}"]`).getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width }; }));
+  // all three read in one go, so nothing can move between the reads
+  const boxes = () => page.evaluate(() => ['card-answer', 'card-spec', 'card-graph'].map((t) => { const r = document.querySelector(`[data-testid="${t}"]`).getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width, h: r.height }; }));
 
   // R: FR-673
-  it('is three columns (chat and question, written spec, shape graph) under a status bar and tabs at 1600px', async () => {
+  it('is the reference grid at 1600px: the top bar, then the answer (5 of 12) beside the written spec (7 of 12), and the shape graph full width below', async () => {
     await page.setViewportSize({ width: 1600, height: 1100 });
-    const [q, s, a] = await boxes();
-    expect(Math.abs(q.y - a.y)).toBeLessThan(2);
-    expect(Math.abs(a.y - s.y)).toBeLessThan(2);
-    expect(q.x).toBeLessThan(s.x);
-    expect(s.x).toBeLessThan(a.x);
-    expect(q.w).toBeGreaterThan(a.w); // spec 010: the chat and question column is the widest, the spec and graph are secondary
-    expect(q.w).toBeGreaterThan(s.w);
-    const hb = await page.$eval('header', (h) => h.getBoundingClientRect().bottom);
+    const [q, sp, g] = await boxes();
+    expect(Math.abs(q.y - sp.y)).toBeLessThan(2);
+    expect(q.x).toBeLessThan(sp.x);
+    expect(sp.w).toBeGreaterThan(q.w); // the reference: c5 beside c7
+    expect(Math.abs(q.w / sp.w - 5 / 7)).toBeLessThan(0.08);
+    expect(g.y).toBeGreaterThanOrEqual(Math.max(q.y + q.h, sp.y + sp.h) - 1);
+    expect(g.w).toBeGreaterThan(sp.w);
+    expect(Math.abs(g.w - (sp.x + sp.w - q.x))).toBeLessThan(2); // full width
+    const hb = await page.$eval('header.top', (h) => h.getBoundingClientRect().bottom);
     expect(hb).toBeLessThanOrEqual(q.y + 1);
   });
 
   // R: FR-673
-  it('at 390px the desktop columns give way to the phone page (four tabs) with no sideways page scroll', async () => {
+  it('at 390px it is the same page in one column: the cards stack, the page links move to the bottom bar, nothing scrolls sideways, and there is no second phone page', async () => {
     await page.setViewportSize({ width: 390, height: 900 });
-    await page.waitForSelector('#mroot nav.tabs');
-    expect(await page.$eval('#root', (e) => getComputedStyle(e).display)).toBe('none');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('nav.tabbar')).display !== 'none');
+    expect(await page.$('#mroot')).toBeNull();
+    expect(await page.$eval('nav.tabbar', (n) => { const r = n.getBoundingClientRect(); return { pos: getComputedStyle(n).position, bottom: r.bottom, h: r.height }; })).toMatchObject({ pos: 'fixed', bottom: 900 });
+    expect(await page.$eval('nav.nav', (n) => getComputedStyle(n).display)).toBe('none');
+    const [q, sp, g] = await boxes();
+    expect(Math.abs(q.x - sp.x)).toBeLessThan(2);
+    expect(Math.abs(q.x - g.x)).toBeLessThan(2);
+    expect(sp.y).toBeGreaterThanOrEqual(q.y + q.h - 1);
+    expect(g.y).toBeGreaterThanOrEqual(sp.y + sp.h - 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.setViewportSize({ width: 1600, height: 1100 });
-    await page.waitForFunction(() => !document.querySelector('#mroot'));
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('nav.tabbar')).display === 'none');
   });
 });
 
@@ -209,15 +229,14 @@ describe('answering and animation', () => {
 describe('quiet answer log (FR-734)', () => {
   // R: FR-734
   it('shows one closed line per round, with the full answer only after a tap', async () => {
-    await page.click('[data-testid="dtab-log"]'); // spec 010: the full log lives in the Log tab
     const rounds = await page.$$eval('[data-role="log"] details[data-round]', (ds) => ds.map((d) => ({ open: d.open, summary: d.querySelector('summary').textContent })));
     expect(rounds.length).toBeGreaterThan(0);
     expect(rounds.every((r) => !r.open && /^Round \d+ answered/.test(r.summary))).toBe(true);
     const first = page.locator('[data-role="log"] details[data-round]').first();
-    expect(await first.locator('div').first().isVisible()).toBe(false);
+    expect(await first.locator('p').first().isVisible()).toBe(false);
     await first.locator('summary').click();
-    expect(await first.locator('div').first().isVisible()).toBe(true);
-    await page.click('[data-testid="dtab-interview"]');
+    expect(await first.locator('p').first().isVisible()).toBe(true);
+    await first.locator('summary').click();
   });
 });
 
@@ -233,82 +252,78 @@ describe('contract cards on the graph (FR-738)', () => {
   });
 });
 
-// T-952 (FR-1010..FR-1015): the calm desktop layout. Proven by reading the DOM at 1440x900, never a screenshot. Red first.
-describe('calm desktop layout (spec 010)', () => {
+// The reference page (spec 017): the same page at every width, checked in the DOM at 1440x900 and 390x844, never in a screenshot. Red first.
+describe('the reference page (spec 017)', () => {
   const vis = (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }); });
-  const gone = async (sel) => !(await vis(sel));
   // R: FR-1010
-  it('shows the answer, the written spec and the shape graph together on one page at 1440x900', async () => {
+  it('shows the answer, the written spec and the shape graph together on one page at 1440x900, under the top bar and the Answer / Spec / Graph switch', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const l of ['Questions', 'Written spec', 'Shape graph']) expect(await vis(`section[aria-label="${l}"]`)).toBe(true);
-    expect(await page.$$eval('nav[data-role="dtabs"] a[data-tab]', (as) => as.map((a) => a.textContent))).toEqual(['Interview', 'Log', 'Stack']);
-    expect(await page.$eval('[data-testid="dtab-library"]', (a) => a.getAttribute('href'))).toBe('/library');
-    expect(await page.$('nav.tabs')).toBeNull(); // the phone tab bar is not built
+    for (const t of ['card-answer', 'card-spec', 'card-graph']) expect(await vis(`[data-testid="${t}"]`), t).toBe(true);
+    expect(await page.$$eval('.seg [data-testid^="dtab-"]', (bs) => bs.map((b) => b.textContent))).toEqual(['Answer', 'Spec', 'Graph']);
+    expect(await page.$$eval('nav.nav a', (as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['Library', '/library'], ['Spec', expect.stringMatching(/^\/(s\/.+)?$/)], ['Connections', '/connections']]);
+    expect(await page.$eval('[data-testid="brand"]', (a) => a.textContent)).toBe('Speckter');
+    expect(await page.$eval('nav.tabbar', (n) => getComputedStyle(n).display)).toBe('none'); // the phone bar is not drawn
+    expect(await page.$('#mroot')).toBeNull();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
   // R: FR-1016
-  it('anchors the chat top left and the question right under it, both bigger than the spec and the graph', async () => {
+  it('puts the answer card top left, right under the page head', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const b = await page.evaluate(() => { const r = (sel) => { const e = document.querySelector(sel).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }; return { chat: r('details[data-role="chat-dropdown"]'), card: r('[data-role="question-card"]'), spec: r('section[aria-label="Written spec"]'), graph: r('section[aria-label="Shape graph"]'), header: r('header'), pane: r('section[aria-label="Questions"]') }; });
-    expect(b.chat.y).toBeLessThan(b.card.y);
-    expect(Math.abs(b.chat.x - b.card.x)).toBeLessThan(2);
-    expect(b.chat.y - (b.header.y + b.header.h)).toBeLessThan(120);
-    expect(b.chat.h).toBeGreaterThanOrEqual(200);
-    expect(b.card.y + b.card.h).toBeLessThanOrEqual(b.pane.y + b.pane.h + 1); // the question card is never cut off
-    expect(b.chat.w).toBeGreaterThan(b.spec.w);
-    expect(b.chat.w).toBeGreaterThan(b.graph.w);
+    const b = await page.evaluate(() => { const r = (sel) => { const e = document.querySelector(sel).getBoundingClientRect(); return { x: e.x, y: e.y, w: e.width, h: e.height }; }; return { card: r('[data-testid="card-answer"]'), spec: r('[data-testid="card-spec"]'), top: r('header.top'), head: r('.pagehead'), bar: r('[data-testid="progress-bar"]') }; });
+    expect(b.card.y).toBeGreaterThan(b.head.y + b.head.h - 1);
+    expect(b.card.y - (b.top.y + b.top.h)).toBeLessThan(260);
+    expect(b.card.x).toBeLessThan(b.spec.x);
+    expect(b.card.h).toBeGreaterThanOrEqual(200);
+    expect(b.bar.y).toBeLessThan(b.card.y);
   });
   // R: FR-1011
-  it('splits the header into name and status on the left and progress and cost meters on the right', async () => {
-    expect(await page.$eval('header [data-role="meter-progress"]', (e) => e.textContent)).toMatch(/\d+ of \d+ answered/);
-    expect(await page.$eval('header [data-role="meter-cost"]', (e) => e.textContent)).toMatch(/Model spend \$\d+\.\d\d of \$\d+\.\d\d/);
-    expect(await page.$eval('header h1', (e) => e.textContent.length)).toBeGreaterThan(0);
+  it('puts the name and the state in the page head, and the progress and the cost beside them: the progress bar, Close spec and Approve', async () => {
+    expect(await page.$eval('[data-role="meter-progress"]', (e) => e.textContent)).toMatch(/\d+ of \d+ answered/);
+    expect(await page.$eval('[data-role="meter-cost"]', (e) => e.textContent)).toMatch(/Model spend \$\d+\.\d\d of \$\d+\.\d\d/);
+    expect(await page.$eval('h1[data-testid="spec-title"]', (e) => e.textContent.length)).toBeGreaterThan(0);
+    const pb = await page.$eval('[role="progressbar"]', (e) => ({ now: Number(e.getAttribute('aria-valuenow')), max: Number(e.getAttribute('aria-valuemax')), w: e.querySelector('i').style.width }));
+    expect(pb.max).toBeGreaterThan(0);
+    expect(pb.now).toBeLessThanOrEqual(pb.max);
+    expect(pb.w).toBe(`${Math.round((100 * pb.now) / pb.max)}%`);
+    expect(await page.$eval('[data-testid="approve-spec"]', (e) => e.textContent)).toMatch(/^Approve/);
+    expect(await page.$eval('[data-testid="close-spec"]', (e) => [e.textContent, e.getAttribute('aria-disabled')])).toEqual(['Close spec', 'true']);
+    expect(await page.$eval('[data-role="stakes-select"]', (e) => e.getAttribute('aria-label'))).toBe('what is at stake');
+    expect(await page.$eval('[data-role="live"]', (e) => e.textContent)).toMatch(/live/);
   });
   // R: FR-1012
-  it('folds the reviews into one Ask for a review menu that opens and closes', async () => {
-    expect(await page.$$('header [data-role="review-dropdown"]')).toHaveLength(1);
-    expect(await gone('[data-role="reviews"]')).toBe(true);
-    await page.click('[data-role="review-summary"]');
-    expect(await vis('[data-role="reviews"]')).toBe(true);
-    await page.click('[data-role="review-summary"]');
-    expect(await gone('[data-role="reviews"]')).toBe(true);
+  it('has the reviews as a card of their own: suggested ones with a Run button, and one button per review in the menu', async () => {
+    expect(await vis('[data-testid="card-reviews"]')).toBe(true);
+    expect(await page.$$eval('[data-role="review-menu"] button[data-review]', (bs) => bs.length)).toBeGreaterThanOrEqual(4);
+    expect(await page.$eval('[data-role="reviews"] .eyebrow', (e) => e.textContent)).toBe('Reviews and cuts');
   });
   // R: FR-1013
-  it('folds the session chat and each written-spec section into drop-downs that collapse and expand', async () => {
-    const chat = page.locator('details[data-role="chat-dropdown"]');
-    expect(await chat.evaluate((d) => d.open)).toBe(true);
-    await chat.locator('summary').click();
-    expect(await chat.evaluate((d) => d.open)).toBe(false);
-    expect(await gone('#chat')).toBe(true);
-    await chat.locator('summary').click();
-    expect(await chat.evaluate((d) => d.open)).toBe(true);
-    const secs = page.locator('section[aria-label="Written spec"] details[data-role="spec-section"]');
-    expect(await secs.count()).toBeGreaterThan(0);
-    const first = secs.first();
-    const was = await first.evaluate((d) => d.open);
-    await first.locator('summary').click();
-    expect(await first.evaluate((d) => d.open)).toBe(!was);
-    await first.locator('summary').click();
-    expect(await first.evaluate((d) => d.open)).toBe(was);
+  it('has the session chat as a card of its own, and every section of the written spec as a heading with its paragraphs', async () => {
+    expect(await vis('#chat')).toBe(true);
+    expect(await vis('[data-action="chat"]')).toBe(true);
+    expect(await page.$eval('#chat', (e) => e.getAttribute('placeholder'))).toMatch(/message the spec model/);
+    const heads = await page.$$eval('[data-testid="card-spec"] h3[data-role="spec-section"]', (hs) => hs.map((h) => h.dataset.heading));
+    expect(heads.length).toBeGreaterThan(0);
+    expect(await page.$$eval('[data-testid="card-spec"] .doc p', (ps) => ps.length)).toBeGreaterThan(0);
   });
   // R: FR-1014
-  it('keeps the tabs for the rest only: Log and Stack switch, and the three panes come back on Interview', async () => {
-    await page.click('[data-testid="dtab-stack"]');
+  it('the Answer / Spec / Graph switch takes you to its card and marks it; the log and the stack are cards on the same page', async () => {
+    for (const [id, card] of [['graph', 'card-graph'], ['spec', 'card-spec'], ['answer', 'card-answer']]) {
+      await page.$eval(`[data-testid="dtab-${id}"]`, (b) => b.click()); // the sticky top bar covers the switch once the page has scrolled
+      expect(await page.$eval(`[data-testid="dtab-${id}"]`, (a) => a.getAttribute('aria-pressed'))).toBe('true');
+      expect(await page.$$eval('.seg [aria-pressed="true"]', (a) => a.length)).toBe(1);
+      await page.waitForFunction((t) => { const r = document.querySelector(`[data-testid="${t}"]`).getBoundingClientRect(); return r.top > -2 && r.top < 400; }, card, { timeout: 5000 });
+    }
     expect(await vis('[data-role="stack-table"]')).toBe(true);
-    expect(await gone('section[aria-label="Written spec"]')).toBe(true);
-    expect(await page.$eval('[data-testid="dtab-stack"]', (a) => a.getAttribute('aria-selected'))).toBe('true');
-    await page.click('[data-testid="dtab-log"]');
     expect(await vis('[data-role="log"]')).toBe(true);
-    expect(await gone('[data-role="stack-table"]')).toBe(true);
-    await page.click('[data-testid="dtab-interview"]');
-    for (const l of ['Questions', 'Written spec', 'Shape graph']) expect(await vis(`section[aria-label="${l}"]`)).toBe(true);
   });
   // R: FR-1015
-  it('under 1024px the page is the old layout again (no tabs, no drop-downs) and comes back at 1440', async () => {
+  it('at 900px the cards still sit side by side, at 390px they stack, and at 1440px they sit side by side again', async () => {
+    const two = () => page.evaluate(() => { const a = document.querySelector('[data-testid="card-answer"]').getBoundingClientRect(); const b = document.querySelector('[data-testid="card-spec"]').getBoundingClientRect(); return Math.abs(a.y - b.y) < 2 && a.x < b.x; });
     await page.setViewportSize({ width: 900, height: 900 });
-    await page.waitForSelector('section[aria-label="Architecture and stack"]');
-    expect(await page.$('nav[data-role="dtabs"]')).toBeNull();
+    expect(await two()).toBe(true);
+    await page.setViewportSize({ width: 390, height: 900 });
+    expect(await two()).toBe(false);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForSelector('section[aria-label="Shape graph"]');
+    expect(await two()).toBe(true);
   });
 });

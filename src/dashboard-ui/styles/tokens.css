@@ -1,0 +1,33 @@
+/* Speckter dashboard: Graphite tokens (spec 017, phase 1 look reference).
+   Colour values are VERBATIM from vallaryn-site, branch laureline-v2b-cards, vallarian/tour/tour.css lines 2-25
+   (Eric picked Graphite 2026-12-18: pure black, neutral grays, white, no hue). No new hex is invented here.
+   Hue is used for STATE only: red = wrong/error (--red2), green = done/pass (--grn, --grn-soft, --grn-dim, --grn-a18).
+   Dark is the primary look (default). Light (#EDEDED paper) is optional: <html data-theme="light">. */
+:root{--cy:#E6E6E6;--ice:#FFFFFF;--am:#F2F2F2;--red:#FF6B63;--grn:#34D399;--vio:#9A9A9A;--mut:#8E8E8E;--line:#232323;--panel:#0E0E0E;
+ --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--sans:'Inter','Instrument Sans',system-ui,sans-serif;--acc:var(--am)}
+:root{--bg:#000;--bg0:rgba(0,0,0,0);--fg:#fff;--fg2:#E6E6E6;--fg3:#D6D6D6;--fg4:#CCCCCC;--dim:#8D8D8D;--dim2:#929292;--ph:#9D9D9D;
+ --rule:#2D2D2D;--rule2:#3E3E3E;--rule3:#4E4E4E;--rule4:#6F6F6F;--track:#373737;
+ --panel-bg:rgba(11,11,13,.94);--scrim:rgba(0,0,0,.84);--scrim2:rgba(0,0,0,.82);--shadow:rgba(0,0,0,.8);
+ --cy-dim:#5A5A5A;--cy-a05:rgba(255,255,255,.05);--cy-a06:rgba(255,255,255,.06);--cy-a07:rgba(255,255,255,.07);--cy-a16:rgba(255,255,255,.16);
+ --am-hi:#FFFFFF;--red2:#ff5a52;--red-soft:#FFC9C5;--grn-soft:#A7F3D0;--grn-dim:#1E6B50;--grn-a18:rgba(52,211,153,.18);--fg-a02:rgba(255,255,255,.02);
+ --vm-gold:#A2A2A2;--vm-gold-ink:#111111;--vm-hover:rgba(255,255,255,.06);--vm-line:rgba(255,255,255,.14);--vm-sheet-bg:rgba(17,17,17,.94);--vm-sheet-ink:#E1E1E1;--vm-sheet-edge:rgba(255,255,255,.08);--vm-sheet-shadow:rgba(0,0,0,.8);--vm-sheet-solid:#111111}
+:root{--cap-dim:#B7B7B7;--cap-hl:rgba(255,255,255,.18);--clip-bg:#0E0E10;--sheet-bg:#0E0E0E;--sheet-line:#2C2C2C;--grab:#363636;--input-line:#3D3D3D;--chev:#5E5E5E;--prod-line:#1D1D1D;
+ --bub-her:#161616;--bub-her-ink:#E6E6E6;--bub-you:#222222;--bub-you-ink:#FFFFFF;--dim-scrim:rgba(0,0,0,.72)}
+html[data-theme=light]{color-scheme:light;--acc:var(--am);--cy:#1A1A1A;--ice:#000000;--am:#111111;--red:#B3372A;--grn:#17694A;--vio:#5A5A5A;--mut:#5E5E5E;--line:#D6D6D6;--panel:#F7F7F7;
+ --bg:#EDEDED;--bg0:rgba(237,237,237,0);--fg:#101010;--fg2:#222222;--fg3:#292929;--fg4:#404040;--dim:#6E6E6E;--dim2:#606060;--ph:#606060;
+ --rule:#C2C2C2;--rule2:#B5B5B5;--rule3:#A4A4A4;--rule4:#808080;--track:#C4C4C4;
+ --panel-bg:rgba(246,246,246,.94);--scrim:rgba(246,246,246,.94);--scrim2:rgba(246,246,246,.92);--shadow:rgba(49,49,49,.22);
+ --cy-dim:#9A9A9A;--cy-a05:rgba(0,0,0,.06);--cy-a06:rgba(0,0,0,.07);--cy-a07:rgba(0,0,0,.07);--cy-a16:rgba(0,0,0,.15);
+ --am-hi:#000000;--red2:#B3372A;--red-soft:#8E2A20;--grn-soft:#17694A;--grn-dim:#8DBFA6;--grn-a18:rgba(23,105,74,.14);--fg-a02:rgba(16,16,16,.03);
+ --vm-gold:#A2A2A2;--vm-gold-ink:#111111;--vm-hover:rgba(16,16,16,.07);--vm-line:rgba(16,16,16,.18);--vm-sheet-bg:rgba(17,17,17,.94);--vm-sheet-ink:#E1E1E1;--vm-sheet-edge:rgba(255,255,255,.08);--vm-sheet-shadow:rgba(0,0,0,.8);--vm-sheet-solid:#111111;
+ --cap-dim:#535353;--cap-hl:rgba(0,0,0,.15);--clip-bg:#0E0E10;--sheet-bg:#F6F6F6;--sheet-line:#C2C2C2;--grab:#B5B5B5;--input-line:#A4A4A4;--chev:#808080;--prod-line:#C4C4C4;
+ --bub-her:#ECECEC;--bub-her-ink:#1A1A1A;--bub-you:#DCDCDC;--bub-you-ink:#000000;--dim-scrim:rgba(237,237,237,.76)}
+
+/* ---- structure tokens (no colour): spacing, radii, type, motion ---- */
+:root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+ --r-card:2px;--r-ctl:10px;--r-pill:999px;--r-chip:6px;
+ --bw:1px;--tap:44px;--gutter:24px;--maxw:1280px;
+ --t-display:600 28px/1.15 var(--sans);--t-h1:600 22px/1.2 var(--sans);--t-h2:600 15px/1.3 var(--sans);--t-body:400 14px/1.5 var(--sans);--t-small:400 13px/1.45 var(--sans);--t-micro:500 11px/1.2 var(--mono);--t-code:500 13px/1.4 var(--mono);--t-num:600 30px/1 var(--sans);
+ --ease:cubic-bezier(.2,.7,.2,1);--d-fast:160ms;--d-med:240ms;--d-slow:600ms}
+@media(max-width:700px){:root{--t-micro:500 12px/1.2 var(--mono)}}
+@media(max-width:600px){:root{--gutter:16px;--t-display:600 24px/1.15 var(--sans)}}

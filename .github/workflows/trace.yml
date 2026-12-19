@@ -37,6 +37,9 @@ jobs:
       - name: browser for the spec dashboard UI tests (Playwright, headless, tests only)
         run: npx playwright install --with-deps chromium
 
+      - name: the committed dashboard build matches its source (spec 017 FR-1600)
+        run: npm run check:ui
+
       - name: unit suite (every failure class has a fixture)
         run: npx vitest run
 

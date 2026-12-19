@@ -1,0 +1,7 @@
+/* Small additions the reference pages do not need but the live pages do. No new colours: only tokens from tokens.css. */
+.say.warn{color:var(--fg3)}
+.authcard .step{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--rule);padding-top:16px}
+.authcard .sub{margin:0;font:var(--t-body);color:var(--dim2)}
+/* The orbit is wider than a phone and the page clips it. overflow:hidden still lets focus scroll the clipped box sideways (it did, by 33px, after the
+   button was pressed); clip does not. */
+.center{overflow:clip}
