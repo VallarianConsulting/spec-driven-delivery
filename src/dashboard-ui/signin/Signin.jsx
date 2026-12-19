@@ -26,13 +26,16 @@ export function Signin({ link = false }) {
   const [linkBusy, setLinkBusy] = useState(false);
   const waiting = useRef(0);
   const isLink = link;
+  // T-1612: the signed-out confirmation is a state of this page. The sign-out bar lands here at /?signedout=1; the query is the trigger and
+  // stays in the address, and "Sign in again" is the same #go control, in the shape the reference signed-out page gives it: a link back to the door.
+  const [signedOut] = useState(() => typeof location !== 'undefined' && new URLSearchParams(location.search).get('signedout') === '1');
 
   const msg = (text, kind = '') => setSay({ text, kind });
   const done = () => { msg('Signed in.', 'ok'); location.replace('/'); };
 
   useEffect(() => {
-    // nothing of a stray token (or of a GitHub callback's code and state) stays in the address, and a reload of an /auth/ page starts at the page itself
-    if ((location.search || location.pathname.startsWith('/auth/')) && !isLink) history.replaceState(null, '', location.pathname.startsWith('/auth/') ? '/' : location.pathname);
+    // nothing of a stray token (or of a GitHub callback's code and state) stays in the address, and a reload of an /auth/ page starts at the page itself; the signed-out state keeps its own query
+    if ((location.search || location.pathname.startsWith('/auth/')) && !isLink && !signedOut) history.replaceState(null, '', location.pathname.startsWith('/auth/') ? '/' : location.pathname);
     const said = document.querySelector('meta[name="signin-message"]');
     if (said && !isLink) msg(said.content, 'bad');
     if (isLink) {
@@ -87,6 +90,24 @@ export function Signin({ link = false }) {
   };
 
   const state = step ? 'waiting' : (say.kind === 'bad' ? 'error' : 'idle');
+  if (signedOut) return (
+    <div className="center" data-testid="page-signed-out" data-state="success">
+      <svg className="orbit" viewBox="0 0 400 400" aria-hidden="true">
+        <circle cx="200" cy="200" r="90" /><circle cx="200" cy="200" r="140" /><circle cx="200" cy="200" r="190" />
+        <g><circle className="pt" cx="200" cy="10" r="3" /></g>
+        <g className="b"><circle className="pt" cx="60" cy="200" r="2.5" /></g>
+      </svg>
+      <section className="card authcard" style={{ textAlign: 'center', alignItems: 'center' }}>
+        <Brackets />
+        <Brand size={14} />
+        <span className="st ok" data-testid="signed-out-state" data-state="success">Signed out</span>
+        <h1>You are signed out</h1>
+        <p className="sub" style={{ font: 'var(--t-body)' }}>This browser no longer holds a session. Your specs and answers are saved; nothing was removed. Sign in again to continue where you left off.</p>
+        <a id="go" className="btn primary wide" href="/" data-testid="signed-out-signin" aria-disabled={goDisabled ? 'true' : undefined} onClick={(e) => { if (goDisabled) e.preventDefault(); }}>Sign in again</a>
+        <p className="say">Shared computer? Close this tab as well.</p>
+      </section>
+    </div>
+  );
   return (
     <div className="center" data-testid="page-signin" data-state={state}>
       <svg className="orbit" viewBox="0 0 400 400" aria-hidden="true">
