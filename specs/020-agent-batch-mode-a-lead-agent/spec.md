@@ -14,7 +14,7 @@ Capped batch, at most 25 answers per call, with the existing single answer path 
 The MCP tool spec_answer_batch and the CLI spec answer --batch file.json with the 25 answer cap, per item refusals, one coverage pass and one next-question call; plus the repo .mcp.json registering the spec server and a short agent skill. The final form also keeps the single spec_answer unchanged.
 
 ## Requirements
-- **FR-001**: _(needs one plain sentence: answer the follow-up question for FR-001)_
+- **FR-2000**: _(needs one plain sentence: answer the follow-up question for FR-2000)_
 
 ## Behavior
 A lead agent sends up to 25 answers {id, answer, reason?, evidence?} in one call (MCP spec_answer_batch or CLI spec answer --batch file.json). Every answer is applied in order through the same applyAnswer under one state read and write, then coverage runs once and the model writes ONE next question from everything answered. The reply lists accepted and refused items with reasons.
@@ -132,25 +132,25 @@ _(not answered yet)_
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
 - **ai-q3**: No database at all. The batch reads the spec folder state.json once, applies every answer in memory and writes it once; sqlite and postgres are not involved and nothing moves to a server.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:failure**: A refused or malformed item is skipped and logged with its reason; the others still land; a model failure skips only the next question.
+- **probe:FR-2000:failure**: A refused or malformed item is skipped and logged with its reason; the others still land; a model failure skips only the next question.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:undo**: The batch saves one version, so spec undo steps back the whole batch in one move.
+- **probe:FR-2000:undo**: The batch saves one version, so spec undo steps back the whole batch in one move.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:scale**: The batch is capped at 25 answers, so ten times the volume is more calls, never a bigger single call.
+- **probe:FR-2000:scale**: The batch is capped at 25 answers, so ten times the volume is more calls, never a bigger single call.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:many-users**: Two writers on one spec are not coordinated today; the batch does one read and one write so its own window is short.
+- **probe:FR-2000:many-users**: Two writers on one spec are not coordinated today; the batch does one read and one write so its own window is short.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:phone**: Not applicable: it is a developer tool used from a terminal or an agent session.
+- **probe:FR-2000:phone**: Not applicable: it is a developer tool used from a terminal or an agent session.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:cost**: It costs fewer model calls than answering one by one: one redraw and one next question per batch; a price rise only widens that saving.
+- **probe:FR-2000:cost**: It costs fewer model calls than answering one by one: one redraw and one next question per batch; a price rise only widens that saving.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:security**: Each item keeps the same owner rules by answer_mode, so an agent cannot answer human-owned questions outside lead and agent mode; the path stays confined to the spec folder.
+- **probe:FR-2000:security**: Each item keeps the same owner rules by answer_mode, so an agent cannot answer human-owned questions outside lead and agent mode; the path stays confined to the spec folder.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:observability**: The reply lists accepted and refused items with reasons, and the question log records every answer and refusal.
+- **probe:FR-2000:observability**: The reply lists accepted and refused items with reasons, and the question log records every answer and refusal.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:onboarding**: The speckter skill in the repo and the README line describe the tool in a few sentences.
+- **probe:FR-2000:onboarding**: The speckter skill in the repo and the README line describe the tool in a few sentences.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
-- **probe:FR-001:demo**: Run spec answer --batch with five answers and watch one next question come back instead of five.
+- **probe:FR-2000:demo**: Run spec answer --batch with five answers and watch one next question come back instead of five.
   - _answered by agent (judgment), because: Lead mode: answered from the brief by the lead agent_
 
 ## What is at stake

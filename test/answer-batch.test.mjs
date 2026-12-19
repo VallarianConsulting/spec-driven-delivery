@@ -1,4 +1,4 @@
-// R: FR-001
+// R: FR-2000
 // Agent batch mode: a lead agent answers several interview questions in one call, applied through the
 // same applyAnswer path under one state read and write, then ONE coverage pass and ONE next-question call.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
