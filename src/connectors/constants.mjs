@@ -1,8 +1,9 @@
 // Spec 009: the public facts the tool ships. A client_id is public by design (PKCE, device flow): there is no secret here and
-// there must never be one. These are PLACEHOLDERS until Vallarian registers the two shared apps (T-941, out of this build's
-// reach); a team can point connectors.linear.client_id / connectors.github.client_id at its own app (FR-930, FR-950).
-export const LINEAR_CLIENT_ID = 'PLACEHOLDER-vallarian-linear-client-id';
-export const GITHUB_CLIENT_ID = 'PLACEHOLDER-vallarian-github-app-client-id';
+// there must never be one. These are Vallarian's two shared apps, registered on 2026-12-19 (T-941): the Linear OAuth app
+// "Speckter by Vallarian" (Vallaryn workspace) and the GitHub App "Speckter by Vallarian" (App ID 6299856, device flow on).
+// A team can still point connectors.linear.client_id / connectors.github.client_id at its own app (FR-930, FR-950).
+export const LINEAR_CLIENT_ID = 'abc4d0f94b46ff98df80b0dcb62557b6';
+export const GITHUB_CLIENT_ID = 'Iv23li6fRMowYjrflxpc';
 
 // The loopback port is registered once, in the shared Linear app's redirect address, for every team: fixed here, not a team setting.
 export const LINEAR_LOOPBACK_PORT = 47231;

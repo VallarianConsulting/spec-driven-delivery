@@ -10,7 +10,7 @@ The real run has not been done. It needs:
 
 - a second machine on another network than the one the dashboard runs on, with an ordinary browser;
 - an https address for the dashboard with a real certificate (for example `tailscale serve`, or a reverse proxy that passes the original `Host` header through), set as `dashboard.public_origin`;
-- the real GitHub App with "Enable Device Flow" turned on, and its client id in the tool (the shipped one is a placeholder until Vallarian registers the App, and a team can use its own through `connectors.github.client_id`);
+- the real GitHub App with "Enable Device Flow" turned on, and its client id in the tool (the shipped one is Vallarian's App, registered 2026-12-19, no longer a placeholder, and a team can use its own through `connectors.github.client_id`);
 - two real GitHub accounts, one on the list and one not, and a third person with no GitHub account for the link;
 - a person who did not write the tool, on that second machine, with the operator watching `auth.log`.
 
