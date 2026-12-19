@@ -74,8 +74,9 @@ describe('the pages and their addresses (FR-790)', () => {
     const id = await idOf(live.name);
     const home = await req(d.port, { path: '/', headers: { cookie: `spec_token_${d.port}=${d.token}` } });
     expect(home.status).toBe(200);
-    expect(home.text).toContain('id="lib"');
-    expect(home.text).not.toContain('id="root"');
+    expect(home.text).toContain('data-ui="react"'); // the All specs page is the React build now; #lib is in the DOM it mounts, and the tests that read the DOM read it there
+    expect(home.text).toContain('<script src="/library.js" defer></script>');
+    expect(home.text).not.toContain('/app.js'); // it is the All specs page, not the single spec page
     const legacy = await req(d.port, { path: `/?t=${d.token}` });
     expect(legacy.status).toBe(200);
     expect(String(legacy.headers['set-cookie'])).toMatch(/spec_token_/);
@@ -87,7 +88,8 @@ describe('the pages and their addresses (FR-790)', () => {
   it('/library?t= opens the All specs page from a fresh browser and sets the cookie', async () => {
     const r = await req(d.port, { path: `/library?t=${d.token}` });
     expect(r.status).toBe(200);
-    expect(r.text).toContain('id="lib"');
+    expect(r.text).toContain('data-ui="react"');
+    expect(r.text).toContain('<script src="/library.js" defer></script>');
     expect(String(r.headers['set-cookie'])).toMatch(/spec_token_/);
     expect((await req(d.port, { path: '/library' })).status).toBe(401);
   });

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
 import { startAuth } from './helpers/auth-fixture.mjs';
 import { makeRepo, req } from './helpers/dash-fixture.mjs';
 import { startDashboard } from '../src/dashboard/server.mjs';
@@ -75,12 +76,17 @@ describe('the five remaining pages are the React build (spec 017 FR-1600, FR-160
   // R: FR-1600
   it('the model-key, closed and sign-out scripts are React bundles, self-contained like the rest', async () => {
     const { d, get } = await local();
-    for (const f of ['/modelkey.js', '/closed.js', '/signout.js']) {
+    for (const f of ['/modelkey.js', '/closed.js']) {
       const r = await get(f, { 'x-spec-token': d.token });
       expect(r.status, f).toBe(200);
       expect(r.headers['content-type'], f).toMatch(/^text\/javascript/);
       expect(r.text.length, f).toBeGreaterThan(30000); // React is in it: the plain scripts were under 5 kB
     }
+    // the sign-out bundle is the door's to serve, and only to a signed-in person (FR-1255): the local listener 404s it, and the public
+    // one serves it to a session. The test that proves the door serves it is the sign-out flow test below — the bar mounts, so the door
+    // served the script. What this test proves is that the file itself is a React bundle like the rest.
+    const so = readFileSync(new URL('../src/dashboard/public/signout.js', import.meta.url), 'utf8');
+    expect(so.length).toBeGreaterThan(30000); // React is in it: the plain script was under 5 kB
   });
 });
 
@@ -130,7 +136,8 @@ describe('the security properties hold on the React pages (FR-1602)', () => {
     const { d, get } = await local();
     const r = await get('/connections', { 'x-spec-token': d.token });
     expect(r.text).not.toMatch(/<input|<textarea|type="password"/i);
-    expect(r.text).toMatch(/spec connect linear/); // the how-to stays: it is the page's only path to a credential
+    const js = await get('/connections.js', { 'x-spec-token': d.token });
+    expect(js.text).toMatch(/spec connect linear/); // the how-to stays, in the bundle the page is built from: it is the page's only path to a credential
   });
 
   // R: FR-1602
